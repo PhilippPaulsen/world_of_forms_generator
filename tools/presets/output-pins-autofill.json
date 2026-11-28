@@ -1,0 +1,43 @@
+{
+  "note": "Output pins of auto-fill (\"background as area\", task 184), the field ON: per case SHA-256 of generateSVGString() and of buildExportData(null) without exportedAt (1e-6 rounded). Computed headless by tools/presets/test-output-pins-autofill.js on Node v22.23.2 (darwin). The ten presets with the field OFF are pinned by output-pins.json. Re-pin only on a deliberate change: node tools/presets/test-output-pins-autofill.js --update.",
+  "measuredOn": "cc8df3eb (+ uncommitted changes)",
+  "node": "v22.23.2",
+  "cases": {
+    "einzelblatt": {
+      "svg": "eac209a57986fd649eb7db5446fd1e3a4ce3df55d75ed4b435d122b186213aa4",
+      "export": "50a4b3a42c104673dfe18071363436226bd243a9fc544a704ff8e1c12551081a",
+      "polygons": 605,
+      "paths": 1936
+    },
+    "drehung": {
+      "svg": "48b2ca29b6702f6e6c30c994bef547e77d1e2e4a687aa663b00b5fbc9f22afb4",
+      "export": "6baa22600a15bf2b6049d1dfc4287a8ddaff788cd2b99665acbc2ed7a02819ba",
+      "polygons": 605,
+      "paths": 968
+    },
+    "sinus": {
+      "svg": "84d89fb9f96354bf8cbc24f1c5bed8576cc9d30e68ee6133465b8566f3c30cbf",
+      "export": "93c43d015b727f20d18547eb40787e961a8f5c5ed6dae1f036300ce5e17a4b86",
+      "polygons": 45,
+      "paths": 144
+    },
+    "projektiv": {
+      "svg": "1fc51351b505641b3e3f567d8ea5bd72e187aef598e061b6e37f2fa6ac06d791",
+      "export": "db6a0aa93543ff86f5aab797aad896f4867e4a7c1d91ef1cab4d26ab89f263b0",
+      "polygons": 70,
+      "paths": 174
+    },
+    "komposition-beide": {
+      "svg": "152c1f9d6c7dd6b8667bb17607a909d56f22f12a7b45f55919464bc040753b0f",
+      "export": "5cf2a099c133221caa52f60759016259b5497b75298d825c4e9aafca03bbf13c",
+      "polygons": 2904,
+      "paths": 3872
+    },
+    "komposition-ausnahme": {
+      "svg": "d0ee19b871edb447a2c677bf5eca522d39c40644302bce118780b30b3c61a93a",
+      "export": "dde17eba727bd442a38debe60bc8d436a9426f7c282bbb3797222f99acde8f39",
+      "polygons": 1936,
+      "paths": 3872
+    }
+  }
+}
