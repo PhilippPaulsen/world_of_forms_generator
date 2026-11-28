@@ -4149,7 +4149,7 @@ function applyTimelineFrame() {
     // core/facecolor.js's playbackCrossfadeColors() (core/* cannot call back into sketch.js).
     timeline.currentFrame = { segmentIndex: segment.segmentIndex, localT: segment.localT };
     // task 184: the playback layer follows the auto-fill flag of the keyframe layers (all the same = that flag, mixed = none); written only when on
-    if (playbackAutoFillFlag(timeline, additionalLayers)) playbackLayer.autoFill = true; else delete playbackLayer.autoFill;
+    if (playbackAutoFillFlag(timeline, additionalLayers)) playbackLayer.autoFill = true; else delete playbackLayer.autoFill;   // task 184
     const segCount = timeline.segmentDurationsMs.length;
     // Case B1: what the net is doing this frame (a missing state or an incompatible neighbouring pair is said, not silently ignored)
     const missingNet = timelineNetMissing(), netSeg = timelineNetSegment();
