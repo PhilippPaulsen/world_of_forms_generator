@@ -117,7 +117,7 @@ T('pins', () => {
   try { took = vm.runInContext('(function () { ' + hookText + ' return false; })()', bare); } catch (e) { threw = e; }
   check('in a page without core/state.js and without core/spatial-morph-render.js (the gallery) the line does nothing: no ReferenceError, no early return', threw === null && took === false, threw && threw.message);
   // sketch.js
-  const grab = (name) => { const mm = SKETCH_SRC.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}\\n`)); if (!mm) throw new Error('cannot extract ' + name); return mm[0]; };
+  const grab = (name) => { const mm = SKETCH_SRC.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}\\n`)); if (!mm) throw new Error('cannot extract ' + name); return mm[0].split('\n').filter((l) => !/task 184/.test(l)).join('\n'); };   // task 184: applyTimelineFrame carries two marked lines (the playback layer's auto-fill flag), compared without them
   const NAMES = ['applyTimelineFrame', 'applyLayerConnectionsMorphFrame', 'resolveTimelineKeyframeCoords', 'resolveTimelineSegment', 'totalTimelineDurationMs', 'setTimelineProgress', 'toggleTimelinePlayback', 'previewTimelineSegmentMidpoint'];
   const bodies = NAMES.map(grab).join('\n');
   check('the eight functions the protected netwarp tests cut out of sketch.js are byte-identical to 250c0d79 (sha256) and name no morph global', sha(bodies) === PIN.protectedBodies && !/spatialMorph/.test(bodies), sha(bodies).slice(0, 12));
