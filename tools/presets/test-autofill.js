@@ -145,6 +145,38 @@ sectionB();
     check('d: the ten output fingerprints (test-output-pins.js, K-1) are unchanged green', r.status === 0, (r.stdout.trim().split('\n').pop() || '').trim());
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------- e (session)
+{
+    const mkWorld = (base, layer) => {
+        const c = world('square', 3, 'rotation_reflection6'); S.addLayer(c, { shape: 'square', order: 3, size: 3, offsetX: 100, offsetY: 100, showFaces: true });
+        c.run(`baseAutoFill = ${base}; additionalLayers[0].autoFill = ${layer === undefined ? 'undefined' : layer};`);
+        return c;
+    };
+    const on = mkWorld(true, true), snapOn = S.snapOf(on, null);
+    check('e: the snapshot carries settings.autoFill and layers[].autoFill when they are on', snapOn.settings.autoFill === true && snapOn.layers[0].autoFill === true);
+    const off = mkWorld(false, undefined), snapOff = S.snapOf(off, null);
+    check('e: the snapshot has NO autoFill key when it is off (the ten presets stay reproducible)', !('autoFill' in snapOff.settings) && !('autoFill' in snapOff.layers[0]));
+    const half = S.snapOf(mkWorld(true, false), null);
+    check('e: base on, layer off: only settings.autoFill is written', half.settings.autoFill === true && !('autoFill' in half.layers[0]));
+    const target = world('square', 3, 'rotation_reflection6');
+    const r = S.applyInto(target, snapOn, S.fakeHooks(target, null, S.uiOf(target, null, null), { skipCheck: true }));
+    check('e: apply restores baseAutoFill and layer.autoFill', r && r.ok === true && target.run('baseAutoFill') === true && target.run('additionalLayers[0].autoFill') === true);
+    check('e: the round trip is stable (snapshot -> apply -> snapshot)', J(S.snapOf(target, null)) === J(snapOn));
+    const t2 = mkWorld(true, true);
+    const r2 = S.applyInto(t2, snapOff, S.fakeHooks(t2, null, S.uiOf(t2, null, null), { skipCheck: true }));
+    check('e: a snapshot without the field restores OFF over an on state (an old session must not keep the flag of the page)', r2 && r2.ok === true && t2.run('baseAutoFill') === false && t2.run('additionalLayers[0].autoFill') !== true);
+    const junk = JSON.parse(J(snapOn)); junk.settings.autoFill = 'yes'; junk.layers[0].autoFill = 1;
+    const v = on.sb.validateSession(Object.assign({ savedAt: 1 }, junk));
+    check('e: a bad value (not the boolean true) reads as off, never as an error', v.ok === true && !('autoFill' in v.snapshot.settings) && !('autoFill' in v.snapshot.layers[0]));
+    const fals = JSON.parse(J(snapOn)); fals.settings.autoFill = false; fals.layers[0].autoFill = false;
+    const v2 = on.sb.validateSession(Object.assign({ savedAt: 1 }, fals));
+    check('e: autoFill false is dropped by the validator (written only when true)', v2.ok === true && !('autoFill' in v2.snapshot.settings) && !('autoFill' in v2.snapshot.layers[0]));
+    // the ten presets: loading and saving again writes no autoFill (K-1: the preset files are reproducible)
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'presets', 'manifest.json'), 'utf8'));
+    const withKey = manifest.presets.filter(p => { const c = loadPreset(p.file); const sn = S.snapOf(c, null); return 'autoFill' in sn.settings || sn.layers.some(l => 'autoFill' in l); });
+    check('e: the ten presets, loaded and saved again, carry no autoFill key', withKey.length === 0, withKey.map(p => p.slug).join(','));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------- g
 {
     const src = fs.readFileSync(path.join(ROOT, 'core', 'faces.js'), 'utf8');

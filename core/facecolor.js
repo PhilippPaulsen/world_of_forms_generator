@@ -949,6 +949,14 @@ function faceSheetOverrideOfLayer(layer) {
 function faceSheetOverrideFor(sheet) {
     return sheet === 'base' || !additionalLayers[sheet] ? null : faceSheetOverrideOfLayer(additionalLayers[sheet]);
 }
+// task 184 {
+// Auto-fill ("background as area"): the `opts` argument of computeCellFaces() for one sheet - { autoFill: true } when its flag is on, else null (the call is then byte-equal to before).
+// The base sheet's flag is baseAutoFill (core/state.js), a layer's is layer.autoFill (absent = false). Accepts 'base', a layer index or a layer object.
+function autoFillOptsFor(sheet) {
+    const on = sheet === 'base' ? baseAutoFill === true : (typeof sheet === 'object' && sheet !== null ? sheet.autoFill === true : !!(additionalLayers[sheet] && additionalLayers[sheet].autoFill === true));
+    return on ? { autoFill: true } : null;
+}
+// task 184 }
 
 // The assignment store of one sheet: 'base', or an integer index into
 // additionalLayers[]. The base's lives in state.js (reset whenever the

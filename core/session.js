@@ -186,6 +186,7 @@ function buildSessionSnapshot(s, now) {
         offsetX: l.offsetX, offsetY: l.offsetY, rotation: l.rotation || 0, enabled: !!l.enabled, showFaces: !!l.showFaces,
         isTimelinePlayback: !!l.isTimelinePlayback,
         timelineSavedEnabled: l._timelineSavedEnabled === undefined ? null : !!l._timelineSavedEnabled,
+        ...(l.autoFill === true ? { autoFill: true } : {}),   // task 184: additive, written only when true (absent = false)
     }));
     const tl = s.timeline;
     return {
@@ -205,7 +206,7 @@ function buildSessionSnapshot(s, now) {
             netTransform: s.baseNetTransform ? JSON.parse(JSON.stringify(s.baseNetTransform)) : null,
             uiMode: _uiModeNormalize(s.uiMode),
             grayTones: _grayTonesNormalize(s.grayTones),
-        }, _snapMorph(s.spatialMorph), _snapLines(s.lineStyle), _snapExportName(s.exportName)),
+        }, _snapMorph(s.spatialMorph), _snapLines(s.lineStyle), _snapExportName(s.exportName), s.baseAutoFill === true ? { autoFill: true } : {}),   // task 184: settings.autoFill, only when true
         base,
         layers,
         activeLayer: s.activeLayer,
@@ -432,6 +433,9 @@ function validateSession(input, opts) {
         // gray tones (task 149): always written; absent or bad -> 0 (the legacy ladder)
         settings.grayTones = _grayTonesNormalize(st.grayTones);
 
+        // auto-fill (task 184): additive, optional; only `true` is kept (absent, false or bad -> no key = off). MUST be listed here: the validator drops unknown keys.
+        if (st.autoFill === true) settings.autoFill = true;
+
         // download name (task 144): additive, optional; empty or bad -> no key
         { const en = _exportNameNormalize(st.exportName); if (en) settings.exportName = en; }
 
@@ -454,7 +458,8 @@ function validateSession(input, opts) {
             for (const k of ['enabled', 'showFaces', 'isTimelinePlayback']) if (typeof l[k] !== 'boolean') throw `${what}.${k} must be a boolean`;
             if (!(l.timelineSavedEnabled === null || typeof l.timelineSavedEnabled === 'boolean')) throw what + '.timelineSavedEnabled must be null or a boolean';
             return Object.assign(sheet, { shape: l.shape, symmetryMode: l.symmetryMode, grid: _snapGrid(layerGrid_), shapeSizeFactor: l.shapeSizeFactor, offsetX: l.offsetX, offsetY: l.offsetY,
-                rotation: l.rotation, enabled: l.enabled, showFaces: l.showFaces, isTimelinePlayback: l.isTimelinePlayback, timelineSavedEnabled: l.timelineSavedEnabled });
+                rotation: l.rotation, enabled: l.enabled, showFaces: l.showFaces, isTimelinePlayback: l.isTimelinePlayback, timelineSavedEnabled: l.timelineSavedEnabled,
+                ...(l.autoFill === true ? { autoFill: true } : {}) });   // task 184: only true is kept
         });
         const activeLayer = raw.activeLayer;
         if (!(activeLayer === 'base' || (_sInt(activeLayer) && activeLayer >= 0 && activeLayer < layers.length))) throw 'activeLayer must be "base" or the index of a layer';
