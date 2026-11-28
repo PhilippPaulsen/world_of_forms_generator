@@ -144,6 +144,10 @@
     }, true);
   });
 
-  UI.onSync(function () { if (typeof syncAutoFillControls === 'function') syncAutoFillControls(); syncPressed(); syncDot(); refreshName(); });   // task 184: the auto-fill switches follow the state on every tick
+  // task 184: the tooltip of the base's "Hintergrund als Fläche" carries the explanation (the popover stays one row; the name line shows the short name). Written here, not in the markup: the markup keeps title = aria-label
+  // (test-i18n.js). A locked switch shows its reason as the title instead (UI.setDisabled), so nothing is written then.
+  const groundBtn = document.getElementById('btn-toggle-autofill');
+  function syncGroundTip() { if (!groundBtn || groundBtn.getAttribute('aria-disabled') === 'true' || !window.UI || !UI.t) return; const tip = UI.t('layer.ground.tip'); if (groundBtn.getAttribute('title') !== tip) groundBtn.setAttribute('title', tip); }
+  UI.onSync(function () { if (typeof syncAutoFillControls === 'function') syncAutoFillControls(); syncGroundTip(); syncPressed(); syncDot(); refreshName(); });   // task 184: the auto-fill switches follow the state on every tick
   syncPressed(); syncDot(); refreshName();
 })();
