@@ -860,6 +860,9 @@ html[data-mode="simple"] [data-level="advanced"] { display: none !important; }
 .overlay-opts { display: flex; flex-wrap: wrap; gap: var(--gap); }
 .overlay-hint { margin: 0; font-size: var(--size-secondary); color: var(--color-secondary); }
 .overlay-hint[hidden] { display: none; }
+/* task 184: the explanation of "Hintergrund als Fläche" (layer Mehr) is shown from 768px up only; on the phone only the label (min-width, so the legacy max-width blocks stay as they were) */
+.layer-ground-note { display: none; }
+@media (min-width: 768px) { .layer-ground-note { display: block; } }
 .opt {
   min-width: var(--target);
   min-height: var(--target);

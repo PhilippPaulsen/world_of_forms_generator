@@ -125,14 +125,23 @@ if (on('5')) {
     console.log('REPORT frame time with faces (ms, 10 orbits, D6):', J(rep));
     check(`(5) time per frame with faces in the hexagon Field <= 1.5 x Aus with faces (worst of 5/5, 7/5, 9/9: ${worst.toFixed(2)})`, worst <= 1.5);
 }
+// task 184: core/faces.js now also carries the auto-fill parts (computeCellFaces opts, marked `// task 184`); the pins of tasks 090 / 095 / 098 / 103 below compare the file WITHOUT them (tools/dev/before-task184.js), as the other old pins do
+function facesDiffAgainst(base) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'facesdiff-'));
+    try {
+        fs.writeFileSync(path.join(dir, 'old.js'), execSync('git show ' + base + ':core/faces.js', { cwd: ROOT, maxBuffer: 1 << 26 }));
+        fs.writeFileSync(path.join(dir, 'new.js'), require('../dev/before-task184.js')(fs.readFileSync(path.join(ROOT, 'core', 'faces.js'), 'utf8'), 'core/faces.js'));
+        try { return execSync('git diff --no-index -U0 old.js new.js', { cwd: dir, maxBuffer: 1 << 26 }).toString(); } catch (e) { return e.stdout.toString(); }   // exit 1 = there are differences
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 // ---- 7. core/faces.js differs from main (c8c36011) by the two documented hooks only ----
 if (on('7')) {
-    let diff = null; try { diff = execSync('git diff -U0 c8c36011 -- core/faces.js', { cwd: ROOT }).toString(); } catch (e) { }
+    let diff = null; try { diff = facesDiffAgainst('c8c36011'); } catch (e) { }
     if (diff === null) check('(7) git or c8c36011 is not available here: skipped', true);
     else {
         const added = diff.split('\n').filter(l => /^\+[^+]/.test(l)), removed = diff.split('\n').filter(l => /^-[^-]/.test(l));
         // task 095: since then faces.js also carries the collinear repair behind the switch faceRepairCollinear: 178 ADDED lines (task 103: +41, pin was 137), none removed, against d693a1d9 (pin: was 0 added; before, `added.length === 2`)
-        let d95 = null; try { d95 = execSync('git diff -U0 d693a1d9 -- core/faces.js', { cwd: ROOT }).toString().split('\n'); } catch (e) { }
+        let d95 = null; try { d95 = facesDiffAgainst('d693a1d9').split('\n'); } catch (e) { }
         check('(7b) core/faces.js against d693a1d9 (task 095): exactly 178 added lines (task 095: 59 + 8 marker lines; task 098: 70; task 103: 41), none removed, the switch defaults to false', d95 === null || (d95.filter(l => /^\+[^+]/.test(l)).length === 178 && d95.filter(l => /^-[^-]/.test(l)).length === 0 && /^\+let faceRepairCollinear = false;$/m.test(d95.join('\n'))));
         check('(7) core/faces.js: exactly the two hooks plus the 178 lines of tasks 095, 098 and 103 (netWarpRefineFaces at the end of computeCellFaces replaces `return result;`, netWarpTileOutsideCanvas in drawFaceFillsAtTile)',
             added.length === 2 + 178 && removed.length === 1 && /netWarpRefineFaces\(result, activeNetWarp\)/.test(added.join('')) && /netWarpTileOutsideCanvas\(activeNetWarp, tileCentroid, flip180\)/.test(added.join('')) && /^-\s+return result;$/.test(removed[0]), J({ added: added.length, removed: removed }));

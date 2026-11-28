@@ -944,11 +944,29 @@ function layerGridMatchesBase(layer) {
     return layer.shape === currentShape && layer.shapeSizeFactor === shapeSizeFactor && !layer.offsetX && !layer.offsetY && !layer.rotation && ((layer.gridSpec && layer.gridSpec.lage) || 1) === ((typeof gridSpec !== 'undefined' && gridSpec && gridSpec.lage) || 1);
 }
 function faceSheetOverrideOfLayer(layer) {
-    return { shape: layer.shape, symmetryMode: layer.symmetryMode, centroid: layer.centroid, outerCorners: layer.outerCorners, gridMatchesBase: layerGridMatchesBase(layer) };
+    return { shape: layer.shape, symmetryMode: layer.symmetryMode, centroid: layer.centroid, outerCorners: layer.outerCorners, gridMatchesBase: layerGridMatchesBase(layer), ...(layer.autoFill === true ? { autoFill: true } : {}) };   // task 184: the flag travels with the sheet
 }
 function faceSheetOverrideFor(sheet) {
     return sheet === 'base' || !additionalLayers[sheet] ? null : faceSheetOverrideOfLayer(additionalLayers[sheet]);
 }
+// task 184 {
+// Auto-fill ("background as area"): the `opts` argument of computeCellFaces() for one sheet - { autoFill: true } when its flag is on, else null (the call is then byte-equal to before).
+// The base sheet's flag is baseAutoFill (core/state.js), a layer's is layer.autoFill (absent = false). Accepts 'base', a layer index or a layer object.
+function autoFillOptsFor(sheet) {
+    const baseOn = typeof baseAutoFill !== 'undefined' && baseAutoFill === true;   // typeof: a test context may hold only parts of core/state.js
+    const on = (sheet === 'base' || sheet === null || sheet === undefined) ? baseOn : (typeof sheet === 'object' && sheet !== null ? sheet.autoFill === true : !!(additionalLayers[sheet] && additionalLayers[sheet].autoFill === true));
+    return on ? { autoFill: true } : null;
+}
+// Whether ANY sheet has auto-fill on (the base or a layer): then core/tiling.js draws every layer in its own pass, sheet for sheet (a background face of the base tile must not cover a layer drawn before it).
+// The auto-fill flag of the timeline's PLAYBACK layer: the flag of the keyframe layers when they ALL agree (so the first keyframe's flag), else false (a morph between a layer with a background and one
+// without is drawn without: nothing to cross-fade the extra face with). false without a timeline.
+function playbackAutoFillFlag(tl, layers) {
+    if (!tl || !Array.isArray(tl.keyframeLayerIds) || tl.keyframeLayerIds.length === 0) return false;
+    const flags = tl.keyframeLayerIds.map(i => !!(layers[i] && layers[i].autoFill === true));
+    return flags.every(f => f === flags[0]) ? flags[0] : false;
+}
+function autoFillAnySheet() { return (typeof baseAutoFill !== 'undefined' && baseAutoFill === true) || additionalLayers.some(l => l.autoFill === true); }
+// task 184 }
 
 // The assignment store of one sheet: 'base', or an integer index into
 // additionalLayers[]. The base's lives in state.js (reset whenever the

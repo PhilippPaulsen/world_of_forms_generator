@@ -231,6 +231,9 @@ let segmentCollector = null;
 // exclusive with curveType.kind!=='straight' by that same button's
 // handler; computeCellFaces() also defends against that combination directly.
 let showFaces = false;
+// task 184: auto-fill ("background as area") of the base sheet. false here ON PURPOSE (the state default must not change the start state of every test and fixture); sketch.js writes true when a NEW sheet is made.
+// A layer has `autoFill` (absent = false). Session: settings.autoFill / layers[].autoFill, written only when true. Used by core/faces.js computeCellFaces(..., opts) through autoFillOptsFor() (core/facecolor.js).
+let baseAutoFill = false;
 
 // Roadmap 1.6 / Group E (core/netwarp.js): the base sheet's net transform spec
 // ({x: {kind, w, alternate}, y: same-shape | 'same'}), null = regular net. Phase 1 has no UI;

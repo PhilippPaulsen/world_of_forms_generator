@@ -24,9 +24,9 @@ const ROOT = path.join(__dirname, '..', '..');
 // (gray-as-selection round) - a real runtime dependency, not just load-order convention.
 const FILES = ['forms', 'orbits', 'symmetry', 'curves', 'netwarp', 'tiling', 'faces', 'color', 'facecolor', 'export', 'farborgel-bridge'];
 const SRC = FILES.map(f => fs.readFileSync(path.join(ROOT, 'core', f + '.js'), 'utf8')).join('\n');
-const GUARD = "const savedWarp = activeNetWarp; activeNetWarp = null;\n    let segments;\n    try { segments = collectCellSegments(connSet, gridNodes, sheet); } finally { activeNetWarp = savedWarp; }";
+const GUARD = "const savedWarp = activeNetWarp; activeNetWarp = null;\n    let segments;\n    try { segments = collectCellSegments(findConns, findNodes, sheet); } finally { activeNetWarp = savedWarp; }";   // task 184: the call takes the (possibly extended) auto-fill lists
 if (!SRC.includes(GUARD)) throw new Error('the activeNetWarp guard text changed - update the negative control');
-const SRC_NOGUARD = SRC.replace(GUARD, 'const segments = collectCellSegments(connSet, gridNodes, sheet);');
+const SRC_NOGUARD = SRC.replace(GUARD, 'const segments = collectCellSegments(findConns, findNodes, sheet);');
 let failures = 0, checks = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + detail + ']' : ''}`); };
 const W = 600;

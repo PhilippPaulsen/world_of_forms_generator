@@ -27,10 +27,10 @@
   // mirrors that class into aria-pressed on every UI.onSync tick (draw() calls it), so a screen reader hears the state; it writes an attribute only when the value changed and it
   // does not read the 'disabled' state (Curve and Free stay pressed or not while a net transform disables them). Not toggles, so without aria-pressed: Undo, Redo, Random, Clear,
   // Download, Paste Pattern, "Neu anfangen" (actions), Info and Mehr (they open something: aria-expanded), the two catalog links.
-  const TOGGLES = ['btn-toggle-nodes', 'btn-toggle-lines', 'btn-toggle-curve', 'btn-toggle-faces', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net'].map(function (id) { return document.getElementById(id); }).filter(Boolean);
+  const TOGGLES = ['btn-toggle-nodes', 'btn-toggle-lines', 'btn-toggle-curve', 'btn-toggle-faces', 'btn-toggle-autofill', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net'].map(function (id) { return document.getElementById(id); }).filter(Boolean);
   // Curve, Free and Fill are locked while a net transform is active (sketch.js: UI.setDisabled, aria-disabled, focusable). A tap, a click or a long press on a locked one shows the reason as a notice;
   // an unlocked one is not touched here (sketch.js's own handler toggles it).
-  ['btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-faces'].forEach(function (id) { const b = document.getElementById(id); if (b) UI.guard(b, function () { }); });
+  ['btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-faces', 'btn-toggle-autofill'].forEach(function (id) { const b = document.getElementById(id); if (b) UI.guard(b, function () { }); });
   const IN_MORE = ['btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net'].map(function (id) { return document.getElementById(id); }).filter(Boolean);
   function syncPressed() {
     TOGGLES.forEach(function (b) {
@@ -144,6 +144,10 @@
     }, true);
   });
 
-  UI.onSync(function () { syncPressed(); syncDot(); refreshName(); });
+  // task 184: the tooltip of the base's "Hintergrund als Fläche" carries the explanation (the popover stays one row; the name line shows the short name). Written here, not in the markup: the markup keeps title = aria-label
+  // (test-i18n.js). A locked switch shows its reason as the title instead (UI.setDisabled), so nothing is written then.
+  const groundBtn = document.getElementById('btn-toggle-autofill');
+  function syncGroundTip() { if (!groundBtn || groundBtn.getAttribute('aria-disabled') === 'true' || !window.UI || !UI.t) return; const tip = UI.t('layer.ground.tip'); if (groundBtn.getAttribute('title') !== tip) groundBtn.setAttribute('title', tip); }
+  UI.onSync(function () { if (typeof syncAutoFillControls === 'function') syncAutoFillControls(); syncGroundTip(); syncPressed(); syncDot(); refreshName(); });   // task 184: the auto-fill switches follow the state on every tick
   syncPressed(); syncDot(); refreshName();
 })();

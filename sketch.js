@@ -128,7 +128,7 @@ function applyCatalogPattern(pattern) {
 // existing removeLayer() - a clean, base-only fallback, not a dangling
 // empty layer.
 function applyCatalogPatternToNewLayer(pattern) {
-    addLayer();
+    addLayer({ autoFill: false });   // task 184: catalog patterns stay as they were (no background)
     const layerIndex = activeLayer;
     try {
         updateActiveLayerGrid({ shape: pattern.shape, nodeCount: pattern.order });
@@ -552,6 +552,7 @@ function setup() {
     // visual state in sync whenever the active layer changes (same call
     // sites as updateOffsetControls() below).
     function updateFaceToggleControl() {
+        syncAutoFillControls();   // task 184
         if (!faceBtn) return;
         if (activeShowFaces()) faceBtn.addClass('active');
         else faceBtn.removeClass('active');
@@ -571,6 +572,9 @@ function setup() {
             redraw();
         });
     }
+
+    // task 184: the two switches "Hintergrund als Fläche" (rail Mehr: the base; layer Mehr: the active layer)
+    ['btn-toggle-autofill', 'btn-layer-autofill'].forEach(id => { const b = document.getElementById(id); if (b) b.addEventListener('click', toggleAutoFill); });
 
     initFaceColorsPanel();
 
@@ -1104,6 +1108,7 @@ function setup() {
     // show/hide + populate-on-switch handling as the fields above,
     // folded into this same function for the same reason.
     const rotationGroup = select('#layer-rotation-group');
+    const groundGroup = select('#layer-ground-group');   // task 184
     const layerRotationInput = select('#layer-rotation-input');
     // Roadmap 1.8 Stage A: this layer's own animation controls - same
     // contextual show/hide as the fields above. Populate-on-switch is
@@ -1177,6 +1182,7 @@ function setup() {
         if (nodeCountGroup) nodeCountGroup.elt.hidden = !showOffsets;
         if (shapeSizeGroup) shapeSizeGroup.elt.hidden = !showOffsets;
         if (rotationGroup) rotationGroup.elt.hidden = !showOffsets;
+        if (groundGroup) groundGroup.elt.hidden = !showOffsets;   // task 184
         if (animationGroup) animationGroup.elt.hidden = !showOffsets;
         if (showOffsets) {
             const layer = additionalLayers[activeLayer];
@@ -2287,6 +2293,8 @@ function setup() {
         window.location.assign(window.location.pathname);
     };
 
+    // task 184: a NEW blank sheet (no catalog link; "Neu anfangen" ends here too) has the background as area on. A restored session sets the flag itself (apply writes it, absent = off), a catalog link leaves it off.
+    if (!catalogUrlPattern) baseAutoFill = true;
     rebuildGrid(currentShape);
     // Draw a random connection on start - unless a valid catalog URL
     // pattern is already resolved (see catalogUrlPattern/applyCatalogPattern()
@@ -2682,6 +2690,38 @@ function activeGridOverride() {
 // the same reason clearActiveConnections() does - `x = v` can't be
 // expressed through a returned reference for the base-sheet case.
 function activeShowFaces() { return activeLayer === 'base' ? showFaces : additionalLayers[activeLayer].showFaces; }
+// task 184: auto-fill ("background as area") of the active sheet. The flag lives in baseAutoFill / layer.autoFill (written only when on, core/state.js); the controls: #btn-toggle-autofill (rail Mehr, the base) and
+// #btn-layer-autofill (layer Mehr), both in the advanced view only. Locked for the same reasons as the face fill (faceFillsUnavailableReason()), with the texts layer.ground.reason.*.
+function activeAutoFill() { return activeLayer === 'base' ? baseAutoFill === true : additionalLayers[activeLayer].autoFill === true; }
+function setActiveAutoFill(v) { if (activeLayer === 'base') baseAutoFill = !!v; else if (v) additionalLayers[activeLayer].autoFill = true; else delete additionalLayers[activeLayer].autoFill; }
+function autoFillUnavailableReason() {
+    if (!faceFillsUnavailableReason()) return null;
+    const t = (key, fallback) => (typeof UI !== 'undefined' && UI.t) ? UI.t(key) : fallback;
+    const nw = netWarpBaseNow();
+    if (curveType.kind !== 'straight') return t('layer.ground.reason.curve', 'The background as area needs straight lines (curve and free are off in Mehr).');
+    if (nw && !nw.field) return t('layer.ground.reason.net', 'The background as area is not available on a Single or Tiled net. Use Field or Regular.');
+    if (activeLayer !== 'base' && additionalLayers[activeLayer] && additionalLayers[activeLayer].enabled && (additionalLayers[activeLayer].shapeSizeFactor !== shapeSizeFactor || (additionalLayers[activeLayer].rotation || 0) !== 0 || nw)) return t('layer.ground.reason.size', 'The background as area is not drawn for this layer (its size or rotation differs from the base sheet).');
+    return faceFillsUnavailableReason();
+}
+function syncAutoFillControls() {
+    const railBtn = document.getElementById('btn-toggle-autofill'), layerBtn = document.getElementById('btn-layer-autofill');
+    if (!railBtn && !layerBtn) return;
+    const onBase = activeLayer === 'base', reason = autoFillUnavailableReason();
+    const put = (b, on, why) => {
+        if (!b) return;
+        if (b.classList.contains('active') !== on) b.classList.toggle('active', on);
+        const state = why || '';
+        if (b.dataset.afReason !== state) { b.dataset.afReason = state; if (window.UI && UI.setDisabled) UI.setDisabled(b, why || null); }
+    };
+    put(railBtn, baseAutoFill === true, onBase ? reason : ((typeof UI !== 'undefined' && UI.t) ? UI.t('layer.ground.reason.base') : 'This switch is for the base sheet; the layers have theirs in Mehr of the layer.'));
+    put(layerBtn, !onBase && activeAutoFill(), onBase ? null : reason);
+}
+function toggleAutoFill() {
+    if (autoFillUnavailableReason()) return;
+    setActiveAutoFill(!activeAutoFill());
+    syncAutoFillControls();
+    redraw();
+}
 function setActiveShowFaces(v) { if (activeLayer === 'base') showFaces = v; else additionalLayers[activeLayer].showFaces = v; }
 
 // Adds a new, empty additional layer and makes it the active one -
@@ -2689,7 +2729,7 @@ function setActiveShowFaces(v) { if (activeLayer === 'base') showFaces = v; else
 // clicking nodes to build its connections). No cap enforced here (see
 // 1.9 design session) - the UI is what practically targets 4 total
 // sheets.
-function addLayer() {
+function addLayer(opts) {
     // Roadmap 1.12 stage 1: nodeCount/shapeSizeFactor - this layer's own
     // order/size, independent of the base's. Starts identical to the
     // base's current values (ratio=1, no visual change until the user
@@ -2734,6 +2774,11 @@ function addLayer() {
     layer.nodes = grid.nodes;
     layer.centroid = grid.centroid;
     layer.outerCorners = grid.outerCorners;
+    // task 184: a NEW layer takes the auto-fill flag of its predecessor (the last ordinary layer, else the base); written only when on. A catalog / paste pattern layer stays off (opts.autoFill === false).
+    if (!(opts && opts.autoFill === false)) {
+        const prev = additionalLayers.filter(l => !l.isTimelinePlayback).pop();
+        if (prev ? prev.autoFill === true : baseAutoFill === true) layer.autoFill = true;
+    }
     additionalLayers.push(layer);
     activeLayer = additionalLayers.length - 1;
 }
@@ -4103,6 +4148,8 @@ function applyTimelineFrame() {
     // Group D item 4: which two keyframes bracket this frame and how far between them - read by
     // core/facecolor.js's playbackCrossfadeColors() (core/* cannot call back into sketch.js).
     timeline.currentFrame = { segmentIndex: segment.segmentIndex, localT: segment.localT };
+    // task 184: the playback layer follows the auto-fill flag of the keyframe layers (all the same = that flag, mixed = none); written only when on
+    if (typeof playbackAutoFillFlag === 'function' && playbackAutoFillFlag(timeline, additionalLayers)) playbackLayer.autoFill = true; else delete playbackLayer.autoFill;   // task 184
     const segCount = timeline.segmentDurationsMs.length;
     // Case B1: what the net is doing this frame (a missing state or an incompatible neighbouring pair is said, not silently ignored)
     const missingNet = timelineNetMissing(), netSeg = timelineNetSegment();
@@ -4523,7 +4570,7 @@ function faceColorsSig() {
     const l = activeLayer === 'base' ? null : additionalLayers[activeLayer];
     return JSON.stringify({
         sheet: activeLayer, conns: faceColorsGrid().conns, shape: currentShape, mode: symmetryMode, n: faceColorsGrid().gridNodes.length,
-        layer: l && [l.enabled, l.shapeSizeFactor, l.rotation, l.shape, l.symmetryMode], kf: isTimelineKeyframe(activeLayer), size: shapeSizeFactor, curve: curveType.kind, net: (nw0 => nw0 ? (nw0.field ? 'field' : 'warp') : null)(netWarpBaseNow()),
+        layer: l && [l.enabled, l.shapeSizeFactor, l.rotation, l.shape, l.symmetryMode], af: activeAutoFill(), kf: isTimelineKeyframe(activeLayer), size: shapeSizeFactor, curve: curveType.kind, net: (nw0 => nw0 ? (nw0.field ? 'field' : 'warp') : null)(netWarpBaseNow()),
         store: faceAssignmentsFor(activeLayer).size,
         farborgel: typeof window.farborgelBuildHarmonySelection === 'function' // the per-trail steppers need the module: rebuild when it arrives
     });

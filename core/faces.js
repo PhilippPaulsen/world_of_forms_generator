@@ -1096,7 +1096,7 @@ function findFaces(segments, realNodes) {
 // `sheet`: a layer's own shape/symmetryMode/centroid/outerCorners (see
 // collectCellSegments()) - also selects that layer's own symmetry group for the
 // trail keys, so segments, faces and keys all describe the same sheet.
-function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highlightKey = null, sheet = null) {
+function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highlightKey = null, sheet = null, opts = undefined) {
     if (curveType.kind !== 'straight') return { nodes: [], faces: [] };
     // Roadmap 1.6 / Group E: refused, not approximated, on a warped net - EXCEPT the base sheet of a FIELD warp, where F is
     // affine inside every tile, so the faces of the regular cell map exactly onto every tile (drawFaceFillsAtTile() maps the
@@ -1104,13 +1104,34 @@ function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highli
     if (netWarpBlocksFaces(sheet)) return { nodes: [], faces: [] };
     // Detection stays on REGULAR coordinates: inside drawTessellation() the warp is installed and the sink would hand the
     // collector WARPED segments (and the fills would then be warped a second time), so switch it off around the collection.
+    // task 184 {
+    // Auto-fill ("background as area"): only with opts.autoFill. The border of the sheet's cell (its outerCorners, one edge between every two corners, never pieces over the net nodes)
+    // joins the connections for the FACE FINDING only (never drawn), so a region that touches the cell edge is a face like with a drawn outline. The synthetic corner nodes are free (outside the
+    // symmetry group, as in core/spatial-morph-render.js). faceRepairCollinear is ON for this finding only (lines exactly on the edge) and put back in the finally. Without opts: untouched.
+    // opts left out (undefined): the sheet's own flag decides (autoFillOptsFor(), core/facecolor.js; the base's baseAutoFill for sheet null), so EVERY caller - the colour tab, the keyframe colour fields,
+    // the spatial morph - sees the same faces (and trail keys) as the drawing. An explicit null or {} means off. Both flags off: the call is byte-equal to before.
+    if (opts === undefined) opts = typeof autoFillOptsFor === 'function' ? autoFillOptsFor(sheet) : null;
+    let findNodes = gridNodes, findConns = connSet;
+    let useRepair184 = false;
+    if (opts && opts.autoFill) {
+        const corners = sheet && sheet.outerCorners ? sheet.outerCorners : outerCorners;
+        if (Array.isArray(corners) && corners.length >= 3) {
+            const ring = corners.map((p, k) => ({ id: -2000001 - k, x: p.x, y: p.y, free: true }));
+            findNodes = gridNodes.concat(ring);
+            findConns = connSet.concat(ring.map((n, k) => [n.id, ring[(k + 1) % ring.length].id]));
+            useRepair184 = true;
+        }
+    }
+    // task 184 }
     const savedWarp = activeNetWarp; activeNetWarp = null;
     let segments;
-    try { segments = collectCellSegments(connSet, gridNodes, sheet); } finally { activeNetWarp = savedWarp; }
-    const result = findFaces(segments, gridNodes);
+    try { segments = collectCellSegments(findConns, findNodes, sheet); } finally { activeNetWarp = savedWarp; }
+    let result;
+    const savedRepair184 = faceRepairCollinear;   // task 184
+    try { if (useRepair184) faceRepairCollinear = true; result = findFaces(segments, findNodes); } finally { faceRepairCollinear = savedRepair184; }   // task 184
     // Needs the group, so it is computed once here and reused by markHighlightedTrail() below
     // instead of that call recomputing it a second time.
-    const group = sheetGroupElements(gridNodes, sheet);
+    const group = sheetGroupElements(findNodes, sheet);
     // Group D follow-up step 2: applies the store AFTER reconciling it against the
     // sheet's last real face structure (core/facecolor.js applyAssignmentsLazily()) -
     // an edit that split/merged/reshaped a trail hands its color on before this
@@ -1124,7 +1145,7 @@ function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highli
     // appeared trail key claims it. Gray-fill-first silently stole every reshaped/split/merged
     // trail's gap with a generic gray before reconciliation ever got a chance to hand it the
     // INHERITED color, since by the time reconciliation ran, store.has(child) was already true.
-    if (assignments) applyAssignmentsLazily(result, assignments, gridNodes, sheet);
+    if (assignments) applyAssignmentsLazily(result, assignments, findNodes, sheet);
     // Phase B-Farbstrategien follow-up (gray-as-selection round): replaces findFaces()'s
     // connIndex/totalOrbits default (every POSSIBLE theme-line orbit of the shape, drawn or not)
     // with a REAL, override-able store entry per trail reconciliation above could not resolve -
@@ -1144,7 +1165,7 @@ function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highli
     // on this same frame too, at no extra cost on the overwhelming majority of calls where
     // nothing was written.
     if (assignments) {
-        const trails = cachedTrailsFor(result, group, gridNodes, connSet);
+        const trails = cachedTrailsFor(result, group, findNodes, findConns);
         if (ensureDefaultGrayFill(assignments, trails) > 0) applyFaceAssignments(result, assignments, group);
     }
     if (highlightKey) markHighlightedTrail(result, highlightKey, group);

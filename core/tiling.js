@@ -54,12 +54,17 @@ function drawTessellation() {
     try { _drawTessellationCore(); } finally { activeNetWarp = null; }
 }
 
+// task 184 {
+// Whether any sheet has auto-fill on (core/facecolor.js autoFillAnySheet()); false in a page or test context without core/facecolor.js.
+function _autoFillAny() { return typeof autoFillAnySheet === 'function' && autoFillAnySheet(); }
+// task 184 }
+
 function _drawTessellationCore() {
     // Computed once per redraw (not per tile - see computeCellFaces()'s
     // own cost) when the base sheet's face-fill toggle is on (roadmap
     // 1.10a step 5/6's rendering hookup); each tile*() function draws
     // this same face set at every tile position via drawFaceFillsAtTile().
-    const cellFaces = (showFaces && !(activeNetWarp && !activeNetWarp.field)) ? computeCellFaces(connections, nodes, faceAssignmentsFor('base'), faceHighlightKeyFor('base')) : null;
+    const cellFaces = (showFaces && !(activeNetWarp && !activeNetWarp.field)) ? computeCellFaces(connections, nodes, faceAssignmentsFor('base'), faceHighlightKeyFor('base')) : null;   // task 184: no opts argument - computeCellFaces() takes the sheet's own auto-fill flag
     // Single/Tiled warps refuse layer faces; a FIELD keeps them for layers whose grid IS the base's (computeLayerCellFaces() filters)
     const layerCellFaces = (activeNetWarp && !activeNetWarp.field) ? null : computeLayerCellFaces();
     tileFor(currentShape)(cellFaces, layerCellFaces);
@@ -96,7 +101,7 @@ function _drawTessellationCore() {
         // below is exactly this, preserving the "every enabled layer
         // drawn exactly once" invariant those two guards have always
         // maintained.
-        if (layer.shapeSizeFactor === shapeSizeFactor && (layer.rotation || 0) === 0 && layer.shape === currentShape) return; // handled inside the base's own tile loop instead
+        if (layer.shapeSizeFactor === shapeSizeFactor && (layer.rotation || 0) === 0 && layer.shape === currentShape && !_autoFillAny()) return; // handled inside the base's own tile loop instead   // task 184: with auto-fill on any sheet every layer takes this own pass (sheet for sheet, so a background face never covers a layer drawn before it)
         // Roadmap 1.12 stage 1 (node-resolution fix): reads this layer's
         // own PERSISTED outerCorners/centroid/nodes (populated once by
         // addLayer(), see its own comment) instead of calling
@@ -369,7 +374,7 @@ function drawAdditionalLayers(tileCentroid, flip180 = false, layerCellFaces = nu
         // (not assumed) that this third term keeps this guard the exact
         // complement of drawTessellation()'s own updated condition, see
         // there.
-        if (layer.shapeSizeFactor !== shapeSizeFactor || (layer.rotation || 0) !== 0 || layer.shape !== currentShape) return;
+        if (layer.shapeSizeFactor !== shapeSizeFactor || (layer.rotation || 0) !== 0 || layer.shape !== currentShape || _autoFillAny()) return;   // task 184: the own pass (see _drawTessellationCore) draws every layer when any sheet has auto-fill
         const layerTileC = layerTileCentroid(tileCentroid, layer);
         if (layerCellFaces && layerCellFaces.has(i)) drawFaceFillsAtTile(layerCellFaces.get(i), layerTileC, flip180);
         // Roadmap 1.12 stage 1 (node-resolution fix): this layer's own

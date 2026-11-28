@@ -63,6 +63,8 @@
 
   // shape and fold: aria-pressed follows the 'active' class that sketch.js's handlers (and updateOffsetControls) set
   document.querySelectorAll('.layer-shape-icon-btn, .layer-fold-btn').forEach(function (b) { UI.pressed(b); });
+  // task 184: "Hintergrund als Fläche" of the layer: aria-pressed follows the 'active' class; a tap on the locked switch says why
+  { const gb = document.getElementById('btn-layer-autofill'); if (gb) { UI.pressed(gb); UI.guard(gb, function () { }); } }
 
   // lage (task 068c3b): the active layer-shape button of a lage-2 layer carries the dot (class lage-2) and says "Dreieck, Lage 2. Erneut klicken: Lage 1"; the second click changes the lage
   // (sketch.js toggleLayerLage). No hint on a timeline layer (its lage is locked) or above the lage-2 ceiling.

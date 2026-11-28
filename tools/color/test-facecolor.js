@@ -288,11 +288,11 @@ console.log('\n== wiring ==');
 {
     const til = fs.readFileSync(path.join(ROOT, 'core', 'tiling.js'), 'utf8');
     check('tiling.js passes the base store and each layer store to computeCellFaces()',
-        til.includes("computeCellFaces(connections, nodes, faceAssignmentsFor('base'), faceHighlightKeyFor('base'))") && til.includes('computeCellFaces(layer.connections, layer.nodes, faceAssignmentsFor(i), faceHighlightKeyFor(i), faceSheetOverrideOfLayer(layer))'));
+        til.includes("computeCellFaces(connections, nodes, faceAssignmentsFor('base'), faceHighlightKeyFor('base')") && til.includes('computeCellFaces(layer.connections, layer.nodes, faceAssignmentsFor(i), faceHighlightKeyFor(i), faceSheetOverrideOfLayer(layer)'));   // task 184: further arguments follow (auto-fill opts), so the calls are matched without the closing parenthesis);
     const st = fs.readFileSync(path.join(ROOT, 'core', 'state.js'), 'utf8');
     check('state.js resets the base store in BOTH grid-rebuild paths', (st.match(/baseFaceAssignments = new Map\(\)/g) || []).length === 3, 'declaration + 2 rebuilds');
     const exp = fs.readFileSync(path.join(ROOT, 'core', 'export.js'), 'utf8');
-    check('export.js passes the base store and each layer\'s store to computeCellFaces() (Phase 4; see test-export-color.js)', exp.includes('computeCellFaces(completeConnections, nodes, baseFaceAssignments)') && exp.includes('layer.faceAssignments || null'));
+    check('export.js passes the base store and each layer\'s store to computeCellFaces() (Phase 4; see test-export-color.js)', exp.includes('computeCellFaces(completeConnections, nodes, baseFaceAssignments') && exp.includes('layer.faceAssignments || null'));
 }
 
 // ---------------- 5. Phase 3 logic: trails, palettes, override, reset, highlight -----
