@@ -2293,6 +2293,8 @@ function setup() {
         window.location.assign(window.location.pathname);
     };
 
+    // task 184: a NEW blank sheet (no catalog link; "Neu anfangen" ends here too) has the background as area on. A restored session sets the flag itself (apply writes it, absent = off), a catalog link leaves it off.
+    if (!catalogUrlPattern) baseAutoFill = true;
     rebuildGrid(currentShape);
     // Draw a random connection on start - unless a valid catalog URL
     // pattern is already resolved (see catalogUrlPattern/applyCatalogPattern()
@@ -2315,7 +2317,6 @@ function setup() {
     } else if (catalogUrlPattern && catalogUrlPattern.layer === 'new') {
         if (!applyCatalogPatternToNewLayer(catalogUrlPattern)) addRandomConnection();
     } else if (!catalogUrlPattern || !applyCatalogPattern(catalogUrlPattern)) {
-        if (!catalogUrlPattern) baseAutoFill = true;   // task 184: a NEW blank sheet (no saved session, no catalog link; "Neu anfangen" ends here too) has the background as area on
         addRandomConnection();
     }
     // task 133: ?mode=simple|advanced wins over the restored session (ui-mode.js)

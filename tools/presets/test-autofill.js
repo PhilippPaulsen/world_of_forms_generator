@@ -216,7 +216,7 @@ const elements = svg => svg.split('\n').filter(l => /<(polygon|path)/.test(l));
     check('f: the layer (exception: no background) adds faces only after the whole base: no layer element is covered by a base tile', firstLayerPoly > lastBase, 'base ends at ' + lastBase + ', the layer starts at ' + firstLayerPoly);
     // the sabotage of the own pass: with the two guards of core/tiling.js back to the old ones, the layer is drawn tile by tile and the order differs
     const src = fs.readFileSync(path.join(ROOT, 'core', 'tiling.js'), 'utf8');
-    const g1 = ' && !autoFillAnySheet()) return;', g2 = ' || autoFillAnySheet()) return;';
+    const g1 = ' && !_autoFillAny()) return;', g2 = ' || _autoFillAny()) return;';
     check('f: the sabotage targets exist in core/tiling.js (the two guards)', src.includes(g1) && src.includes(g2));
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'af-til-')), copy = path.join(dir, 'tiling.js');
     fs.writeFileSync(copy, src.replace(g1, ') return;').replace(g2, ') return;'));

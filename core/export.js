@@ -318,7 +318,7 @@ function buildExportData(crossLayerData) {
                 // (faceSheetOverrideOfLayer) - before this its faces were expanded
                 // under the BASE's mode and shape (a defect predating Group D),
                 // mismatching the exported edges of any layer with its own.
-                const layerFacesResult = computeCellFaces(completeLayerConnections, layer.nodes, layer.faceAssignments || null, null, faceSheetOverrideOfLayer(layer), autoFillOptsFor(layer));   // task 184: the last argument
+                const layerFacesResult = computeCellFaces(completeLayerConnections, layer.nodes, layer.faceAssignments || null, null, faceSheetOverrideOfLayer(layer));
                 layerData.faceNodes = layerFacesResult.nodes;
                 layerData.faces = layerFacesResult.faces;
             }
@@ -363,7 +363,7 @@ function buildExportData(crossLayerData) {
     }
 
     if (curveType.kind === 'straight' && !netWarpBlocksFaces()) {   // a FIELD warp keeps its base faces (regular cell coordinates)
-        const facesResult = computeCellFaces(completeConnections, nodes, baseFaceAssignments, null, null, autoFillOptsFor('base'));   // task 184: the last arguments
+        const facesResult = computeCellFaces(completeConnections, nodes, baseFaceAssignments);
         data.geometry.faceNodes = facesResult.nodes;
         data.geometry.faces = facesResult.faces;
     }

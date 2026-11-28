@@ -19,19 +19,17 @@ module.exports = function beforeTask184(text, file) {
         .replace(", gridMatchesBase: layerGridMatchesBase(layer), ...(layer.autoFill === true ? { autoFill: true } : {}) };   // task 184: the flag travels with the sheet", ", gridMatchesBase: layerGridMatchesBase(layer) };");
     if (file === 'core/tiling.js') {
         return text
-            .replace(", faceHighlightKeyFor('base'), null, autoFillOptsFor('base')) : null;   // task 184: the last two arguments", ", faceHighlightKeyFor('base')) : null;")
-            .replace(" && !autoFillAnySheet()) return; // handled inside the base's own tile loop instead   // task 184: with auto-fill on any sheet every layer takes this own pass (sheet for sheet, so a background face never covers a layer drawn before it)", ") return; // handled inside the base's own tile loop instead")
-            .replace(", faceSheetOverrideOfLayer(layer), autoFillOptsFor(layer));   // task 184\n", ", faceSheetOverrideOfLayer(layer));\n")
-            .replace(", faceSheetOverrideOfLayer(layer), autoFillOptsFor(layer)));   // task 184\n", ", faceSheetOverrideOfLayer(layer)));\n")
-            .replace(" || autoFillAnySheet()) return;   // task 184: the own pass (see _drawTessellationCore) draws every layer when any sheet has auto-fill", ") return;");
+            .replace(/^[ \t]*\/\/ task 184 \{\n[\s\S]*?^[ \t]*\/\/ task 184 \}\n\n/gm, '')
+            .replace(", faceHighlightKeyFor('base')) : null;   // task 184: no opts argument - computeCellFaces() takes the sheet's own auto-fill flag", ", faceHighlightKeyFor('base')) : null;")
+            .replace(" && !_autoFillAny()) return; // handled inside the base's own tile loop instead   // task 184: with auto-fill on any sheet every layer takes this own pass (sheet for sheet, so a background face never covers a layer drawn before it)", ") return; // handled inside the base's own tile loop instead")
+            .replace(" || _autoFillAny()) return;   // task 184: the own pass (see _drawTessellationCore) draws every layer when any sheet has auto-fill", ") return;");
     }
     if (file === 'core/state.js') return text.replace(/^\/\/ task 184: auto-fill[^\n]*\n\/\/ A layer has `autoFill`[^\n]*\nlet baseAutoFill = false;\n/m, '');
     if (file === 'core/export.js') {
         return text
             .replace(/^    \/\/ task 184: meta\.autoFill[^\n]*\n    if \(typeof baseAutoFill[^\n]*\n/m, '')
             .replace(/^            if \(layer\.autoFill === true\) layerData\.autoFill = true;[^\n]*\n/m, '')
-            .replace(", faceSheetOverrideOfLayer(layer), autoFillOptsFor(layer));   // task 184: the last argument", ", faceSheetOverrideOfLayer(layer));")
-            .replace(", baseFaceAssignments, null, null, autoFillOptsFor('base'));   // task 184: the last arguments", ", baseFaceAssignments);");
+            ;
     }
     if (file === 'core/session.js') {
         return text

@@ -24,7 +24,7 @@ const H = require('./morph-harness.js');
 const M = require(process.env.SPATIAL_MORPH_JS || path.join(ROOT, 'core', 'spatial-morph.js'));
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
-const TILING_SRC = fs.readFileSync(process.env.TILING_JS || path.join(ROOT, 'core', 'tiling.js'), 'utf8');
+const TILING_SRC = require('../dev/before-task184.js')(fs.readFileSync(process.env.TILING_JS || path.join(ROOT, 'core', 'tiling.js'), 'utf8'), 'core/tiling.js');   // task 184: compared without the auto-fill parts (tools/dev/before-task184.js)
 const RENDER_SRC = fs.readFileSync(process.env.SPATIAL_MORPH_RENDER_JS || path.join(ROOT, 'core', 'spatial-morph-render.js'), 'utf8');
 const SKETCH_SRC = fs.readFileSync(process.env.SKETCH_JS || path.join(ROOT, 'sketch.js'), 'utf8');
 const STATE_SRC = fs.readFileSync(process.env.STATE_JS || path.join(ROOT, 'core', 'state.js'), 'utf8');
