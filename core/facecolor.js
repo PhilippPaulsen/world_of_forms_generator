@@ -956,6 +956,8 @@ function autoFillOptsFor(sheet) {
     const on = sheet === 'base' ? baseAutoFill === true : (typeof sheet === 'object' && sheet !== null ? sheet.autoFill === true : !!(additionalLayers[sheet] && additionalLayers[sheet].autoFill === true));
     return on ? { autoFill: true } : null;
 }
+// Whether ANY sheet has auto-fill on (the base or a layer): then core/tiling.js draws every layer in its own pass, sheet for sheet (a background face of the base tile must not cover a layer drawn before it).
+function autoFillAnySheet() { return baseAutoFill === true || additionalLayers.some(l => l.autoFill === true); }
 // task 184 }
 
 // The assignment store of one sheet: 'base', or an integer index into

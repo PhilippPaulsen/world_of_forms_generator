@@ -177,6 +177,53 @@ sectionB();
     check('e: the ten presets, loaded and saved again, carry no autoFill key', withKey.length === 0, withKey.map(p => p.slug).join(','));
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------- f (draw order)
+// A base with a background and a layer offset by 100/100 WITHOUT one (the exception): the layer must lie ON the base's background, not be covered by the next base tile.
+// Reference C = the base alone, then the layer alone drawn over it (what the picture should be); the real scene must give the same elements in the same order.
+const SVG_SIZE = 600;
+function scene(over, o) {
+    const ctx = F.makeContext({ state: true, export: true, coreOverrides: over });
+    const sb = ctx.sb;
+    Object.assign(sb, { width: SVG_SIZE, height: SVG_SIZE, document: { body: {} }, getComputedStyle: () => ({ getPropertyValue: () => '#ffffff' }), CLOSE: 'close', floor: Math.floor, ceil: Math.ceil, min: Math.min, max: Math.max });
+    ['fill', 'noFill', 'beginShape', 'vertex', 'endShape', 'push', 'pop', 'noStroke', 'stroke', 'ellipse', 'rect', 'line', 'bezier'].forEach(n => { sb[n] = () => { }; });
+    S.reset(ctx, 'square', 3, 3, 'rotation_reflection6');
+    const reps = S.orbitReps(ctx), conns = [reps[Math.min(2, reps.length - 1)], reps[Math.min(5, reps.length - 1)]];
+    ctx.run(`connections = ${J(conns)}; showFaces = ${!!o.baseFaces}; showNodes = false; baseAutoFill = ${!!o.baseOn}; baseFaceAssignments = new Map();`);
+    if (o.layer) {
+        S.addLayer(ctx, { shape: 'square', order: 3, size: 3, offsetX: 100, offsetY: 100, showFaces: true, connections: conns });
+        ctx.run(`additionalLayers[0].autoFill = ${!!o.layerOn}; additionalLayers[0].enabled = ${o.layerEnabled !== false};`);
+    }
+    return ctx;
+}
+const elements = svg => svg.split('\n').filter(l => /<(polygon|path)/.test(l));
+{
+    const base = elements(scene(undefined, { baseFaces: true, baseOn: true }).get('generateSVGString()'));
+    const real = elements(scene(undefined, { baseFaces: true, baseOn: true, layer: true, layerOn: false }).get('generateSVGString()'));
+    const polys = a => a.filter(l => /<polygon/.test(l));
+    const basePolys = polys(base), realPolys = polys(real);
+    check('f: base with a background: its polygons come first and complete (the base is drawn as a whole, then the layer)', realPolys.length > basePolys.length && J(realPolys.slice(0, basePolys.length)) === J(basePolys), basePolys.length + ' base polygons, ' + realPolys.length + ' in all');
+    // the layer's own polygons follow, none of them before the last base polygon
+    const lastBase = real.lastIndexOf(basePolys[basePolys.length - 1]);
+    const firstLayerPoly = real.findIndex((l, i) => /<polygon/.test(l) && i > lastBase);
+    check('f: the layer (exception: no background) adds faces only after the whole base: no layer element is covered by a base tile', firstLayerPoly > lastBase, 'base ends at ' + lastBase + ', the layer starts at ' + firstLayerPoly);
+    // the sabotage of the own pass: with the two guards of core/tiling.js back to the old ones, the layer is drawn tile by tile and the order differs
+    const src = fs.readFileSync(path.join(ROOT, 'core', 'tiling.js'), 'utf8');
+    const g1 = ' && !autoFillAnySheet()) return;', g2 = ' || autoFillAnySheet()) return;';
+    check('f: the sabotage targets exist in core/tiling.js (the two guards)', src.includes(g1) && src.includes(g2));
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'af-til-')), copy = path.join(dir, 'tiling.js');
+    fs.writeFileSync(copy, src.replace(g1, ') return;').replace(g2, ') return;'));
+    const old = elements(scene({ 'core/tiling.js': copy }, { baseFaces: true, baseOn: true, layer: true, layerOn: false }).get('generateSVGString()'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    check('f: sabotage (the old tile-by-tile order): the element order differs from the own pass', J(old) !== J(real) && old.length === real.length, old.length + ' elements each');
+    // the field off: no sheet has it -> the order of today (nothing else changes): equal to the scene with the guards off
+    const offReal = elements(scene(undefined, { baseFaces: true, baseOn: false, layer: true, layerOn: false }).get('generateSVGString()'));
+    const dir2 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'af-til-')), copy2 = path.join(dir2, 'tiling.js');
+    fs.writeFileSync(copy2, src.replace(g1, ') return;').replace(g2, ') return;'));
+    const offOld = elements(scene({ 'core/tiling.js': copy2 }, { baseFaces: true, baseOn: false, layer: true, layerOn: false }).get('generateSVGString()'));
+    fs.rmSync(dir2, { recursive: true, force: true });
+    check('f: no sheet has the field: the draw order is the one of today (same elements, same order)', J(offReal) === J(offOld));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------- g
 {
     const src = fs.readFileSync(path.join(ROOT, 'core', 'faces.js'), 'utf8');
