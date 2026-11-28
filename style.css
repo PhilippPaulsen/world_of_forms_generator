@@ -2040,3 +2040,6 @@ html.sr-morph #morph-mode-bilinear::before { -webkit-mask: url("data:image/svg+x
   html.sr-morph .ph-sheet-row > #morph-status { flex: 1 1 0; min-width: 0; }
 /* from 768px: the block under the canvas, as the timeline group: a FIXED width of --canvas-size, its left edge on the canvas' left edge (auto margins: the page centres the canvas), every row left aligned */
   html.sr-morph:not(.ph) #morph-group.mo-open.ph-sheet-rows { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--sp-3); box-sizing: border-box; width: var(--canvas-size); max-width: 100%; margin-left: max(0px, calc((100% - var(--canvas-size)) / 2)); margin-right: max(0px, calc((100% - var(--canvas-size)) / 2)); padding: 0; text-align: left; }   /* the margins make the block ONE line of the controls container (a wrapping row: the layer "Mehr" block's groups would share its line and shift it left) and centre it on the canvas */
+
+/* task 184: the explanation of "Hintergrund als Fläche" (layer Mehr) is not shown on the phone: only the label */
+@media (max-width: 767px) { .layer-ground-note { display: none; } }
