@@ -958,6 +958,13 @@ function autoFillOptsFor(sheet) {
     return on ? { autoFill: true } : null;
 }
 // Whether ANY sheet has auto-fill on (the base or a layer): then core/tiling.js draws every layer in its own pass, sheet for sheet (a background face of the base tile must not cover a layer drawn before it).
+// The auto-fill flag of the timeline's PLAYBACK layer: the flag of the keyframe layers when they ALL agree (so the first keyframe's flag), else false (a morph between a layer with a background and one
+// without is drawn without: nothing to cross-fade the extra face with). false without a timeline.
+function playbackAutoFillFlag(tl, layers) {
+    if (!tl || !Array.isArray(tl.keyframeLayerIds) || tl.keyframeLayerIds.length === 0) return false;
+    const flags = tl.keyframeLayerIds.map(i => !!(layers[i] && layers[i].autoFill === true));
+    return flags.every(f => f === flags[0]) ? flags[0] : false;
+}
 function autoFillAnySheet() { return (typeof baseAutoFill !== 'undefined' && baseAutoFill === true) || additionalLayers.some(l => l.autoFill === true); }
 // task 184 }
 

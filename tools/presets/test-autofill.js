@@ -269,6 +269,32 @@ const elements = svg => svg.split('\n').filter(l => /<(polygon|path)/.test(l));
     check('i: the morph\'s own border plus auto-fill (a doubled border) gives the faces of the morph\'s border alone', withRing === true);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------- j (the timeline's playback layer)
+{
+    const mkTl = (a, b) => {
+        const c = world('square', 3, 'rotation_reflection6');
+        const reps = S.orbitReps(c);
+        S.addLayer(c, { shape: 'square', order: 3, size: 3, showFaces: true, connections: [reps[Math.min(2, reps.length - 1)], reps[Math.min(5, reps.length - 1)]] });
+        S.addLayer(c, { shape: 'square', order: 3, size: 3, showFaces: true, connections: [reps[Math.min(1, reps.length - 1)], reps[Math.min(4, reps.length - 1)]] });
+        S.addLayer(c, { shape: 'square', order: 3, size: 3, showFaces: true, playback: true });
+        c.run(`additionalLayers[0].autoFill = ${a}; additionalLayers[1].autoFill = ${b};
+            timeline = { keyframeLayerIds: [0, 1], playbackLayerIndex: 2, segmentDurationsMs: [2000], elapsedMs: 0, playing: false, currentFrame: { segmentIndex: 0, localT: 0.5 } };
+            [0, 1].forEach(i => { const l = additionalLayers[i]; l._timelineSavedEnabled = true; computeCellFaces(l.connections, l.nodes, faceAssignmentsFor(i), null, faceSheetOverrideOfLayer(l)); });
+            const pb = additionalLayers[2]; pb._morphNodes = additionalLayers[0].nodes; pb._morphConnections = additionalLayers[0].connections;
+            if (playbackAutoFillFlag(timeline, additionalLayers)) pb.autoFill = true; else delete pb.autoFill;`);
+        return c;
+    };
+    const probe = c => c.run(`(function () { const pb = additionalLayers[2]; const res = computeCellFaces(pb._morphConnections, pb._morphNodes, null, null, faceSheetOverrideOfLayer(pb));
+        const fade = playbackCrossfadeColors(res); const cell = (() => { let a = 0; const p = pb.outerCorners; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i].x * q.y - q.x * p[i].y; } return Math.abs(a) / 2; })();
+        return { flag: pb.autoFill === true, n: res.faces.length, area: res.faces.reduce((s, f) => s + Math.abs(f.area), 0), cell, fadeNull: fade === null, fadeDefined: fade ? fade.filter(x => typeof x === 'string').length : 0, fadeOk: fade === null || (fade.length === res.faces.length && fade.every(x => x === undefined || x === null || typeof x === 'string')), colours: res.faces.every(f => typeof f.color === 'string' || f.color === undefined || f.color === null || typeof f.color === 'object') }; })()`);
+    const same = probe(mkTl(true, true)), mixed = probe(mkTl(true, false)), mixed2 = probe(mkTl(false, true)), none = probe(mkTl(false, false));
+    check('j: both keyframe layers with the field: the playback layer has it (flag on) and its faces fill the whole cell', same.flag && Math.abs(same.area - same.cell) / same.cell < 1e-6 && same.fadeOk && same.fadeDefined === same.n, J(same));
+    check('j: mixed (first on, second off): the playback layer has none; the cross-fade still answers for every face', !mixed.flag && mixed.area < mixed.cell - 1 && mixed.fadeOk && mixed.fadeDefined === mixed.n, J(mixed));
+    check('j: mixed the other way (only the SECOND keyframe layer has the field): none as well', !mixed2.flag && mixed2.area < mixed2.cell - 1 && mixed2.fadeOk && mixed2.fadeDefined === mixed2.n, J(mixed2));
+    check('j: no keyframe layer with the field: the playback layer is as today (no flag, same faces as mixed)', !none.flag && none.n === mixed.n && Math.abs(none.area - mixed.area) < 1e-6, J(none));
+    check('j: the flag is false without a timeline or without keyframes', mkTl(false, false).run('playbackAutoFillFlag(null, additionalLayers) === false && playbackAutoFillFlag({ keyframeLayerIds: [] }, additionalLayers) === false'));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------- g
 {
     const src = fs.readFileSync(path.join(ROOT, 'core', 'faces.js'), 'utf8');
