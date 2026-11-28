@@ -171,6 +171,14 @@ sectionB();
     const fals = JSON.parse(J(snapOn)); fals.settings.autoFill = false; fals.layers[0].autoFill = false;
     const v2 = on.sb.validateSession(Object.assign({ savedAt: 1 }, fals));
     check('e: autoFill false is dropped by the validator (written only when true)', v2.ok === true && !('autoFill' in v2.snapshot.settings) && !('autoFill' in v2.snapshot.layers[0]));
+    // export (core/export.js): additive meta.autoFill / layers[].autoFill, only when on; geometry.faces carries the border faces
+    const exOn = S.exportOf(mkWorld(true, true)), exOff = S.exportOf(mkWorld(false, undefined));
+    check('e: the export has meta.autoFill and geometry.layers[].autoFill when on, formatVersion stays 2', exOn.meta.autoFill === true && exOn.geometry.layers[0].autoFill === true && exOn.formatVersion === 2);
+    check('e: the export has NO autoFill key when off', !('autoFill' in exOff.meta) && !('autoFill' in exOff.geometry.layers[0]));
+    const exBase = (() => { const c = mkWorld(true, false); c.run('showFaces = true; connections = ' + J(S.orbitReps(c).slice(0, 2))); return S.exportOf(c); })();
+    const exBaseOff = (() => { const c = mkWorld(false, false); c.run('showFaces = true; connections = ' + J(S.orbitReps(c).slice(0, 2))); return S.exportOf(c); })();
+    const area = ex => ex.geometry.faces.reduce((a, f) => a + Math.abs(f.area), 0);
+    check('e: the exported faces of the base with auto-fill cover more (the border region) than without', exBase.geometry.faces.length > exBaseOff.geometry.faces.length && area(exBase) > area(exBaseOff) + 1, exBaseOff.geometry.faces.length + ' -> ' + exBase.geometry.faces.length + ' faces');
     // the ten presets: loading and saving again writes no autoFill (K-1: the preset files are reproducible)
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'presets', 'manifest.json'), 'utf8'));
     const withKey = manifest.presets.filter(p => { const c = loadPreset(p.file); const sn = S.snapOf(c, null); return 'autoFill' in sn.settings || sn.layers.some(l => 'autoFill' in l); });

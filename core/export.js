@@ -208,6 +208,8 @@ function buildExportData(crossLayerData) {
             adjacency
         }
     };
+    // task 184: meta.autoFill ("background as area" of the base sheet) - additive, present ONLY when on (formatVersion stays 2; every export without the field is byte-identical to before)
+    if (typeof baseAutoFill !== 'undefined' && baseAutoFill === true) data.meta.autoFill = true;
 
     // Roadmap 1.6 / Group E phase 2: meta.netTransform - present ONLY while a warp is in force, so every
     // regular export is byte-identical to before (formatVersion stays 1). geometry.nodes/edges stay
@@ -306,6 +308,7 @@ function buildExportData(crossLayerData) {
                 name: layerKeys.name,
                 adjacency: computeAdjacency(completeLayerConnections, layerNodeById)
             };
+            if (layer.autoFill === true) layerData.autoFill = true;   // task 184: additive, only when on
             if (curveType.kind === 'straight' && !netWarped) {
                 // Group D Phase 4: this layer's assignment store (undefined
                 // for a layer that never had one) recolors its assigned
@@ -315,7 +318,7 @@ function buildExportData(crossLayerData) {
                 // (faceSheetOverrideOfLayer) - before this its faces were expanded
                 // under the BASE's mode and shape (a defect predating Group D),
                 // mismatching the exported edges of any layer with its own.
-                const layerFacesResult = computeCellFaces(completeLayerConnections, layer.nodes, layer.faceAssignments || null, null, faceSheetOverrideOfLayer(layer));
+                const layerFacesResult = computeCellFaces(completeLayerConnections, layer.nodes, layer.faceAssignments || null, null, faceSheetOverrideOfLayer(layer), autoFillOptsFor(layer));   // task 184: the last argument
                 layerData.faceNodes = layerFacesResult.nodes;
                 layerData.faces = layerFacesResult.faces;
             }
@@ -360,7 +363,7 @@ function buildExportData(crossLayerData) {
     }
 
     if (curveType.kind === 'straight' && !netWarpBlocksFaces()) {   // a FIELD warp keeps its base faces (regular cell coordinates)
-        const facesResult = computeCellFaces(completeConnections, nodes, baseFaceAssignments);
+        const facesResult = computeCellFaces(completeConnections, nodes, baseFaceAssignments, null, null, autoFillOptsFor('base'));   // task 184: the last arguments
         data.geometry.faceNodes = facesResult.nodes;
         data.geometry.faces = facesResult.faces;
     }
