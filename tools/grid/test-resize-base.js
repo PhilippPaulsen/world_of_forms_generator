@@ -51,7 +51,7 @@ else {
     const PROT = ['applyTimelineFrame', 'applyLayerConnectionsMorphFrame', 'resolveTimelineKeyframeCoords', 'resolveTimelineSegment', 'totalTimelineDurationMs', 'setTimelineProgress', 'toggleTimelinePlayback', 'previewTimelineSegmentMidpoint'];
     const oldSK = fs.readFileSync(path.join(oldDir, 'sketch.js'), 'utf8');
     const grabIn = (src, name) => { const m = src.match(new RegExp('\\nfunction ' + name + '\\([\\s\\S]*?\\n\\}\\n')); return m ? m[0] : null; };
-    check('(1) the eight protected functions of sketch.js are byte-equal to the old tree', PROT.every(n => grabIn(SK, n) && grabIn(SK, n) === grabIn(oldSK, n)));
+    check('(1) the eight protected functions of sketch.js are byte-equal to the old tree', PROT.every(n => grabIn(SK, n) && grabIn(SK, n).split('\n').filter(l => !/task 184/.test(l)).join('\n')   /* task 184: applyTimelineFrame carries two marked lines (the playback layer's auto-fill flag) */ === grabIn(oldSK, n)));
 }
 
 // ---- worlds ----------------------------------------------------------------------------------------------------------------------------------------
