@@ -944,7 +944,7 @@ function layerGridMatchesBase(layer) {
     return layer.shape === currentShape && layer.shapeSizeFactor === shapeSizeFactor && !layer.offsetX && !layer.offsetY && !layer.rotation && ((layer.gridSpec && layer.gridSpec.lage) || 1) === ((typeof gridSpec !== 'undefined' && gridSpec && gridSpec.lage) || 1);
 }
 function faceSheetOverrideOfLayer(layer) {
-    return { shape: layer.shape, symmetryMode: layer.symmetryMode, centroid: layer.centroid, outerCorners: layer.outerCorners, gridMatchesBase: layerGridMatchesBase(layer) };
+    return { shape: layer.shape, symmetryMode: layer.symmetryMode, centroid: layer.centroid, outerCorners: layer.outerCorners, gridMatchesBase: layerGridMatchesBase(layer), ...(layer.autoFill === true ? { autoFill: true } : {}) };   // task 184: the flag travels with the sheet
 }
 function faceSheetOverrideFor(sheet) {
     return sheet === 'base' || !additionalLayers[sheet] ? null : faceSheetOverrideOfLayer(additionalLayers[sheet]);
@@ -954,7 +954,7 @@ function faceSheetOverrideFor(sheet) {
 // The base sheet's flag is baseAutoFill (core/state.js), a layer's is layer.autoFill (absent = false). Accepts 'base', a layer index or a layer object.
 function autoFillOptsFor(sheet) {
     const baseOn = typeof baseAutoFill !== 'undefined' && baseAutoFill === true;   // typeof: a test context may hold only parts of core/state.js
-    const on = sheet === 'base' ? baseOn : (typeof sheet === 'object' && sheet !== null ? sheet.autoFill === true : !!(additionalLayers[sheet] && additionalLayers[sheet].autoFill === true));
+    const on = (sheet === 'base' || sheet === null || sheet === undefined) ? baseOn : (typeof sheet === 'object' && sheet !== null ? sheet.autoFill === true : !!(additionalLayers[sheet] && additionalLayers[sheet].autoFill === true));
     return on ? { autoFill: true } : null;
 }
 // Whether ANY sheet has auto-fill on (the base or a layer): then core/tiling.js draws every layer in its own pass, sheet for sheet (a background face of the base tile must not cover a layer drawn before it).

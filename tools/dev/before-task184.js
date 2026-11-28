@@ -7,7 +7,7 @@
 module.exports = function beforeTask184(text, file) {
     if (file === 'core/faces.js') {
         return text
-            .replace(', highlightKey = null, sheet = null, opts = null) {', ', highlightKey = null, sheet = null) {')
+            .replace(', highlightKey = null, sheet = null, opts = undefined) {', ', highlightKey = null, sheet = null) {')
             .replace(/^[ \t]*\/\/ task 184 \{\n[\s\S]*?^[ \t]*\/\/ task 184 \}\n/gm, '')
             .replace("    const savedWarp = activeNetWarp; activeNetWarp = null;\n    let segments;\n    try { segments = collectCellSegments(findConns, findNodes, sheet); } finally { activeNetWarp = savedWarp; }\n    let result;\n    const savedRepair184 = faceRepairCollinear;   // task 184\n    try { if (useRepair184) faceRepairCollinear = true; result = findFaces(segments, findNodes); } finally { faceRepairCollinear = savedRepair184; }   // task 184\n",
                 "    const savedWarp = activeNetWarp; activeNetWarp = null;\n    let segments;\n    try { segments = collectCellSegments(connSet, gridNodes, sheet); } finally { activeNetWarp = savedWarp; }\n    const result = findFaces(segments, gridNodes);\n")
@@ -15,7 +15,8 @@ module.exports = function beforeTask184(text, file) {
             .replace('applyAssignmentsLazily(result, assignments, findNodes, sheet)', 'applyAssignmentsLazily(result, assignments, gridNodes, sheet)')
             .replace('cachedTrailsFor(result, group, findNodes, findConns)', 'cachedTrailsFor(result, group, gridNodes, connSet)');
     }
-    if (file === 'core/facecolor.js') return text.replace(/^[ \t]*\/\/ task 184 \{\n[\s\S]*?^[ \t]*\/\/ task 184 \}\n/gm, '');
+    if (file === 'core/facecolor.js') return text.replace(/^[ \t]*\/\/ task 184 \{\n[\s\S]*?^[ \t]*\/\/ task 184 \}\n/gm, '')
+        .replace(", gridMatchesBase: layerGridMatchesBase(layer), ...(layer.autoFill === true ? { autoFill: true } : {}) };   // task 184: the flag travels with the sheet", ", gridMatchesBase: layerGridMatchesBase(layer) };");
     if (file === 'core/tiling.js') {
         return text
             .replace(", faceHighlightKeyFor('base'), null, autoFillOptsFor('base')) : null;   // task 184: the last two arguments", ", faceHighlightKeyFor('base')) : null;")

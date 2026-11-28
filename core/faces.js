@@ -1096,7 +1096,7 @@ function findFaces(segments, realNodes) {
 // `sheet`: a layer's own shape/symmetryMode/centroid/outerCorners (see
 // collectCellSegments()) - also selects that layer's own symmetry group for the
 // trail keys, so segments, faces and keys all describe the same sheet.
-function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highlightKey = null, sheet = null, opts = null) {
+function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highlightKey = null, sheet = null, opts = undefined) {
     if (curveType.kind !== 'straight') return { nodes: [], faces: [] };
     // Roadmap 1.6 / Group E: refused, not approximated, on a warped net - EXCEPT the base sheet of a FIELD warp, where F is
     // affine inside every tile, so the faces of the regular cell map exactly onto every tile (drawFaceFillsAtTile() maps the
@@ -1108,6 +1108,9 @@ function computeCellFaces(connSet, gridNodes = nodes, assignments = null, highli
     // Auto-fill ("background as area"): only with opts.autoFill. The border of the sheet's cell (its outerCorners, one edge between every two corners, never pieces over the net nodes)
     // joins the connections for the FACE FINDING only (never drawn), so a region that touches the cell edge is a face like with a drawn outline. The synthetic corner nodes are free (outside the
     // symmetry group, as in core/spatial-morph-render.js). faceRepairCollinear is ON for this finding only (lines exactly on the edge) and put back in the finally. Without opts: untouched.
+    // opts left out (undefined): the sheet's own flag decides (autoFillOptsFor(), core/facecolor.js; the base's baseAutoFill for sheet null), so EVERY caller - the colour tab, the keyframe colour fields,
+    // the spatial morph - sees the same faces (and trail keys) as the drawing. An explicit null or {} means off. Both flags off: the call is byte-equal to before.
+    if (opts === undefined) opts = typeof autoFillOptsFor === 'function' ? autoFillOptsFor(sheet) : null;
     let findNodes = gridNodes, findConns = connSet;
     let useRepair184 = false;
     if (opts && opts.autoFill) {

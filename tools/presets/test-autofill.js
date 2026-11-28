@@ -246,6 +246,29 @@ const elements = svg => svg.split('\n').filter(l => /<(polygon|path)/.test(l));
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------- i (the flag decides when opts is left out; the morph's own border)
+{
+    const ctx = loadPreset('quadrat-spiegelung-flaeche.session.json');
+    const E2 = J([[3, 8], [8, 14]]);
+    const run = (flag, optsSrc) => ctx.run(`baseAutoFill = ${flag}; (function () { const r = computeCellFaces(${E2}, nodes, new Map(), null, null${optsSrc}); return r.faces.length + ':' + r.faces.reduce((a, f) => a + Math.abs(f.area), 0).toFixed(3); })()`);
+    const off = run(false, ''), onImplicit = run(true, ''), onExplicit = run(false, ', { autoFill: true }'), offExplicitNull = run(true, ', null');
+    check('i: opts left out and the base flag off = the faces of today', off === run(false, ', null'));
+    check('i: opts left out and the base flag on = auto-fill (the same as the explicit opts)', onImplicit === onExplicit && onImplicit !== off, off + ' -> ' + onImplicit);
+    check('i: an explicit null means off even with the flag on', offExplicitNull === off);
+    // a layer sheet carries the flag; a layer without it does not
+    const w = world('square', 3, 'rotation_reflection6');
+    S.addLayer(w, { shape: 'square', order: 3, size: 3, showFaces: true });
+    const conns = J(S.orbitReps(w).slice(0, 2));
+    const lay = (flag) => w.run(`additionalLayers[0].autoFill = ${flag}; (function () { const r = computeCellFaces(${conns}, additionalLayers[0].nodes, new Map(), null, faceSheetOverrideOfLayer(additionalLayers[0])); return r.faces.length; })()`);
+    check('i: a layer\'s sheet override carries its flag: with the flag on the layer\'s faces include the border region', lay(true) > lay(false), lay(false) + ' -> ' + lay(true));
+    // the spatial morph builds its OWN border (free nodes -1000001..) and now meets the flag on the sheet: the doubled border must change nothing (deduplicated)
+    const ring = ctx.run('JSON.stringify(outerCorners.map((p, k) => ({ id: -1000001 - k, x: p.x, y: p.y, free: true })))');
+    const withRing = ctx.run(`baseAutoFill = false; (function () { const ring = ${ring}; const cs = ring.map((n, k) => [n.id, ring[(k + 1) % ring.length].id]); faceRepairCollinear = true;
+        try { const a = computeCellFaces(${E2}.concat(cs), nodes.concat(ring), new Map(), null, null, null), b = computeCellFaces(${E2}.concat(cs), nodes.concat(ring), new Map(), null, null, { autoFill: true });
+        const sig = r => r.faces.map(f => Math.abs(f.area).toFixed(2)).sort().join(','); return sig(a) === sig(b) && a.faces.length > 0; } finally { faceRepairCollinear = false; } })()`);
+    check('i: the morph\'s own border plus auto-fill (a doubled border) gives the faces of the morph\'s border alone', withRing === true);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------- g
 {
     const src = fs.readFileSync(path.join(ROOT, 'core', 'faces.js'), 'utf8');
