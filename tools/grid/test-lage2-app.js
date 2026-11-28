@@ -47,7 +47,7 @@ if (oldDir) {
     // facecolor.js: only layerGridMatchesBase and the keyframe-field signature (one appended element) differ
     const fn = s => { const m = s.match(/function layerGridMatchesBase\([\s\S]*?\n\}\n/); return m ? m[0] : null; };
     const sigTail = /, layer\.gridSpec \? layer\.gridSpec\.lage : 1\]\);[^\n]*/;
-    const fcNew = require('../dev/before-task145.js')(require('../dev/before-task153.js')(require('../dev/before-task149.js')(read('core/facecolor.js'), 'core/facecolor.js'), 'core/facecolor.js')).replace(/^[ \t]*\/\/ task 100 \{\n[\s\S]*?^[ \t]*\/\/ task 100 \}\n/gm, '')   /* task 145: without the view-dependent default anchor */, fcOld = fs.readFileSync(path.join(oldDir, 'core/facecolor.js'), 'utf8');
+    const fcNew = require('../dev/before-task145.js')(require('../dev/before-task153.js')(require('../dev/before-task149.js')(require('../dev/before-task184.js')(read('core/facecolor.js'), 'core/facecolor.js'), 'core/facecolor.js'), 'core/facecolor.js')).replace(/^[ \t]*\/\/ task 100 \{\n[\s\S]*?^[ \t]*\/\/ task 100 \}\n/gm, '')   /* task 145: without the view-dependent default anchor */, fcOld = fs.readFileSync(path.join(oldDir, 'core/facecolor.js'), 'utf8');
     check('(1) core/facecolor.js differs from the old file ONLY in layerGridMatchesBase and the _keyframeFieldCache signature (cachedTrailsFor unchanged)', fn(fcNew) && fn(fcOld) && fcNew.replace(fn(fcNew), 'X').replace(sigTail, ']);') === fcOld.replace(fn(fcOld), 'X') && fcNew !== fcOld);
 }
 

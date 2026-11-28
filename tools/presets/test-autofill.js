@@ -14,7 +14,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync, execSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const F = require('../session/fixtures.js');
 const S = require('../session/scenarios.js');
@@ -230,6 +230,20 @@ const elements = svg => svg.split('\n').filter(l => /<(polygon|path)/.test(l));
     const offOld = elements(scene({ 'core/tiling.js': copy2 }, { baseFaces: true, baseOn: false, layer: true, layerOn: false }).get('generateSVGString()'));
     fs.rmSync(dir2, { recursive: true, force: true });
     check('f: no sheet has the field: the draw order is the one of today (same elements, same order)', J(offReal) === J(offOld));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------- h (the old pins stay whole)
+// tools/dev/before-task184.js lets the old "unchanged" pins ignore the task-184 parts. It must remove EXACTLY them: the result equals the file of the base (generator main 82490024), so the rest of
+// every file stays pinned in full.
+{
+    const B = require('../dev/before-task184.js');
+    let base = null; try { execSync('git cat-file -e 82490024', { cwd: ROOT, stdio: 'ignore' }); base = '82490024'; } catch (e) { /* no history here */ }
+    if (!base) check('h: base 82490024 is not available here: skipped', true);
+    else {
+        const files = ['core/faces.js', 'core/facecolor.js', 'core/tiling.js', 'core/state.js', 'core/export.js', 'core/session.js', 'core/session-apply.js'];
+        const bad = files.filter(f => B(fs.readFileSync(path.join(ROOT, f), 'utf8'), f) !== execSync('git show ' + base + ':' + f, { cwd: ROOT, maxBuffer: 1 << 26 }).toString());
+        check('h: before-task184.js turns every task-184 core file back into the file of 82490024, byte for byte', bad.length === 0, bad.join(', ') || files.length + ' files');
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------- g
