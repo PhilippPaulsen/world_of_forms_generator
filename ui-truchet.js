@@ -18,6 +18,8 @@
     const groups = Truchet.lists[currentShape];
     change({group:groups[(groups.indexOf(current.group) + groups.length + direction) % groups.length]});
   }
+  element('prev').innerHTML = pairingStepIcon('left');
+  element('next').innerHTML = pairingStepIcon('right');
   element('prev').addEventListener('click', () => step(-1));
   element('next').addEventListener('click', () => step(1));
   element('dice').addEventListener('click', () => {

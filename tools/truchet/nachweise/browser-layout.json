@@ -1,0 +1,785 @@
+{
+  "version": "Chrome/158.0.8127.37",
+  "desktop": {
+    "off": {
+      "viewport": [
+        1200,
+        900,
+        1
+      ],
+      "mode": "advanced",
+      "canvas": [
+        320,
+        128,
+        560,
+        560
+      ],
+      "bitmap": [
+        600,
+        600
+      ],
+      "bar": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "display": "none",
+      "gap": null,
+      "scrollWidth": 1200,
+      "order": [
+        [
+          "canvas-container",
+          [
+            320,
+            128,
+            560,
+            560
+          ]
+        ],
+        [
+          "timeline-strip",
+          [
+            320,
+            696,
+            560,
+            36
+          ]
+        ],
+        [
+          "layer-table",
+          [
+            1020,
+            128,
+            156,
+            118
+          ]
+        ]
+      ],
+      "controls": [
+        [
+          "truchet-toggle",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-prev",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-next",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-dice",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-seed",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      ],
+      "status": "",
+      "enabled": false
+    },
+    "on": {
+      "viewport": [
+        1200,
+        900,
+        1
+      ],
+      "mode": "advanced",
+      "canvas": [
+        320,
+        128,
+        560,
+        560
+      ],
+      "bitmap": [
+        600,
+        600
+      ],
+      "bar": [
+        320,
+        700,
+        560,
+        71
+      ],
+      "display": "flex",
+      "gap": 12,
+      "scrollWidth": 1200,
+      "order": [
+        [
+          "canvas-container",
+          [
+            320,
+            128,
+            560,
+            560
+          ]
+        ],
+        [
+          "truchet-bar",
+          [
+            320,
+            700,
+            560,
+            71
+          ]
+        ],
+        [
+          "timeline-strip",
+          [
+            320,
+            775,
+            560,
+            36
+          ]
+        ],
+        [
+          "layer-table",
+          [
+            1020,
+            128,
+            156,
+            158
+          ]
+        ]
+      ],
+      "controls": [
+        [
+          "truchet-toggle",
+          [
+            387.03125,
+            704,
+            36,
+            36
+          ]
+        ],
+        [
+          "truchet-prev",
+          [
+            427.03125,
+            700,
+            44,
+            44
+          ]
+        ],
+        [
+          "truchet-next",
+          [
+            522.21875,
+            700,
+            44,
+            44
+          ]
+        ],
+        [
+          "truchet-dice",
+          [
+            570.21875,
+            704,
+            36,
+            36
+          ]
+        ],
+        [
+          "truchet-seed",
+          [
+            653.765625,
+            705,
+            159.1875,
+            34
+          ]
+        ]
+      ],
+      "status": "Polygone pro Frame = 1 × 25 = 25",
+      "enabled": true
+    }
+  },
+  "exports": {
+    "png": {
+      "width": 600,
+      "height": 600,
+      "identical": true,
+      "sha256": "ee5f8bcfe1951d0b005da28fe5aaee7d7b8989a1388e1b9e0d005abcb5944bbb"
+    },
+    "svg": {
+      "viewBox": "0 0 600 600",
+      "tags": [
+        "svg",
+        "rect",
+        "g",
+        "polygon",
+        "path"
+      ],
+      "paths": 3025,
+      "polygons": 121,
+      "sha256": "62faae039aea8e706cf1e4193799ee3c103badf2490e2cfa24603b7b6d3d1287"
+    }
+  },
+  "phone": {
+    "off": {
+      "viewport": [
+        390,
+        844,
+        2
+      ],
+      "mode": "advanced",
+      "canvas": [
+        16,
+        48,
+        358,
+        358
+      ],
+      "bitmap": [
+        600,
+        600
+      ],
+      "bar": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "display": "none",
+      "gap": null,
+      "scrollWidth": 390,
+      "order": [
+        [
+          "canvas-container",
+          [
+            16,
+            48,
+            358,
+            358
+          ]
+        ]
+      ],
+      "controls": [
+        [
+          "truchet-toggle",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-prev",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-next",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-dice",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "truchet-seed",
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      ],
+      "status": "Polygone pro Frame = 1 × 25 = 25",
+      "enabled": false
+    },
+    "on": {
+      "viewport": [
+        390,
+        844,
+        2
+      ],
+      "mode": "advanced",
+      "canvas": [
+        16,
+        48,
+        358,
+        358
+      ],
+      "bitmap": [
+        600,
+        600
+      ],
+      "bar": [
+        16,
+        410,
+        358,
+        179
+      ],
+      "display": "flex",
+      "gap": 4,
+      "scrollWidth": 390,
+      "order": [
+        [
+          "canvas-container",
+          [
+            16,
+            48,
+            358,
+            358
+          ]
+        ],
+        [
+          "truchet-bar",
+          [
+            16,
+            410,
+            358,
+            179
+          ]
+        ]
+      ],
+      "controls": [
+        [
+          "truchet-toggle",
+          [
+            171,
+            410,
+            48,
+            48
+          ]
+        ],
+        [
+          "truchet-prev",
+          [
+            95.40625,
+            462,
+            48,
+            48
+          ]
+        ],
+        [
+          "truchet-next",
+          [
+            194.59375,
+            462,
+            48,
+            48
+          ]
+        ],
+        [
+          "truchet-dice",
+          [
+            246.59375,
+            462,
+            48,
+            48
+          ]
+        ],
+        [
+          "truchet-seed",
+          [
+            157.515625,
+            514,
+            118.796875,
+            48
+          ]
+        ]
+      ],
+      "status": "Polygone pro Frame = 1 × 25 = 25",
+      "enabled": true
+    },
+    "touch": "Stepper, Würfel, Seed 42"
+  },
+  "gruppenMorphField": {
+    "version": "Chrome/158.0.8127.37",
+    "groups": [
+      {
+        "shape": "square",
+        "group": "p1",
+        "edges": 4,
+        "pngHash": "e97b5846f7eb668c7c10138c0d9ece60e62baa7f6bb70ff94a7ff6219106b7db"
+      },
+      {
+        "shape": "square",
+        "group": "p2",
+        "edges": 4,
+        "pngHash": "e97b5846f7eb668c7c10138c0d9ece60e62baa7f6bb70ff94a7ff6219106b7db"
+      },
+      {
+        "shape": "square",
+        "group": "pgg",
+        "edges": 16,
+        "pngHash": "fedc161b414fe5888e6eb71b15909113e7a7b75907a378ccf9125ea336f3fc81"
+      },
+      {
+        "shape": "square",
+        "group": "p4",
+        "edges": 4,
+        "pngHash": "e97b5846f7eb668c7c10138c0d9ece60e62baa7f6bb70ff94a7ff6219106b7db"
+      },
+      {
+        "shape": "square",
+        "group": "pmm",
+        "edges": 4,
+        "pngHash": "e97b5846f7eb668c7c10138c0d9ece60e62baa7f6bb70ff94a7ff6219106b7db"
+      },
+      {
+        "shape": "square",
+        "group": "p4m",
+        "edges": 4,
+        "pngHash": "e97b5846f7eb668c7c10138c0d9ece60e62baa7f6bb70ff94a7ff6219106b7db"
+      },
+      {
+        "shape": "square",
+        "group": "p4g",
+        "edges": 16,
+        "pngHash": "1803c5838d71eb13932c3e4f16f938bb7beb1aa6b64a68dd30f643d68273d2f8"
+      },
+      {
+        "shape": "hex",
+        "group": "p3",
+        "edges": 6,
+        "pngHash": "00ede61f3a5cd3429ceaca2698388c6544c7dcc1c50d1f0f941965b51ba8d5df"
+      },
+      {
+        "shape": "hex",
+        "group": "p3m1",
+        "edges": 6,
+        "pngHash": "383d4584a66ed65bfd833453819d7a5e097b86e20688d97d6549866c83888fda"
+      },
+      {
+        "shape": "hex",
+        "group": "p31m",
+        "edges": 6,
+        "pngHash": "00ede61f3a5cd3429ceaca2698388c6544c7dcc1c50d1f0f941965b51ba8d5df"
+      },
+      {
+        "shape": "hex",
+        "group": "p6",
+        "edges": 6,
+        "pngHash": "046f5bbeebf2c9cd802f1a235866d0ec81ca85b88b81c7327a8aa41e9d1ee2ef"
+      },
+      {
+        "shape": "hex",
+        "group": "p6m",
+        "edges": 6,
+        "pngHash": "0c8f8ac440d9d1e5b5c89b646ff0a37351f8f33af830ab3d6c41b763e3a0fa1c"
+      },
+      {
+        "shape": "triangle",
+        "group": "p2",
+        "edges": 17,
+        "pngHash": "9c91c573d1cf1d1ce75f90af0c2064921387a465129a6b50ea2a4bd136334153"
+      },
+      {
+        "shape": "triangle",
+        "group": "pmm",
+        "edges": 16,
+        "pngHash": "c8b5e4a66652b7e634b1252dfd2f76b06df0d4abf98e278b324e1241f1d08602"
+      },
+      {
+        "shape": "triangle",
+        "group": "pmg",
+        "edges": 51,
+        "pngHash": "9edf1e50fd2101251f8bfb518145533986197a0eeca9d95e9f56bb76b9f1adca"
+      },
+      {
+        "shape": "triangle",
+        "group": "pgg",
+        "edges": 64,
+        "pngHash": "e1c409813cb573dd1b40db91548761d2187f8eaf3479faa79e4cac4eb118d2c4"
+      },
+      {
+        "shape": "triangle",
+        "group": "cmm",
+        "edges": 12,
+        "pngHash": "a84a0b82534fa6629b50426f0f32d5897afdace67425ac0bd3cb192ba422b798"
+      },
+      {
+        "shape": "triangle",
+        "group": "p6",
+        "edges": 9,
+        "pngHash": "243bc8bd4866de073b6513a1e1af4fa5376dffdd5e235324a48fac53cf67accc"
+      },
+      {
+        "shape": "triangle",
+        "group": "p6m",
+        "edges": 9,
+        "pngHash": "243bc8bd4866de073b6513a1e1af4fa5376dffdd5e235324a48fac53cf67accc"
+      }
+    ],
+    "morph": {
+      "before": "2d5da0ef5222f43058dbdbc8bdfa46100af590507f4b73ed8308fb46a5ea830d",
+      "paused": "84d73fd5b32c1b8001591e8af8e8093de175da7524b8a29a0a15695dd0e21975",
+      "restored": "2d5da0ef5222f43058dbdbc8bdfa46100af590507f4b73ed8308fb46a5ea830d",
+      "session": {
+        "truchet": {
+          "group": "p2",
+          "seed": 31,
+          "slot": 2,
+          "applied": {
+            "group": "p1",
+            "seed": 17
+          }
+        },
+        "selected": 1,
+        "order": [
+          [
+            [
+              1,
+              5
+            ],
+            [
+              5,
+              9
+            ]
+          ],
+          [
+            [
+              3,
+              5
+            ],
+            [
+              5,
+              7
+            ]
+          ]
+        ]
+      }
+    },
+    "field": "14a5d1988c12713915c8155213b57b21cf52586001b2a342f5548da153bb825d"
+  },
+  "farbenUndHaarlinien": {
+    "colorResult": {
+      "keys": 4,
+      "steps": [
+        {
+          "group": "p4",
+          "seed": 31,
+          "faces": 4,
+          "colors": [
+            "#206090",
+            "#206090",
+            "#206090",
+            "#206090"
+          ],
+          "storeColors": [
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ]
+          ]
+        },
+        {
+          "group": "p4m",
+          "seed": 31,
+          "faces": 4,
+          "colors": [
+            "#206090",
+            "#206090",
+            "#206090",
+            "#206090"
+          ],
+          "storeColors": [
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ]
+          ]
+        },
+        {
+          "group": "p4",
+          "seed": 17,
+          "faces": 4,
+          "colors": [
+            "#206090",
+            "#206090",
+            "#206090",
+            "#206090"
+          ],
+          "storeColors": [
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ],
+            [
+              32,
+              96,
+              144
+            ]
+          ]
+        }
+      ]
+    },
+    "measure": {
+      "canvas": [
+        600,
+        600
+      ],
+      "x": 225,
+      "top": 225,
+      "bottom": 375,
+      "referenceRGB": [
+        32,
+        96,
+        144
+      ],
+      "comparedRows": 127,
+      "affectedRows": 0,
+      "maxChannelDifference": 0,
+      "histogram": {
+        "0": 127
+      },
+      "linesVisible": false
+    }
+  },
+  "iconsdesktop": {
+    "en": [
+      [
+        "Previous group",
+        true,
+        13,
+        20,
+        "2"
+      ],
+      [
+        "Next group",
+        true,
+        11.4375,
+        20,
+        "2"
+      ]
+    ],
+    "de": [
+      [
+        "Vorige Gruppe",
+        true,
+        13,
+        20,
+        "2"
+      ],
+      [
+        "Nächste Gruppe",
+        true,
+        11.4375,
+        20,
+        "2"
+      ]
+    ]
+  },
+  "iconsphone": {
+    "en": [
+      [
+        "Previous group",
+        true,
+        13,
+        20,
+        "2"
+      ],
+      [
+        "Next group",
+        true,
+        11.4375,
+        20,
+        "2"
+      ]
+    ],
+    "de": [
+      [
+        "Vorige Gruppe",
+        true,
+        13,
+        20,
+        "2"
+      ],
+      [
+        "Nächste Gruppe",
+        true,
+        11.4375,
+        20,
+        "2"
+      ]
+    ]
+  }
+}

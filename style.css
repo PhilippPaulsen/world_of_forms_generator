@@ -1533,6 +1533,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @media (min-width: 768px) {
   #truchet-bar:not([hidden]) ~ #timeline-strip { grid-row: 3; }
 }
+#truchet-prev, #truchet-next { min-width: 44px; min-height: 44px; }
 #truchet-group { min-width: 4ch; text-align: center; }
 #truchet-seed { width: 14ch; font: inherit; font-variant-numeric: tabular-nums; }
 #truchet-status { font-size: .83em; }
