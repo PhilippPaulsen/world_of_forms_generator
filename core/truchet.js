@@ -251,5 +251,88 @@ function compile(sheet,id,seed){
   }
   throw Error('noFit');
 }
-return {lists,compile};
+// Der Pausenzustand hält das echte Ebenenobjekt. Im Morph-Pfad darf es weder
+// gezeichnet werden noch als zusätzlicher Keyframe in die automatische Auswahl gelangen.
+let state=null;
+function adjustTimeline(t,shift){
+  return t && {...t,keyframeLayerIds:t.keyframeLayerIds.map(shift),
+    playbackLayerIndex:t.playbackLayerIndex===null?null:shift(t.playbackLayerIndex)};
+}
+function moveSheet(index,insert){
+  const shift=i=>typeof i==='number' && (insert?i>=index:i>index)?i+(insert?1:-1):i;
+  if(insert)additionalLayers.splice(index,0,state.layer);
+  else additionalLayers.splice(index,1);
+  activeLayer=shift(activeLayer);
+  if(timeline)Object.assign(timeline,adjustTimeline(timeline,shift));
+}
+function park(){
+  const i=additionalLayers.indexOf(state.layer);
+  if(i>=0){state.slot=i;moveSheet(i,false);}
+}
+function sourceSheet(){
+  return {shape:currentShape,gridSpec:baseGridSpecNow(),shapeSizeFactor,canvasW,canvasH,
+    connections,nodes,centroid,outerCorners,symmetryMode};
+}
+function sourceKey(sheet){
+  return JSON.stringify([sheet.gridSpec,sheet.connections,sheet.outerCorners,sheet.symmetryMode,
+    sheet.shapeSizeFactor,sheet.nodes.filter(p=>p.free).map(p=>p.id)]);
+}
+function sync(){
+  if(!state)return;
+  const sheet=sourceSheet(),group=lists[sheet.shape].includes(state.group)?state.group:lists[sheet.shape][0];
+  state.group=group;
+  if(spatialMorph.enabled){park();return;}
+  const key=sourceKey(sheet)+'|'+group+'|'+state.seed;
+  if(state.attempt!==key){
+    state.attempt=key;
+    try {
+      const layer=compile(sheet,group,state.seed);
+      if(state.layer)Object.assign(state.layer,layer);
+      else state.layer=layer;
+      state.applied={group,seed:state.seed};state.error='';
+    } catch(e){state.error=e.message;park();return;}
+  }
+  if(!state.error && state.layer && !additionalLayers.includes(state.layer))
+    moveSheet(Math.min(state.slot,additionalLayers.length),true);
+}
+function configure(patch){
+  if(patch.enabled===false){if(state)park();state=null;return;}
+  if(!state)state={group:lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
+  if(patch.group!==undefined && lists[currentShape].includes(patch.group))state.group=patch.group;
+  if(Number.isSafeInteger(patch.seed))state.seed=patch.seed;
+  sync();
+}
+function sessionView(layers,t,active){
+  if(!state)return {additionalLayers:layers,timeline:t,activeLayer:active};
+  let slot=state.layer?additionalLayers.indexOf(state.layer):-1;
+  if(state.layer && slot<0){
+    slot=Math.min(state.slot,layers.length);
+    layers=layers.slice();layers.splice(slot,0,state.layer);
+    const shift=i=>typeof i==='number'&&i>=slot?i+1:i;
+    t=adjustTimeline(t,shift);active=shift(active);
+  }
+  return {additionalLayers:layers,timeline:t,activeLayer:active,
+    truchet:{group:state.group,seed:state.seed,slot,applied:state.applied||null}};
+}
+function validate(block,shape,layers,active,t){
+  if(!block||!lists[shape]?.includes(block.group)||!Number.isSafeInteger(block.seed)||
+    !Number.isInteger(block.slot)||block.slot < -1||block.slot>=layers.length)throw Error('Ungültiger Truchet-Zustand');
+  const {slot,group,seed}=block,a=block.applied;
+  if(slot>=0 && (slot===active||layers[slot].isTimelinePlayback||t?.keyframeLayerIds.includes(slot)))
+    throw Error('Truchet-Ebene ist gesperrt');
+  if(a && (!Object.values(lists).some(list=>list.includes(a.group))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
+  return {group,seed,slot,applied:a?{group:a.group,seed:a.seed}:null};
+}
+function restore(block){
+  state=null;if(!block)return;
+  const layer=block.slot<0?null:additionalLayers[block.slot];
+  state={...block,layer,slot:block.slot<0?additionalLayers.length:block.slot};
+  if(layer){
+    layer.isTruchet=true;
+    if(block.applied)state.attempt=sourceKey(sourceSheet())+'|'+block.applied.group+'|'+block.applied.seed;
+  }
+  sync();
+}
+return {lists,compile,sync,configure,sessionView,validate,restore,
+  get state(){return state;},rollback:s=>{state=s;}};
 })();

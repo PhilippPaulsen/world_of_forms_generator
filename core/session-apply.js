@@ -53,6 +53,7 @@ const SESSION_APPLY_UNTOUCHED = Object.freeze(['nodeCount', 'svgPathCollector', 
 // The live references, by name (NOT copies): enough to undo an apply, and to check by identity that an undo was complete.
 function captureSessionGlobals() {
     return {
+        ...(typeof Truchet === 'undefined' ? {} : { truchet: Truchet.state }),
         currentShape, gridSpec, shapeSizeFactor, shapeSizeFactorX, shapeSizeFactorY, canvasW, canvasH, symmetryMode, curveType, lineColor, showNodes, showFaces, freeEndpointsEnabled,
         nodes, centroid, outerCorners, altNetSeed,
         connections, redoStack, baseFaceAssignments, baseFacePalette, baseFaceAnchor, baseLastHarmonyType, baseLastSelection, baseDistributionStrategy,
@@ -61,6 +62,7 @@ function captureSessionGlobals() {
     };
 }
 function _restoreSessionGlobals(c) {
+    if (typeof Truchet !== 'undefined') Truchet.rollback(c.truchet);
     currentShape = c.currentShape; projectGridSpec(c.gridSpec); shapeSizeFactor = c.shapeSizeFactor; shapeSizeFactorX = c.shapeSizeFactorX; shapeSizeFactorY = c.shapeSizeFactorY; canvasW = c.canvasW; canvasH = c.canvasH; symmetryMode = c.symmetryMode; curveType = c.curveType;
     lineColor = c.lineColor; showNodes = c.showNodes; showFaces = c.showFaces; freeEndpointsEnabled = c.freeEndpointsEnabled;
     nodes = c.nodes; centroid = c.centroid; outerCorners = c.outerCorners; altNetSeed = c.altNetSeed;
@@ -130,7 +132,7 @@ function collectSessionState(symmetryUi, opts) {
         symmetryFold: symmetryUi && typeof symmetryUi.fold === 'function' ? symmetryUi.fold() : null,
         curveType, lineColor, showNodes, showFaces, freeEndpointsEnabled, altNetSeed, baseNetTransform, spatialMorph, lineStyle, uiMode, exportName, grayTones, baseAutoFill,
         connections, redoStack, nodes, baseFaceAssignments, baseFacePalette, baseFaceAnchor, baseLastHarmonyType, baseLastSelection, baseDistributionStrategy,
-        additionalLayers: layers, timeline, activeLayer,
+        ...(typeof Truchet === 'undefined' ? { additionalLayers: layers, timeline, activeLayer } : Truchet.sessionView(layers, timeline, activeLayer)),
     };
 }
 
@@ -247,6 +249,7 @@ function applySessionSnapshot(snapshot, plan, hooks, opts) {
         additionalLayers = built.layers; timeline = built.timeline; activeLayer = snapshot.activeLayer;
         step('B:net');
         baseNetTransform = built.netTransform; baseNetAnimation = null; faceHover = null; spatialMorph = built.spatialMorph; lineStyle = built.lineStyle; uiMode = built.uiMode; exportName = built.exportName; grayTones = built.grayTones; baseAutoFill = st.autoFill === true;   // task 184
+        if (typeof Truchet !== 'undefined') Truchet.restore(st.truchet);
         // the state the hooks are told to show: the globals as they now are, with the snapshot's own (category, fold) - the live
         // symmetryUi still holds the OLD ones until the 'symmetry' hook sets them
         const shown = collectSessionState();
