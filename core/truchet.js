@@ -80,7 +80,7 @@ function states(asset) {
  const {shape,order:n,connections}=asset;
  const center=shape==='hex'?[0,0]:shape==='square'?[n/2,n/2]:[n/3,n/3];
  const verts=corners(shape,n);
- const K={triangle:3,square:4,hex:6}[shape],result=[];
+ const K=verts.length,result=[];
  const step=shape==='triangle'?product(R6,R6):shape==='square'?R4:R6;
  const mirror=shape==='triangle'?[0,1,1,0,0,0]:shape==='square'?MX:HEX_M;
  let rotation=I;
