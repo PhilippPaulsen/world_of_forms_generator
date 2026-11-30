@@ -230,144 +230,440 @@ function fold(shape,n,edges,ops){
   }
   return uniqueEdges(out);
 }
-// Die Kachelkoordinaten haben den Ursprung in der Viertelmitte und die Seitenlänge eins.
-const quarterBox = corners('square', 1).map(p => minus(p, [.5, .5]));
-const squareGroups = ['p1', 'p2', 'pmm', 'p4', 'p4m'];
-
-function polygonArea(points) {
-  return Math.abs(points.reduce((sum, p, i) => sum + cross(p, points[(i + 1) % points.length]), 0)) / 2;
+// Homogene rationale Punkte (X/W,Y/W). Das Viertel ist das Quadrat [-1,1]².
+// Erst beim Schreiben der Ebene wird in Canvas-Koordinaten umgerechnet.
+const squareGroups = ['p1','p2','pmm','p4','p4m'];
+const d4 = operations('square','p4m',2);
+function gcd(a,b) {
+  while (b) [a,b] = [b,a%b];
+  return a < 0n ? -a : a;
 }
-
-function clipQuarterFace(points) {
-  let polygon = points;
-  for (const [axis, direction] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
-    const output = [];
-    for (let i = 0; i < polygon.length; i++) {
-      const a = polygon[i], b = polygon[(i + 1) % polygon.length];
-      const da = .5 - direction * a[axis], db = .5 - direction * b[axis];
-      if (da >= 0) output.push(a);
-      if (da * db < 0) output.push(plus(a, times(minus(b, a), da / (da - db))));
+function point(x,y,w=1n) {
+  const g = gcd(gcd(x,y),w)*(w<0n?-1n:1n);
+  return [x/g,y/g,w/g];
+}
+function affine(p,op) {
+  const [a,b,c,d,e,f]=op.map(BigInt),[x,y,w]=p;
+  return point(a*x+b*y+e*w,c*x+d*y+f*w,w);
+}
+function vectorProduct(a,b) {
+  return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+}
+function intersect(a,b) {
+  const p=vectorProduct(a,b);
+  return p[2] ? point(...p) : null;
+}
+const unit = p=>[Number(p[0])/Number(p[2]),Number(p[1])/Number(p[2])];
+const bounds = [[1n,0n,1n],[-1n,0n,1n],[0n,1n,1n],[0n,-1n,1n]];
+const sideOf=(p,b)=>p[0]*b[0]+p[1]*b[1]+p[2]*b[2];
+function cutLine(edge) {
+  let [a,b]=edge;
+  for(const side of bounds){
+    const da=sideOf(a,side),db=sideOf(b,side);
+    if(da<0n && db<0n)return null;
+    if(da<0n || db<0n){
+      const cut=intersect(vectorProduct(a,b),side);
+      if(da<0n)a=cut;else b=cut;
     }
-    polygon = output;
   }
-  return polygon;
+  return a.join()===b.join()?null:[a,b];
 }
-
+function boundary(points) {
+  return points.map((p,i)=>[p,points[(i+1)%points.length]]);
+}
+function cutPolygon(poly) {
+  // Gegen jede Halbebene clippen. Gegenläufige Brücken auf der Schnittgeraden
+  // aufteilen und aufheben, damit getrennte Komponenten eigene Polygone bleiben.
+  let rings=[poly.filter((p,i)=>p.join()!==poly[(i+1)%poly.length].join())];
+  for(const side of bounds){
+    const next=[];
+    for(const ring of rings){
+      if(ring.every(p=>sideOf(p,side)>=0n)){next.push(ring);continue;}
+      const path=[];
+      for(const [a,b] of boundary(ring)){
+        const da=sideOf(a,side),db=sideOf(b,side);
+        if(da>=0n)path.push(a);
+        if(da*db<0n)path.push(intersect(vectorProduct(a,b),side));
+      }
+      if(path.length<3)continue;
+      const axis=side[0]?1:0;
+      const cmp=(a,b)=>Math.sign(Number(a[axis]*b[2]-b[axis]*a[2]));
+      const cuts=[...new Map(path.filter(p=>sideOf(p,side)===0n).map(p=>[p.join(),p])).values()].sort(cmp);
+      const links=new Map();
+      function add(a,b){
+        if(a.join()===b.join())return;
+        const reverse=b.join()+'|'+a.join();
+        if(!links.delete(reverse))links.set(a.join()+'|'+b.join(),[a,b]);
+      }
+      for(const [a,b] of boundary(path)){
+        if(sideOf(a,side) || sideOf(b,side)){add(a,b);continue;}
+        const forward=cmp(a,b)<0;
+        const between=cuts.filter(p=>forward?cmp(a,p)<0&&cmp(p,b)<0:cmp(b,p)<0&&cmp(p,a)<0);
+        const run=[a,...(forward?between:between.reverse()),b];
+        for(let i=1;i<run.length;i++)add(run[i-1],run[i]);
+      }
+      const outgoing=new Map();
+      for(const [a,b] of links.values()){
+        if(!outgoing.has(a.join()))outgoing.set(a.join(),[]);
+        outgoing.get(a.join()).push(b);
+      }
+      while(outgoing.size){
+        const start=outgoing.keys().next().value;
+        let key=start;
+        const loop=[];
+        do {
+          const targets=outgoing.get(key);
+          if(!targets)throw Error('polygon');
+          const p=targets.pop();
+          if(!targets.length)outgoing.delete(key);
+          loop.push(p);key=p.join();
+        } while(key!==start);
+        if(loop.length>=3)next.push(loop);
+      }
+    }
+    rings=next;
+  }
+  return rings.filter(r=>r.length>=3 && r.some(p=>sideOf(p,vectorProduct(r[0],r[1]))!==0n));
+}
+function decimal(value) {
+  const [mantissa,exponent='0']=String(value).split('e');
+  const shift=Number(exponent)-(mantissa.split('.')[1]?.length||0);
+  return [BigInt(mantissa.replace('.',''))*10n**BigInt(Math.max(shift,0)),10n**BigInt(Math.max(-shift,0))];
+}
+function decimalPoint(x,y){
+  const [a,b]=decimal(x),[c,d]=decimal(y);
+  return point(a*d,c*b,b*d);
+}
 function quarterAsset(sheet) {
-  if (typeof curveType !== 'undefined' && curveType.kind !== 'straight') throw Error('curve');
-  const asset = assetOf(sheet);
-  const local = p => minus(times(p, 2 / asset.order), [.5, .5]);
-  const edges = asset.connections.map(e => clip(e.map(local), quarterBox)).filter(Boolean);
-  // Die ursprünglichen Binnenflächen liefern die Farbe. Auto-Fill der Basis bleibt auf der Basis.
-  const base = computeCellFaces(sheet.connections, sheet.nodes, new Map(faceAssignmentsFor('base')), null, null, {});
-  const nodesById = new Map(base.nodes.map(n => [n.id, n]));
-  const [origin, right, , below] = sheet.outerCorners;
-  const uv = p => {
-    const u = [right.x-origin.x, right.y-origin.y], v = [below.x-origin.x, below.y-origin.y];
-    const d = [p.x-origin.x, p.y-origin.y], det = cross(u,v);
-    return [2*cross(d,v)/det-.5, 2*cross(u,d)/det-.5];
+  if(typeof curveType!=='undefined' && curveType.kind!=='straight')throw Error('curve');
+  const [origin,right,,below]=sheet.outerCorners;
+  const u=[right.x-origin.x,right.y-origin.y],v=[below.x-origin.x,below.y-origin.y],det=cross(u,v);
+  const uv=n=>{
+    const delta=[n.x-origin.x,n.y-origin.y];
+    return [4*cross(delta,v)/det-1,4*cross(u,delta)/det-1];
   };
-  const faces = [];
-  for (const f of (_faceDrawOrderResult(base) || base).faces) {
-    const points = clipQuarterFace(f.nodeIds.map(id => uv(nodesById.get(id))));
-    if (points.length >= 3 && polygonArea(points) > 1e-14) faces.push({points, color:f.color});
+  const [o,r,b]=[origin,right,below].map(n=>decimalPoint(n.x,n.y));
+  const vertical=vectorProduct(o,b),horizontal=vectorProduct(o,r);
+  const xScale=sideOf(r,vertical),yScale=sideOf(b,horizontal);
+  function recordedPoint(n){
+    const p=decimalPoint(n.x,n.y);
+    const x=sideOf(p,vertical)*r[2],y=sideOf(p,horizontal)*b[2];
+    const w=p[2]*xScale*yScale;
+    return point(4n*x*yScale-w,4n*y*xScale-w,w);
   }
-  if (!edges.length && !faces.length) throw Error('empty');
-  return {edges, faces};
-}
-
-function orientQuarter(tile, op) {
-  const orient = p => act(op, p);
-  return {edges:tile.edges.map(e => e.map(orient)),
-    faces:tile.faces.map(f => ({color:f.color, points:f.points.map(orient)}))};
-}
-
-function quarterKey(tile) {
-  // Nur der Vergleich der aus Canvas-Koordinaten zurückprojizierten Flächen braucht Rundung.
-  const keyPoint = p => p.map(x => Math.round(x * 1e10));
-  const outline = points => signature(points.map((p,i) => [keyPoint(p), keyPoint(points[(i+1)%points.length])]));
-  return JSON.stringify([signature(tile.edges), tile.faces.map(f => [f.color, outline(f.points)]).sort()]);
-}
-
-function quarterLayout(tile, group, size, seed) {
-  const random = rng(seed), ops = operations('square', group, size);
-  const states = new Map();
-  for (const op of operations('square','p4m',size)) {
-    const oriented = orientQuarter(tile, op);
-    states.set(quarterKey(oriented), oriented);
+  const grid=new Map(buildGridNodes(sheet.gridSpec).map(n=>[n.id,n]));
+  const den=BigInt(6*sheet.gridSpec.ordnung);
+  const nodes=new Map(sheet.nodes.map(n=>{
+    const g=!n.free && grid.get(n.id);
+    return [n.id,g?point(4n*BigInt(g.u6)-den,4n*BigInt(g.v6)-den,den):recordedPoint(n)];
+  }));
+  const mode=sheet.symmetryMode||'none';
+  const ops=d4.filter(([a,b,c,d])=>mode==='none'?a+d===2:
+    mode==='reflection_only'?a+d===2||(a===-1&&d===1):
+    mode.includes('reflection')||a*d-b*c===1);
+  const lines=uniqueEdges(sheet.connections.filter(e=>e.length===2).flatMap(e=>ops.map(op=>e.map(id=>{
+    const p=nodes.get(id);
+    // Die Quellmasche ist um (1,1) zentriert.
+    return affine(p,[...op.slice(0,4),1-op[0]-op[1],1-op[2]-op[3]]);
+  }))));
+  const edges=uniqueEdges(lines.map(cutLine).filter(Boolean));
+  const base=computeCellFaces(sheet.connections,sheet.nodes,new Map(faceAssignmentsFor('base')),null,null,{});
+  const real=new Map(nodes);
+  // Die App liefert Schnittknoten in Pixeln. Ihre exakte Position aus den
+  // beteiligten Quellgeraden wiedergewinnen, bevor eine Fläche geschnitten wird.
+  const numerical=lines.map(e=>e.map(unit));
+  for(const n of base.nodes){
+    if(real.has(n.id))continue;
+    const xy=uv(n),on=[];
+    for(let i=0;i<lines.length;i++){
+      const [a,b]=numerical[i],d=minus(b,a);
+      if(Math.abs(cross(minus(xy,a),d))<1e-10*Math.hypot(...d))on.push(i);
+    }
+    let p;
+    for(const i of on.slice(1)){
+      p=intersect(vectorProduct(...lines[on[0]]),vectorProduct(...lines[i]));
+      if(p)break;
+    }
+    real.set(n.id,p||recordedPoint(n));
   }
-  const visited = new Set(), domains = [];
-  for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
-    if (visited.has(y*size+x)) continue;
-    const domain = [];
-    for (const tileState of states.values()) {
-      const placed = new Map(), sides = [];
-      let invariant = true;
-      for (const op of ops) {
-        const center = act(op,[x+.5,y+.5]).map(v => mod(v,size));
-        const index = Math.floor(center[1])*size + Math.floor(center[0]);
-        visited.add(index);
-        const image = orientQuarter(tileState, op);
-        if (placed.has(index)) {
-          if (quarterKey(image) !== placed.get(index).key) invariant = false;
-          continue;
-        }
-        placed.set(index,{center, image, key:quarterKey(image)});
-        // Ein Ecktreffer gehört zum gemeinsamen Gitterknoten. Nur echte Seitenschnitte paaren.
-        const sig = edgeSignatures({connections:image.edges},quarterBox)
-          .map(side => side.filter(t => t > 0 && t < 1));
-        for (let i=0;i<4;i++) {
-          const a = plus(center, quarterBox[i]), b = plus(center, quarterBox[(i+1)%4]);
-          const axis = a[0] !== b[0] ? 0 : 1;
-          const anchor = [Math.min(a[0],b[0]), Math.min(a[1],b[1])].map(v => mod(v,size));
-          const cuts = sig[i].map(t => a[axis] < b[axis] ? t : 1-t).sort((a,b)=>a-b);
-          sides.push({key:axis+'|'+anchor.join(), sig:cuts.join()});
+  const sourceFaces=(_faceDrawOrderResult(base)||base).faces.map(f=>({points:f.nodeIds.map(id=>real.get(id)),color:f.color}));
+  const faces=sourceFaces.flatMap(f=>cutPolygon(f.points).map(points=>({points,color:f.color})));
+  if(!edges.length&&!faces.length)throw Error('empty');
+  return {edges,faces,lines,sourceFaces};
+}
+function turnTile(tile,op){
+  const turn=p=>affine(p,op);
+  return {edges:tile.edges.map(e=>e.map(turn)),faces:tile.faces.map(f=>({color:f.color,points:f.points.map(turn)}))};
+}
+function tileKey(tile){
+  return JSON.stringify([signature(tile.edges),tile.faces.map(f=>[f.color,signature(boundary(f.points))]).sort()]);
+}
+function tileStates(tile){
+  const states=[],lookup=new Map();
+  // Map behält wie im bisherigen Prototyp die erste Position je Orientierung.
+  for(const op of d4){
+    const image=turnTile(tile,op),key=tileKey(image);
+    if(!lookup.has(key)){lookup.set(key,states.length);states.push(image);}
+  }
+  for(const s of states){
+    s.turns=d4.map(op=>lookup.get(tileKey(turnTile(s,op))));
+    const sides=Array.from({length:4},()=>[]),corners=new Set();
+    for(const [x,y,w] of s.edges.flat()){
+      const horizontal=x===-w||x===w,vertical=y===-w||y===w;
+      if(horizontal&&vertical)corners.add(Number(x===w)+2*Number(y===w));
+      else if(horizontal||vertical){
+        const value=horizontal?y:x,g=gcd(value,w);
+        sides[horizontal?Number(x===w):2+Number(y===w)].push([value/g,w/g].join('/'));
+      }
+    }
+    s.sides=sides.map(s=>[...s].sort().join(';'));
+    s.corners=corners;
+  }
+  return states;
+}
+function squareSite(size,x,y){return mod(x,size)+size*mod(y,size);}
+function movedSite(i,op,size){
+  const p=act(op,[i%size+.5,Math.floor(i/size)+.5]);
+  return squareSite(size,Math.floor(p[0]),Math.floor(p[1]));
+}
+function groupPhases(group,size){
+  // Gittererhaltende Lagen der Drehzentren und Spiegelachsen modulo Kachelversatz.
+  const linear=operations('square',group,size);
+  const families=[linear];
+  if(group==='pmm' && size%2===0){
+    const shift=size/2;
+    families.push(closure([[-1,0,0,-1,0,0],[0,1,1,0,0,0],[1,0,0,1,shift,shift]],size));
+  }
+  const phases=new Map();
+  for(const family of families)for(const x of [0,.5])for(const y of [0,.5]){
+    const ops=family.map(([a,b,c,d,u,v])=>[a,b,c,d,mod(u+x-a*x-b*y,size),mod(v+y-c*x-d*y,size)]);
+    if(ops.every(op=>op.every(Number.isInteger)))phases.set(ops.map(op=>op.join()).sort().join('|'),ops);
+  }
+  return [...phases.values()];
+}
+function orbitDomains(states,ops,size,random){
+  const seen=new Set(),domains=[];
+  for(let i=0;i<size*size;i++){
+    if(seen.has(i))continue;
+    const moves=ops.map(op=>[movedSite(i,op,size),d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]))]);
+    const sites=[...new Set(moves.map(m=>m[0]))];
+    sites.forEach(s=>seen.add(s));
+    const options=[];
+    for(const s of states){
+      const placed=new Map(moves.map(([j,k])=>[j,s.turns[k]]));
+      if(moves.every(([j,k])=>placed.get(j)===s.turns[k]))options.push([...placed]);
+    }
+    if(!options.length)return null;
+    for(let j=options.length-1;j>0;j--){
+      const k=Math.floor(random()*(j+1));[options[j],options[k]]=[options[k],options[j]];
+    }
+    domains.push(options);
+  }
+  return domains;
+}
+function fitsAt(board,i,states,size){
+  const x=i%size,y=Math.floor(i/size),s=states[board[i]];
+  const neighbors=[squareSite(size,x-1,y),squareSite(size,x+1,y),squareSite(size,x,y-1),squareSite(size,x,y+1)];
+  if(neighbors.some((j,k)=>board[j]>=0 && s.sides[k]!==states[board[j]].sides[k^1]))return false;
+  for(let corner=0;corner<4;corner++){
+    const vx=x+corner%2,vy=y+(corner>>1);
+    let hits=0,missing=0;
+    for(let k=0;k<4;k++){
+      const n=board[squareSite(size,vx-k%2,vy-(k>>1))];
+      if(n<0)missing++;else if(states[n].corners.has(k))hits++;
+    }
+    if(!missing&&hits===1)return false;
+  }
+  return true;
+}
+function solveQuarter(states,group,size,seed,free,accept){
+  const random=rng(seed),board=new Int8Array(size*size).fill(-1);
+  let unknown=false, fixed=true, compositeRejected=false;
+  for(const ops of groupPhases(group,size)){
+    const domains=orbitDomains(states,ops,size,random);
+    if(!domains)continue;
+    fixed=false;
+    let attempts=0;
+    function search(depth){
+      if(depth===domains.length){
+        if(!accept || accept(board,ops))return true;
+        compositeRejected=true;return false;
+      }
+      for(const assignment of domains[depth]){
+        if(size>2 && ++attempts>Math.max(4000,size*size*12))return false;
+        for(const [j,k] of assignment)board[j]=k;
+        if((free||assignment.every(([j])=>fitsAt(board,j,states,size)))&&search(depth+1))return true;
+        for(const [j] of assignment)board[j]=-1;
+      }
+      return false;
+    }
+    if(search(0))return {board,ops};
+    if(size>2 && attempts>Math.max(4000,size*size*12))unknown=true;
+    // Ein kleiner periodischer Zeuge liefert auch bei großen geraden Maschen eine Konstruktion.
+    if(size>2 && size%2===0){
+      try {
+        const small=solveQuarter(states,group,2,seed,free).board;
+        for(let i=0;i<board.length;i++)board[i]=small[(i%size)%2+2*(Math.floor(i/size)%2)];
+        if(ops.every(op=>board.every((k,i)=>board[movedSite(i,op,size)]===states[k].turns[d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]))]))&&(!accept||accept(board,ops)))return {board,ops};
+      } catch(e){if(!['fixed','seam'].includes(e.message))throw e;}
+      board.fill(-1);
+    }
+  }
+  throw Error(unknown?'limit':compositeRejected?'composition':fixed?'fixed':'seam');
+}
+// Bestimmt die Isometrien der periodischen, orientierten Zellinhalte unabhängig von der gewählten Gruppe.
+function classifySquare(board,size,turns){
+  const linear=new Set(),pure=new Set(),translations=new Set();
+  for(let k=0;k<d4.length;k++){
+    const op=d4[k],target=turns[board[0]][k];
+    for(let site=0;site<board.length;site++){
+      if(board[site]!==target)continue;
+      const zero=movedSite(0,op,size);
+      const x=mod(site%size-zero%size,size),y=mod(Math.floor(site/size)-Math.floor(zero/size),size);
+      const g=[...op.slice(0,4),x,y];
+      if(!board.every((v,i)=>turns[v][k]===board[movedSite(i,g,size)]))continue;
+      linear.add(k);
+      if(k===0)translations.add(x+','+y);
+      if(op[0]*op[3]-op[1]*op[2]===-1){
+        for(const dx of [x,x-size])for(const dy of [y,y-size]){
+          const t=act(op,[dx,dy]);
+          if(t[0]===-dx && t[1]===-dy)pure.add(k);
         }
       }
-      if (invariant) domain.push({placed, sides});
     }
-    for (let k=domain.length-1;k>0;k--) {
-      const j=Math.floor(random()*(k+1));
-      [domain[k],domain[j]]=[domain[j],domain[k]];
-    }
-    domains.push(domain);
   }
-  return chooseMatched(domains).flatMap(c => [...c.placed.values()]);
+  const mirrors=[...linear].filter(k=>d4[k][0]*d4[k][3]-d4[k][1]*d4[k][2]<0);
+  const order=linear.size-mirrors.length;
+  if(!mirrors.length)return 'p'+order;
+  if(order===4)return pure.size===4?'p4m':'p4g';
+  const mirror=d4[mirrors[0]];
+  const axis=[[1,0],[0,1],[1,1],[1,-1]].find(v=>act(mirror,v).join()===v.join());
+  const primitive=v=>{
+    for(let n=1;n<=size;n++){
+      const p=times(v,n);
+      if(translations.has(p.map(x=>mod(x,size)).join()))return p;
+    }
+  };
+  const centered=Math.abs(cross(primitive(axis),primitive([-axis[1],axis[0]])))*translations.size>size*size;
+  if(order===1)return centered?'cm':pure.size?'pm':'pg';
+  return centered?'cmm':['pgg','pmg','pmm'][pure.size];
 }
-
-function compileQuarter(sheet, group, seed, size) {
-  if (!squareGroups.includes(group) || ![2,4].includes(size) || !Number.isSafeInteger(seed)) throw Error('parameter');
-  const layout = quarterLayout(quarterAsset(sheet),group,size,seed);
-  const edges = uniqueEdges(layout.flatMap(({center,image}) => image.edges.map(e => e.map(p => plus(center,p)))));
-  const factor = sheet.shapeSizeFactor * 2 / size;
-  for (let order=1;order<=12;order++) {
-    const gridSpec = {shape:'square', ordnung:order, lage:sheet.gridSpec.lage};
-    const ids = new Map(buildGridNodes(gridSpec).map(n => [[n.u6,n.v6].join(),n.id]));
-    const pairs = edges.map(e => e.map(p => ids.get(times(p,6*order/size).join())));
-    if (pairs.some(pair => pair.includes(undefined))) continue;
-    const grid = layerGridForSpec(sheet.outerCorners,sheet.centroid,'square',sheet.shapeSizeFactor,
-      factor,gridSpec,'square',sheet.canvasW,sheet.canvasH);
-    const [origin,right,,below] = grid.outerCorners;
-    const faceData = {nodes:[],faces:[]};
-    for (const {center,image} of layout) for (const face of image.faces) {
-      const nodeIds = face.points.map(p => {
-        const [u,v] = times(plus(center,p),1/size);
-        const id = faceData.nodes.length;
-        faceData.nodes.push({id, x:origin.x+u*(right.x-origin.x)+v*(below.x-origin.x),
-          y:origin.y+u*(right.y-origin.y)+v*(below.y-origin.y)});
-        return id;
+function composeTiles(tile,states,size){
+  // Die Basis wiederholt sich alle zwei Kacheln. Die gemeinsame Periode verdoppelt
+  // sich bei ungeradem M. Deckungsgleiche Basislinien zählen geometrisch nur einmal.
+  const period=size%2?size*2:size,lookup=new Map(),turns=[],ids=[];
+  const linesOn=typeof lineStyle==='undefined'||lineStyle.visible;
+  const fillsOn=typeof showFaces!=='undefined'&&showFaces;
+  function register(shape){
+    const images=d4.map(op=>tileKey(turnTile(shape,op)));
+    for(const key of images)if(!lookup.has(key))lookup.set(key,lookup.size);
+    const id=lookup.get(images[0]);turns[id]=images.map(key=>lookup.get(key));return id;
+  }
+  for(let j=0;j<4;j++){
+    const offset=[0,1].map(k=>mod(2-size+2*(k?j>>1:j%2),4));
+    const baseEdges=[],baseFaces=[];
+    for(const dx of [-4,0,4])for(const dy of [-4,0,4]){
+      const op=[1,0,0,1,dx-offset[0],dy-offset[1]];
+      if(linesOn)for(const e of tile.lines){
+        const part=cutLine(e.map(p=>affine(p,op)));
+        if(part)baseEdges.push(part);
+      }
+      if(fillsOn)for(const f of tile.sourceFaces){
+        for(const points of cutPolygon(f.points.map(p=>affine(p,op))))baseFaces.push({points,color:f.color});
+      }
+    }
+    ids.push(states.map(s=>register({
+      edges:linesOn?uniqueEdges([...baseEdges,...s.edges]):[],
+      faces:[...baseFaces,...s.faces]
+    })));
+  }
+  const at=(board,i)=>{
+    const x=i%period,y=Math.floor(i/period);
+    return ids[(x%2)+2*(y%2)][board[(x%size)+(y%size)*size]];
+  };
+  return {
+    invariant(board,ops){
+      return ops.every(op=>{
+        const k=d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]));
+        for(let i=0;i<period*period;i++)
+          if(turns[at(board,i)][k]!==at(board,movedSite(i,op,period)))return false;
+        return true;
       });
-      faceData.faces.push({nodeIds, area:polygonArea(face.points), color:face.color});
-    }
-    return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'square',shapeSizeFactor:factor,
-      rotation:0,offsetX:0,offsetY:0,symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,
-      quarterFaces:faceData,connections:pairs,redoStack:[],trailOps:operations('square',group,size)};
+    },
+    detect(board){return classifySquare(Array.from({length:period*period},(_,i)=>at(board,i)),period,turns);}
+  };
+}
+function quarterWriting(sheet,states,board,size){
+  const factor=sheet.shapeSizeFactor*2/size;
+  const order=Math.min(size,12);
+  const gridSpec={shape:'square',ordnung:order,lage:sheet.gridSpec.lage};
+  const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'square',sheet.shapeSizeFactor,
+    factor,gridSpec,'square',sheet.canvasW,sheet.canvasH);
+  const [origin,right,,below]=grid.outerCorners;
+  const known=new Map(),vertices=new Map(),faceData={nodes:[],faces:[]},pairs=new Map();
+  const regularNodeCount=grid.nodes.length;
+  for(const n of buildGridNodes(gridSpec)){
+    const p=point(BigInt(n.u6)*BigInt(2*size),BigInt(n.v6)*BigInt(2*size),BigInt(6*order));
+    known.set(p.join(),n.id);
   }
-  throw Error('noFit');
+  const coordinate=p=>{
+    const [x,y]=unit(p),u=x/(2*size),v=y/(2*size);
+    return {x:origin.x+u*(right.x-origin.x)+v*(below.x-origin.x),y:origin.y+u*(right.y-origin.y)+v*(below.y-origin.y)};
+  };
+  function node(p){
+    const key=p.join();
+    if(!known.has(key)){
+      if(typeof SESSION_MAX_FREE_NODES!=='undefined' && grid.nodes.length-regularNodeCount>=SESSION_MAX_FREE_NODES)throw Error('nodes');
+      const id=grid.nodes.length+1;
+      grid.nodes.push({id,...coordinate(p),free:true});known.set(key,id);
+    }
+    return known.get(key);
+  }
+  function vertex(p){
+    const key=p.join();
+    if(!vertices.has(key)){
+      const id=faceData.nodes.length;
+      faceData.nodes.push({id,...coordinate(p)});vertices.set(key,id);
+    }
+    return vertices.get(key);
+  }
+  board.forEach((k,i)=>{
+    const x=BigInt(2*(i%size)+1),y=BigInt(2*Math.floor(i/size)+1);
+    const place=([a,b,w])=>[a+x*w,b+y*w,w];
+    for(const edge of states[k].edges){
+      const ids=edge.map(p=>node(place(p)));pairs.set(ids.slice().sort((a,b)=>a-b).join(),ids);
+    }
+    for(const face of states[k].faces){
+      const points=face.points.map(place);
+      const area=Math.abs(boundary(face.points.map(unit)).reduce((sum,[a,b])=>sum+cross(a,b),0))/8;
+      faceData.faces.push({nodeIds:points.map(vertex),area,color:face.color});
+    }
+  });
+  return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'square',shapeSizeFactor:factor,
+    rotation:0,offsetX:0,offsetY:0,symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,
+    quarterFaces:faceData,connections:[...pairs.values()],redoStack:[]};
+}
+function quarterProblem(sheet,size){
+  if(!Number.isSafeInteger(size)||size<2)throw Error('parameter');
+  // Speicherschutz für die Zahl der Plätze und die quadratische Knotensuche des bestehenden Renderers.
+  if(size*size>1024)throw Error('capacity');
+  const tile=quarterAsset(sheet),states=tileStates(tile);
+  if(size*size*(tile.edges.length+tile.faces.length)>20000)throw Error('capacity');
+  return {states,composite:composeTiles(tile,states,size)};
+}
+function compileQuarter(sheet,group,seed,size,free=false,problem=quarterProblem(sheet,size)){
+  if(!squareGroups.includes(group)||!Number.isSafeInteger(seed))throw Error('parameter');
+  const start=performance.now();
+  const {board,ops}=solveQuarter(problem.states,group,size,seed,free,problem.composite.invariant);
+  const searchMs=performance.now()-start;
+  const layer=quarterWriting(sheet,problem.states,board,size);
+  layer.trailOps=ops;
+  layer.quarterResult={detected:problem.composite.detect(board),searchMs};
+  return layer;
 }
 
-function compile(sheet,id,seed,size){
-  if (sheet.shape === 'square' && size) return compileQuarter(sheet,id,seed,size);
+function compile(sheet,id,seed,size,free=false){
+  if (sheet.shape === 'square' && size) return compileQuarter(sheet,id,seed,size,free);
   const asset=assetOf(sheet),{shape,order:b}=asset,lage=sheet.gridSpec.lage;
   if(!lists[shape]?.includes(id)||!Number.isSafeInteger(seed))throw Error('parameter');
   const max=shape==='hex'&&lage===2?9:12;
@@ -412,7 +708,7 @@ function sourceSheet(){
 }
 function sourceKey(sheet){
   return JSON.stringify([sheet.gridSpec,sheet.connections,sheet.outerCorners,sheet.symmetryMode,
-    sheet.shapeSizeFactor,sheet.nodes.filter(p=>p.free).map(p=>p.id)]);
+    sheet.shapeSizeFactor,sheet.nodes.filter(p=>p.free).map(p=>[p.id,p.x,p.y])]);
 }
 function sync(){
   if(!state)return;
@@ -423,15 +719,30 @@ function sync(){
   if (!groups.includes(state.group)) state.group=groups[0];
   if(spatialMorph.enabled){park();return;}
   const baseKey=sourceKey(sheet)+'|'+state.group+'|'+state.seed;
-  const key=size ? baseKey+'|'+JSON.stringify([size,curveType.kind,[...faceAssignmentsFor('base')]]) : baseKey;
+  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,showFaces,lineStyle.visible,[...faceAssignmentsFor('base')]]);
+  const key=size ? baseKey+'|'+geometryKey+'|'+!!state.free : baseKey;
   if(state.attempt!==key){
     state.attempt=key;
+    if(size)state.availability={};
     try {
-      const layer=compile(sheet,state.group,state.seed,size);
+      if(size && state.geometryKey!==geometryKey){
+        state.problem=quarterProblem(sheet,size);state.geometryKey=geometryKey;
+      }
+      if(size){
+        for(const candidate of squareGroups){
+          if(candidate===state.group)continue;
+          try {
+            solveQuarter(state.problem.states,candidate,size,state.seed,!!state.free,state.problem.composite.invariant);
+            state.availability[candidate]='ok';
+          } catch(e){state.availability[candidate]=e.message;}
+        }
+      }
+      const layer=size?compileQuarter(sheet,state.group,state.seed,size,!!state.free,state.problem):compile(sheet,state.group,state.seed);
       if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
       else state.layer=layer;
+      if(size)state.availability[state.group]='ok';
       state.applied={group:state.group,seed:state.seed};state.error='';
-    } catch(e){state.error=e.message;park();return;}
+    } catch(e){state.error=e.message;if(size)state.availability[state.group]=e.message;park();return;}
   }
   if(!state.error && state.layer && !additionalLayers.includes(state.layer))
     moveSheet(Math.min(state.slot,additionalLayers.length),true);
@@ -440,7 +751,8 @@ function configure(patch){
   if(patch.enabled===false){if(state)park();state=null;return;}
   if(!state)state={group:lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
   if (patch.quarterOnSquare) state.quarterOnSquare=true;
-  if ([2,4].includes(patch.quarterSize)) state.quarterSize=patch.quarterSize;
+  if (typeof patch.free==='boolean') state.free=patch.free;
+  if (Number.isSafeInteger(patch.quarterSize)&&patch.quarterSize>=2) state.quarterSize=patch.quarterSize;
   if(patch.group!==undefined && lists[currentShape].includes(patch.group))state.group=patch.group;
   if(Number.isSafeInteger(patch.seed))state.seed=patch.seed;
   sync();
@@ -455,7 +767,7 @@ function sessionView(layers,t,active){
     t=adjustTimeline(t,shift);active=shift(active);
   }
   return {additionalLayers:layers,timeline:t,activeLayer:active,
-    truchet:{group:state.group,seed:state.seed,slot,...(state.quarterSize ? {quarterSize:state.quarterSize} : {}),applied:state.applied||null}};
+    truchet:{group:state.group,seed:state.seed,slot,...(state.quarterSize ? {quarterSize:state.quarterSize,free:!!state.free} : {}),applied:state.applied||null}};
 }
 function validate(block,shape,layers,active,t){
   if(!block||!lists[shape]?.includes(block.group)||!Number.isSafeInteger(block.seed)||
@@ -464,8 +776,9 @@ function validate(block,shape,layers,active,t){
   if(slot>=0 && (slot===active||layers[slot].isTimelinePlayback||t?.keyframeLayerIds.includes(slot)))
     throw Error('Truchet-Ebene ist gesperrt');
   if(a && (!Object.values(lists).some(list=>list.includes(a.group))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
-  if (block.quarterSize !== undefined && ![2,4].includes(block.quarterSize)) throw Error('Ungültige Maschengröße');
-  return {group,seed,slot,...(block.quarterSize ? {quarterSize:block.quarterSize} : {}),applied:a?{group:a.group,seed:a.seed}:null};
+  if (block.free !== undefined && typeof block.free!=='boolean') throw Error('Ungültiger Anschlussmodus');
+  if (block.quarterSize !== undefined && (!Number.isSafeInteger(block.quarterSize)||block.quarterSize<2)) throw Error('Ungültige Maschengröße');
+  return {group,seed,slot,...(block.quarterSize ? {quarterSize:block.quarterSize,free:block.free===true} : {}),applied:a?{group:a.group,seed:a.seed}:null};
 }
 function restore(block){
   state=null;if(!block)return;

@@ -701,6 +701,7 @@
         <div class="truchet-settings" hidden>
           <button type="button" class="icon-btn" id="truchet-prev" aria-label="Vorige Gruppe"></button>
           <output id="truchet-group" aria-live="polite"></output>
+          <select id="truchet-choices" aria-label="Wallpaper-Gruppe" hidden></select>
           <button type="button" class="icon-btn" id="truchet-next" aria-label="Nächste Gruppe"></button>
           <button type="button" class="icon-btn" id="truchet-dice" aria-label="Neuer Seed">⚄</button>
           <label><span data-i18n="truchet.seed">Seed</span> <input id="truchet-seed" type="number" step="1" value="0"></label>
@@ -708,8 +709,9 @@
         <span id="truchet-quarter" hidden>
           <span data-i18n="truchet.source">Basis + Truchet · Kachel oben links</span>
           <label><span data-i18n="truchet.size">Masche</span>
-            <select id="truchet-size"><option value="2">2 × 2</option><option value="4">4 × 4</option></select>
+            <input id="truchet-size" type="number" min="2" step="1" value="2" style="width:5ch">
           </label>
+          <label><span data-i18n="truchet.match">Anschluss</span> <select id="truchet-match"><option value="closed" data-i18n="truchet.closed">lückenlos</option><option value="free" data-i18n="truchet.free">frei</option></select></label>
         </span>
         <span id="truchet-status" role="status"></span>
       </div>

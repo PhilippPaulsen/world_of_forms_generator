@@ -16,10 +16,17 @@
     const current = Truchet.state;
     if (!current) return;
     const square = currentShape === 'square';
-    const groups = square ? Truchet.squareGroups : Truchet.lists[currentShape];
+    const choices = square ? Truchet.squareGroups : Truchet.lists[currentShape];
+    const groups = square ? choices.filter(g => g === current.group || !isImpossible(current.availability?.[g])) : choices;
     const group = groups[(groups.indexOf(current.group) + groups.length + direction) % groups.length];
     change(square ? {group, quarterSize:current.quarterSize || 2} : {group});
   }
+  const isImpossible=reason=>reason==='fixed'||reason==='seam';
+  const reasons={
+    ok:'truchet.feasible', fixed:'truchet.fixed', seam:'truchet.seam', capacity:'truchet.capacity',
+    nodes:'truchet.nodes', limit:'truchet.limit', composition:'truchet.composition', empty:'truchet.empty', curve:'truchet.curve'
+  };
+  element('choices').addEventListener('change',()=>change({group:element('choices').value}));
   element('prev').innerHTML = pairingStepIcon('left');
   element('next').innerHTML = pairingStepIcon('right');
   element('prev').addEventListener('click', () => step(-1));
@@ -29,7 +36,12 @@
     do { value = crypto.getRandomValues(new Uint32Array(1))[0]; } while (value === Truchet.state.seed);
     change({seed:value});
   });
-  element('size').addEventListener('change', () => change({quarterSize:Number(element('size').value)}));
+  element('size').addEventListener('change', () => {
+    const field=element('size'), value=field.valueAsNumber;
+    if(Number.isSafeInteger(value)&&value>=2)change({quarterSize:value});
+    field.value=Truchet.state.quarterSize||2;
+  });
+  element('match').addEventListener('change',()=>change({free:element('match').value==='free'}));
   function applySeed() {
     if (!Truchet.state) return;
     const value = seed.valueAsNumber;
@@ -113,13 +125,39 @@
       label.textContent = state.quarterSize ? UI.t('truchet.source') : UI.t('truchet.legacySource');
       element('size').value = state.quarterSize ? String(state.quarterSize) : '';
     }
-    group.textContent = state.group;
     if (document.activeElement !== seed) seed.value = state.seed;
+    const quarter=currentShape==='square' && state.quarterSize;
+    element('match').value=state.free?'free':'closed';
+    const detected=quarter && !paused && !state.error && state.layer?.quarterResult?.detected;
+    group.textContent = detected ? state.group+' → '+detected : state.group;
+    const choices=element('choices');
+    choices.hidden=!quarter;
+    group.hidden=!!quarter;
+    if(quarter){
+      UI.name(choices,UI.t('truchet.choices'));
+      if(!choices.options.length)for(const id of Truchet.squareGroups)choices.add(new Option(id,id));
+      for(const option of choices.options){
+        const reason=state.availability?.[option.value]||state.error;
+        const text=option.value===state.group && detected ? state.group+' → '+detected : option.value;
+        if(option.text!==text)option.text=text;
+        option.disabled=!paused && isImpossible(reason);
+        option.title=UI.t(reasons[reason]||'truchet.unverified');
+      }
+      choices.value=state.group;
+      choices.title=choices.selectedOptions[0]?.title||'';
+    }
+    if(paused||state.error)status.classList.remove('budget-warning');
     let message = '';
     if (paused) message = UI.t('truchet.pause');
+    else if (quarter && state.error==='composition') message=UI.t('truchet.composition');
+    else if (quarter && state.error==='fixed') message=UI.t('truchet.fixed');
+    else if (quarter && state.error==='seam') message=UI.t('truchet.seam');
+    else if (quarter && state.error==='limit') message=UI.t('truchet.limit');
+    else if (quarter && state.error==='nodes') message=UI.t('truchet.nodes');
+    else if (quarter && state.error==='capacity') message=UI.t('truchet.capacity');
     else if (state.error === 'empty') message = UI.t('truchet.empty');
     else if (state.error === 'curve') message = UI.t('truchet.curve');
-    else if (state.error) message = UI.t('truchet.noFit');
+    else if (state.error) message = quarter ? UI.t('truchet.unverified') : UI.t('truchet.noFit');
     else if (state.layer) {
       const layer = state.layer;
       if (countedEdges !== layer.connections) {
@@ -129,8 +167,9 @@
         status.classList.toggle('budget-warning', faces*cells >= 8000);
         countedEdges = layer.connections;
       }
-      message = UI.t('truchet.budget', {value:budget});
+      message = (quarter ? UI.t('truchet.feasible')+' · ' : '') + UI.t('truchet.budget', {value:budget});
     }
+    group.title=quarter?message:'';
     status.textContent = message;
   }
   UI.onSync(sync);
