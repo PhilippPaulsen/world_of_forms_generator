@@ -180,3 +180,36 @@ not ok 2 - Renderer, Goldens und sketch.js sind byteidentisch zur Prüfbasis
 </pre>
 
 </details>
+
+## Schritt A · Seed-Pfeile, 30. November 2026
+
+Ausgangspunkt `53774028`. Beim nativen Pfeilklick von 4 auf 5 zeigte das Zahlenfeld bereits 5 an, während Truchet weiter Seed 4 verwendete und dessen Canvas-PNG zeichnete. Der Handler in `ui-truchet.js` übernimmt jetzt bestätigte Wertänderungen des Zahlenfelds und die Enter-Eingabe auf demselben Weg.
+
+Der [Browser-Test](../tools/truchet/seed-browser.mjs) bedient die nativen Pfeile mit Maus- und Tastaturereignissen. Chrome 158.0.8127.37, 1200 × 900, DPR 1, Raute, p1, 4 × 4. Direkt nach dem Schritt und bei weiterhin fokussiertem Feld stimmten angezeigter und angewandter Seed sowie das Canvas-PNG in allen Fällen überein.
+
+| Ziel | Geprüfte Eingaben | SHA-256 des Canvas-PNG |
+|---|---|---|
+| 5 | Mauspfeil hoch, Pfeiltaste hoch, direkte Eingabe und Enter | `5fa14670e6cfb6db9cae53acda255f5dd1a6af16592c997e9f61b213fdee4497` |
+| 4 | Mauspfeil runter, Pfeiltaste runter, direkte Eingabe und Enter | `1a425a8d568e0d95c757ee1f3c062ac2c85ba1215194e78f7170fcfde9a160f4` |
+
+Wiederholbar bei laufender App auf Port 18775 mit `node tools/truchet/seed-browser.mjs <DevTools-Port eines lokalen Test-Chrome>`. Der Test öffnet und schließt einen eigenen Tab im Testprofil.
+
+**Vergleich mit 114a100a.** Beide Stände wurden im selben laufenden Headless-Chrome neu aufgenommen. Bei ausgeschaltetem Truchet waren bei DPR 1 und DPR 2 jeweils 30/30 PNG-Dateien byteidentisch. Im Vergleich mit den älteren archivierten Aufnahmen wichen die heutigen PNG-Dateien auf beiden Ständen gleichermaßen ab. Die direkte SVG-Ausgabe beider Stände war byteidentisch (48 552 Bytes, SHA-256 `f7721162d4b197e82bb05c66a33db6c66808d4098026e59a9751f1983ae901fc`). Die Haarlinienprobe ergab 0/127 abweichende Zeilen, maximale Kanaldifferenz 0.
+
+Der zusätzliche Schutztest gegen 114a100a bestand 2/2, die bestehenden Truchet-Compiler-, Rotations- und Sessionprüfungen 7/7. Der unveränderte I-T1-Test meldet weiterhin seine historische Pfadliste (einschließlich neuem Browser-Test und Plan) und den Bytevergleich von `core/tiling.js`. Die beiden Guard-Aufrufe ergaben wörtlich:
+
+```text
+guard: changes against 114a100a: FAIL
+  changed:   core/tiling.js
+  changed:   core/truchet.js
+```
+
+```text
+guard: changes against b3651870: FAIL
+  changed:   core/session-apply.js
+  changed:   core/session.js
+  changed:   core/tiling.js
+  changed:   core/truchet.js
+```
+
+[Plan zur Freigabe für Schritt B](i-t2-plan-b.md)

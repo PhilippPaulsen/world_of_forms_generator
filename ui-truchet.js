@@ -30,12 +30,17 @@
     change({seed:value});
   });
   element('size').addEventListener('change', () => change({quarterSize:Number(element('size').value)}));
+  function applySeed() {
+    if (!Truchet.state) return;
+    const value = seed.valueAsNumber;
+    if (Number.isSafeInteger(value) && value !== Truchet.state.seed) change({seed:value});
+    seed.value = Truchet.state.seed;
+  }
+  seed.addEventListener('change', applySeed);
   seed.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const value = seed.valueAsNumber;
-    if (Number.isSafeInteger(value)) change({seed:value});
-    seed.value = Truchet.state.seed;
+    applySeed();
   });
   toggle.addEventListener('click', () => { change({enabled:false}); opener?.focus(); });
   bar.addEventListener('keydown', e => {
