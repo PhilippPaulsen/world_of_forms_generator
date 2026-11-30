@@ -15,8 +15,10 @@
   function step(direction) {
     const current = Truchet.state;
     if (!current) return;
-    const groups = Truchet.lists[currentShape];
-    change({group:groups[(groups.indexOf(current.group) + groups.length + direction) % groups.length]});
+    const square = currentShape === 'square';
+    const groups = square ? Truchet.squareGroups : Truchet.lists[currentShape];
+    const group = groups[(groups.indexOf(current.group) + groups.length + direction) % groups.length];
+    change(square ? {group, quarterSize:current.quarterSize || 2} : {group});
   }
   element('prev').innerHTML = pairingStepIcon('left');
   element('next').innerHTML = pairingStepIcon('right');
@@ -27,6 +29,7 @@
     do { value = crypto.getRandomValues(new Uint32Array(1))[0]; } while (value === Truchet.state.seed);
     change({seed:value});
   });
+  element('size').addEventListener('change', () => change({quarterSize:Number(element('size').value)}));
   seed.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -82,7 +85,7 @@
         b.className = 'icon-btn lt-truchet nav-more';
         b.setAttribute('aria-controls', 'truchet-bar');
         b.innerHTML = icon;
-        b.addEventListener('click', () => { opener = b; change({enabled:!Truchet.state}); });
+        b.addEventListener('click', () => { opener = b; change({enabled:!Truchet.state, quarterOnSquare:true}); });
         morph.after(b);
       }
       UI.name(b, paused ? UI.t('truchet.pausedButton') : UI.t('truchet.name'));
@@ -99,15 +102,23 @@
     toggle.setAttribute('aria-pressed', String(!!state));
     toggle.classList.toggle('active', !!state);
     settings.hidden = false;
+    element('quarter').hidden = currentShape !== 'square';
+    if (currentShape === 'square') {
+      const label = element('quarter').querySelector('[data-i18n]');
+      label.textContent = state.quarterSize ? UI.t('truchet.source') : UI.t('truchet.legacySource');
+      element('size').value = state.quarterSize ? String(state.quarterSize) : '';
+    }
     group.textContent = state.group;
     if (document.activeElement !== seed) seed.value = state.seed;
     let message = '';
     if (paused) message = UI.t('truchet.pause');
+    else if (state.error === 'empty') message = UI.t('truchet.empty');
+    else if (state.error === 'curve') message = UI.t('truchet.curve');
     else if (state.error) message = UI.t('truchet.noFit');
     else if (state.layer) {
       const layer = state.layer;
       if (countedEdges !== layer.connections) {
-        const faces = computeCellFaces(layer.connections,layer.nodes,null,null,faceSheetOverrideOfLayer(layer)).faces.length;
+        const faces = layer.quarterFaces?.faces.length ?? computeCellFaces(layer.connections,layer.nodes,null,null,faceSheetOverrideOfLayer(layer)).faces.length;
         const cells = visibleCells(layer);
         budget = faces + ' × ' + cells + ' = ' + (faces*cells);
         status.classList.toggle('budget-warning', faces*cells >= 8000);

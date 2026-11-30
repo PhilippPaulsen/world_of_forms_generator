@@ -230,7 +230,144 @@ function fold(shape,n,edges,ops){
   }
   return uniqueEdges(out);
 }
-function compile(sheet,id,seed){
+// Die Kachelkoordinaten haben den Ursprung in der Viertelmitte und die Seitenlänge eins.
+const quarterBox = corners('square', 1).map(p => minus(p, [.5, .5]));
+const squareGroups = ['p1', 'p2', 'pmm', 'p4', 'p4m'];
+
+function polygonArea(points) {
+  return Math.abs(points.reduce((sum, p, i) => sum + cross(p, points[(i + 1) % points.length]), 0)) / 2;
+}
+
+function clipQuarterFace(points) {
+  let polygon = points;
+  for (const [axis, direction] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
+    const output = [];
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+      const da = .5 - direction * a[axis], db = .5 - direction * b[axis];
+      if (da >= 0) output.push(a);
+      if (da * db < 0) output.push(plus(a, times(minus(b, a), da / (da - db))));
+    }
+    polygon = output;
+  }
+  return polygon;
+}
+
+function quarterAsset(sheet) {
+  if (typeof curveType !== 'undefined' && curveType.kind !== 'straight') throw Error('curve');
+  const asset = assetOf(sheet);
+  const local = p => minus(times(p, 2 / asset.order), [.5, .5]);
+  const edges = asset.connections.map(e => clip(e.map(local), quarterBox)).filter(Boolean);
+  // Die ursprünglichen Binnenflächen liefern die Farbe. Auto-Fill der Basis bleibt auf der Basis.
+  const base = computeCellFaces(sheet.connections, sheet.nodes, new Map(faceAssignmentsFor('base')), null, null, {});
+  const nodesById = new Map(base.nodes.map(n => [n.id, n]));
+  const [origin, right, , below] = sheet.outerCorners;
+  const uv = p => {
+    const u = [right.x-origin.x, right.y-origin.y], v = [below.x-origin.x, below.y-origin.y];
+    const d = [p.x-origin.x, p.y-origin.y], det = cross(u,v);
+    return [2*cross(d,v)/det-.5, 2*cross(u,d)/det-.5];
+  };
+  const faces = [];
+  for (const f of (_faceDrawOrderResult(base) || base).faces) {
+    const points = clipQuarterFace(f.nodeIds.map(id => uv(nodesById.get(id))));
+    if (points.length >= 3 && polygonArea(points) > 1e-14) faces.push({points, color:f.color});
+  }
+  if (!edges.length && !faces.length) throw Error('empty');
+  return {edges, faces};
+}
+
+function orientQuarter(tile, op) {
+  const orient = p => act(op, p);
+  return {edges:tile.edges.map(e => e.map(orient)),
+    faces:tile.faces.map(f => ({color:f.color, points:f.points.map(orient)}))};
+}
+
+function quarterKey(tile) {
+  // Nur der Vergleich der aus Canvas-Koordinaten zurückprojizierten Flächen braucht Rundung.
+  const keyPoint = p => p.map(x => Math.round(x * 1e10));
+  const outline = points => signature(points.map((p,i) => [keyPoint(p), keyPoint(points[(i+1)%points.length])]));
+  return JSON.stringify([signature(tile.edges), tile.faces.map(f => [f.color, outline(f.points)]).sort()]);
+}
+
+function quarterLayout(tile, group, size, seed) {
+  const random = rng(seed), ops = operations('square', group, size);
+  const states = new Map();
+  for (const op of operations('square','p4m',size)) {
+    const oriented = orientQuarter(tile, op);
+    states.set(quarterKey(oriented), oriented);
+  }
+  const visited = new Set(), domains = [];
+  for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
+    if (visited.has(y*size+x)) continue;
+    const domain = [];
+    for (const tileState of states.values()) {
+      const placed = new Map(), sides = [];
+      let invariant = true;
+      for (const op of ops) {
+        const center = act(op,[x+.5,y+.5]).map(v => mod(v,size));
+        const index = Math.floor(center[1])*size + Math.floor(center[0]);
+        visited.add(index);
+        const image = orientQuarter(tileState, op);
+        if (placed.has(index)) {
+          if (quarterKey(image) !== placed.get(index).key) invariant = false;
+          continue;
+        }
+        placed.set(index,{center, image, key:quarterKey(image)});
+        // Ein Ecktreffer gehört zum gemeinsamen Gitterknoten. Nur echte Seitenschnitte paaren.
+        const sig = edgeSignatures({connections:image.edges},quarterBox)
+          .map(side => side.filter(t => t > 0 && t < 1));
+        for (let i=0;i<4;i++) {
+          const a = plus(center, quarterBox[i]), b = plus(center, quarterBox[(i+1)%4]);
+          const axis = a[0] !== b[0] ? 0 : 1;
+          const anchor = [Math.min(a[0],b[0]), Math.min(a[1],b[1])].map(v => mod(v,size));
+          const cuts = sig[i].map(t => a[axis] < b[axis] ? t : 1-t).sort((a,b)=>a-b);
+          sides.push({key:axis+'|'+anchor.join(), sig:cuts.join()});
+        }
+      }
+      if (invariant) domain.push({placed, sides});
+    }
+    for (let k=domain.length-1;k>0;k--) {
+      const j=Math.floor(random()*(k+1));
+      [domain[k],domain[j]]=[domain[j],domain[k]];
+    }
+    domains.push(domain);
+  }
+  return chooseMatched(domains).flatMap(c => [...c.placed.values()]);
+}
+
+function compileQuarter(sheet, group, seed, size) {
+  if (!squareGroups.includes(group) || ![2,4].includes(size) || !Number.isSafeInteger(seed)) throw Error('parameter');
+  const layout = quarterLayout(quarterAsset(sheet),group,size,seed);
+  const edges = uniqueEdges(layout.flatMap(({center,image}) => image.edges.map(e => e.map(p => plus(center,p)))));
+  const factor = sheet.shapeSizeFactor * 2 / size;
+  for (let order=1;order<=12;order++) {
+    const gridSpec = {shape:'square', ordnung:order, lage:sheet.gridSpec.lage};
+    const ids = new Map(buildGridNodes(gridSpec).map(n => [[n.u6,n.v6].join(),n.id]));
+    const pairs = edges.map(e => e.map(p => ids.get(times(p,6*order/size).join())));
+    if (pairs.some(pair => pair.includes(undefined))) continue;
+    const grid = layerGridForSpec(sheet.outerCorners,sheet.centroid,'square',sheet.shapeSizeFactor,
+      factor,gridSpec,'square',sheet.canvasW,sheet.canvasH);
+    const [origin,right,,below] = grid.outerCorners;
+    const faceData = {nodes:[],faces:[]};
+    for (const {center,image} of layout) for (const face of image.faces) {
+      const nodeIds = face.points.map(p => {
+        const [u,v] = times(plus(center,p),1/size);
+        const id = faceData.nodes.length;
+        faceData.nodes.push({id, x:origin.x+u*(right.x-origin.x)+v*(below.x-origin.x),
+          y:origin.y+u*(right.y-origin.y)+v*(below.y-origin.y)});
+        return id;
+      });
+      faceData.faces.push({nodeIds, area:polygonArea(face.points), color:face.color});
+    }
+    return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'square',shapeSizeFactor:factor,
+      rotation:0,offsetX:0,offsetY:0,symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,
+      quarterFaces:faceData,connections:pairs,redoStack:[],trailOps:operations('square',group,size)};
+  }
+  throw Error('noFit');
+}
+
+function compile(sheet,id,seed,size){
+  if (sheet.shape === 'square' && size) return compileQuarter(sheet,id,seed,size);
   const asset=assetOf(sheet),{shape,order:b}=asset,lage=sheet.gridSpec.lage;
   if(!lists[shape]?.includes(id)||!Number.isSafeInteger(seed))throw Error('parameter');
   const max=shape==='hex'&&lage===2?9:12;
@@ -279,17 +416,21 @@ function sourceKey(sheet){
 }
 function sync(){
   if(!state)return;
-  const sheet=sourceSheet(),group=lists[sheet.shape].includes(state.group)?state.group:lists[sheet.shape][0];
-  state.group=group;
+  const sheet=sourceSheet();
+  if (sheet.shape === 'square' && state.quarterOnSquare) state.quarterSize ??= 2;
+  const size = sheet.shape === 'square' ? state.quarterSize : undefined;
+  const groups = size ? squareGroups : lists[sheet.shape];
+  if (!groups.includes(state.group)) state.group=groups[0];
   if(spatialMorph.enabled){park();return;}
-  const key=sourceKey(sheet)+'|'+group+'|'+state.seed;
+  const baseKey=sourceKey(sheet)+'|'+state.group+'|'+state.seed;
+  const key=size ? baseKey+'|'+JSON.stringify([size,curveType.kind,[...faceAssignmentsFor('base')]]) : baseKey;
   if(state.attempt!==key){
     state.attempt=key;
     try {
-      const layer=compile(sheet,group,state.seed);
-      if(state.layer)Object.assign(state.layer,layer);
+      const layer=compile(sheet,state.group,state.seed,size);
+      if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
       else state.layer=layer;
-      state.applied={group,seed:state.seed};state.error='';
+      state.applied={group:state.group,seed:state.seed};state.error='';
     } catch(e){state.error=e.message;park();return;}
   }
   if(!state.error && state.layer && !additionalLayers.includes(state.layer))
@@ -298,6 +439,8 @@ function sync(){
 function configure(patch){
   if(patch.enabled===false){if(state)park();state=null;return;}
   if(!state)state={group:lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
+  if (patch.quarterOnSquare) state.quarterOnSquare=true;
+  if ([2,4].includes(patch.quarterSize)) state.quarterSize=patch.quarterSize;
   if(patch.group!==undefined && lists[currentShape].includes(patch.group))state.group=patch.group;
   if(Number.isSafeInteger(patch.seed))state.seed=patch.seed;
   sync();
@@ -312,7 +455,7 @@ function sessionView(layers,t,active){
     t=adjustTimeline(t,shift);active=shift(active);
   }
   return {additionalLayers:layers,timeline:t,activeLayer:active,
-    truchet:{group:state.group,seed:state.seed,slot,applied:state.applied||null}};
+    truchet:{group:state.group,seed:state.seed,slot,...(state.quarterSize ? {quarterSize:state.quarterSize} : {}),applied:state.applied||null}};
 }
 function validate(block,shape,layers,active,t){
   if(!block||!lists[shape]?.includes(block.group)||!Number.isSafeInteger(block.seed)||
@@ -321,7 +464,8 @@ function validate(block,shape,layers,active,t){
   if(slot>=0 && (slot===active||layers[slot].isTimelinePlayback||t?.keyframeLayerIds.includes(slot)))
     throw Error('Truchet-Ebene ist gesperrt');
   if(a && (!Object.values(lists).some(list=>list.includes(a.group))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
-  return {group,seed,slot,applied:a?{group:a.group,seed:a.seed}:null};
+  if (block.quarterSize !== undefined && ![2,4].includes(block.quarterSize)) throw Error('Ungültige Maschengröße');
+  return {group,seed,slot,...(block.quarterSize ? {quarterSize:block.quarterSize} : {}),applied:a?{group:a.group,seed:a.seed}:null};
 }
 function restore(block){
   state=null;if(!block)return;
@@ -333,6 +477,6 @@ function restore(block){
   }
   sync();
 }
-return {lists,compile,sync,configure,sessionView,validate,restore,
+return {lists,squareGroups,compile,sync,configure,sessionView,validate,restore,
   get state(){return state;},rollback:s=>{state=s;}};
 })();

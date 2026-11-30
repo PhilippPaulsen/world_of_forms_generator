@@ -705,6 +705,12 @@
           <button type="button" class="icon-btn" id="truchet-dice" aria-label="Neuer Seed">⚄</button>
           <label><span data-i18n="truchet.seed">Seed</span> <input id="truchet-seed" type="number" step="1" value="0"></label>
         </div>
+        <span id="truchet-quarter" hidden>
+          <span data-i18n="truchet.source">Basis + Truchet · Kachel oben links</span>
+          <label><span data-i18n="truchet.size">Masche</span>
+            <select id="truchet-size"><option value="2">2 × 2</option><option value="4">4 × 4</option></select>
+          </label>
+        </span>
         <span id="truchet-status" role="status"></span>
       </div>
       <!-- The timeline strip (layer-table commit 6): Play, the scrub bar (one decorative diamond mark per keyframe), the ONE Include net switch and "Mehr" (which shows #timeline-group below:

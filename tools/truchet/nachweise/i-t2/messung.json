@@ -1,0 +1,470 @@
+{
+  "browser": "Chrome/158.0.8127.37",
+  "viewport": [
+    1200,
+    900,
+    1
+  ],
+  "groups": [
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 5,
+      "group": "p1",
+      "lines": "p4m",
+      "decorated": "cm",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 5,
+      "group": "p2",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 5,
+      "group": "pmm",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 5,
+      "group": "p4",
+      "lines": "p4m",
+      "decorated": "p4g",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 5,
+      "group": "p4m",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 17,
+      "group": "p1",
+      "lines": "cmm",
+      "decorated": "p1",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 17,
+      "group": "p2",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 17,
+      "group": "pmm",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 17,
+      "group": "p4",
+      "lines": "p4m",
+      "decorated": "p4g",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 2,
+      "seed": 17,
+      "group": "p4m",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 4,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 4 × 25 = 100"
+    },
+    {
+      "motif": "raute",
+      "size": 4,
+      "seed": 5,
+      "group": "p1",
+      "lines": "p1",
+      "decorated": "p1",
+      "faceCount": 16,
+      "connections": 16,
+      "periodPx": 300,
+      "status": "Polygone pro Frame = 16 × 9 = 144"
+    },
+    {
+      "motif": "raute",
+      "size": 4,
+      "seed": 5,
+      "group": "p2",
+      "lines": "cmm",
+      "decorated": "p2",
+      "faceCount": 16,
+      "connections": 16,
+      "periodPx": 300,
+      "status": "Polygone pro Frame = 16 × 9 = 144"
+    },
+    {
+      "motif": "raute",
+      "size": 4,
+      "seed": 5,
+      "group": "pmm",
+      "lines": "p4m",
+      "decorated": "pmm",
+      "faceCount": 16,
+      "connections": 16,
+      "periodPx": 300,
+      "status": "Polygone pro Frame = 16 × 9 = 144"
+    },
+    {
+      "motif": "raute",
+      "size": 4,
+      "seed": 5,
+      "group": "p4",
+      "lines": "p4g",
+      "decorated": "p4",
+      "faceCount": 16,
+      "connections": 16,
+      "periodPx": 300,
+      "status": "Polygone pro Frame = 16 × 9 = 144"
+    },
+    {
+      "motif": "raute",
+      "size": 4,
+      "seed": 5,
+      "group": "p4m",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 16,
+      "connections": 16,
+      "periodPx": 300,
+      "status": "Polygone pro Frame = 16 × 9 = 144"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 5,
+      "group": "p1",
+      "lines": "cmm",
+      "decorated": "cmm",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 5,
+      "group": "p2",
+      "lines": "pmm",
+      "decorated": "pmm",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 5,
+      "group": "pmm",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 5,
+      "group": "p4",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 5,
+      "group": "p4m",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 17,
+      "group": "p1",
+      "lines": "cmm",
+      "decorated": "cmm",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 17,
+      "group": "p2",
+      "lines": "pmm",
+      "decorated": "pmm",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 17,
+      "group": "pmm",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 17,
+      "group": "p4",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    },
+    {
+      "motif": "diagonale",
+      "size": 2,
+      "seed": 17,
+      "group": "p4m",
+      "lines": "p4m",
+      "decorated": "p4m",
+      "faceCount": 0,
+      "connections": 4,
+      "periodPx": 150,
+      "status": "Polygone pro Frame = 0 × 25 = 0"
+    }
+  ],
+  "oracle": [
+    {
+      "autoFill": false,
+      "types": [
+        [
+          3,
+          0
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "before": {
+        "canvas": [
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ],
+        "svg": [
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "after": {
+        "canvas": [
+          [
+            105,
+            105,
+            105,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ],
+        "svg": [
+          [
+            105,
+            105,
+            105,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "occupied": [
+        true,
+        false
+      ]
+    },
+    {
+      "autoFill": true,
+      "types": [
+        [
+          3,
+          0
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "before": {
+        "canvas": [
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ],
+        "svg": [
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "after": {
+        "canvas": [
+          [
+            105,
+            105,
+            105,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ],
+        "svg": [
+          [
+            105,
+            105,
+            105,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "occupied": [
+        true,
+        false
+      ]
+    }
+  ],
+  "svgOff": {
+    "bytes": 48552,
+    "sha256": "f7721162d4b197e82bb05c66a33db6c66808d4098026e59a9751f1983ae901fc"
+  }
+}
