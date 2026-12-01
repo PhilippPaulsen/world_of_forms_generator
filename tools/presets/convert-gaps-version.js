@@ -1,30 +1,38 @@
 /**
- * tools/presets/convert-gaps-version.js - task 188, gap list point 7: what convert.js does with an export of ANOTHER formatVersion or a damaged one.
+ * tools/presets/convert-gaps-version.js - task 188 (gap list point 7), message improved by task 190 (F): what convert.js does with an export of ANOTHER formatVersion or a damaged one.
  *   node tools/presets/convert-gaps-version.js        (deliberately not named test-<x>.js: tools/proof.sh collects such files by name into L2/L3, so this file is not part of them; run by hand)
- * Result at main b1afd3c3: formatVersion is hard-wired to the number 2 (convert.js line 68). Every other value (1, 3, "2", 2.5, missing), a missing meta or geometry, null and a non-object are
- * rejected CLEANLY with the same message "not an export of formatVersion 2" before any work. Nothing is read wrongly. The message does not say which version was found.
- * Separate small gaps found on the way: a missing meta.faceColoring.base is refused with its own message; unknown meta.shapeType / grid fail later with a core error (no friendly message).
- * This test pins the current behaviour and stays green. If it fails, the gap was closed or the core changed (for example after the Truchet merge).
+ * History (main b1afd3c3): formatVersion is hard-wired to the number 2 (convert.js); every other value was rejected cleanly with "not an export of formatVersion 2", which did not say what was found.
+ * Task 190 (F): the check is unchanged (same condition, same moment, nothing is read wrongly) but every message STARTS with "not an export of formatVersion 2" and names what was found:
+ *   "(found: 1)", "(found: \"2\")", "(found: none)", "(found: no export object)", and for a missing part "(meta missing)" / "(geometry missing)".
+ * Other small limits seen on the way (unchanged): a missing meta.faceColoring.base has its own message; an unknown meta.shapeType or grid ordnung 99 fails later with a core message.
+ * If this test fails: the messages changed again or the core changed (for example after the Truchet merge): read the table before changing the test.
  */
 'use strict';
 const L = require('./convert-gaps-lib.js');
 const exp = L.exportOf(L.buildWorld({ shape: 'square', ordnung: 3, f: 3, mode: 'rotation3', reps: [2, 5] }));
 const tryConvert = e => { try { L.C.convertExport(e, { grau: 'alt' }); return 'converted'; } catch (err) { return String(err && err.message || err).split('\n')[0]; } };
 const clone = o => JSON.parse(JSON.stringify(o));
+const PREFIX = 'not an export of formatVersion 2';
 const variants = [
-    ['formatVersion 1', e => { e.formatVersion = 1; }], ['formatVersion 3', e => { e.formatVersion = 3; }], ['formatVersion "2" (string)', e => { e.formatVersion = '2'; }],
-    ['formatVersion 2.5', e => { e.formatVersion = 2.5; }], ['formatVersion missing', e => { delete e.formatVersion; }], ['meta missing', e => { delete e.meta; }], ['geometry missing', e => { delete e.geometry; }],
+    ['formatVersion 1', e => { e.formatVersion = 1; }, PREFIX + ' (found: 1)'],
+    ['formatVersion 3', e => { e.formatVersion = 3; }, PREFIX + ' (found: 3)'],
+    ['formatVersion "2" (string)', e => { e.formatVersion = '2'; }, PREFIX + ' (found: "2")'],
+    ['formatVersion 2.5', e => { e.formatVersion = 2.5; }, PREFIX + ' (found: 2.5)'],
+    ['formatVersion missing', e => { delete e.formatVersion; }, PREFIX + ' (found: none)'],
+    ['meta missing', e => { delete e.meta; }, PREFIX + ' (meta missing)'],
+    ['geometry missing', e => { delete e.geometry; }, PREFIX + ' (geometry missing)'],
 ];
 const rows = [];
-for (const [name, mut] of variants) {
+for (const [name, mut, want] of variants) {
     const e = clone(exp); mut(e);
     const m = tryConvert(e);
     rows.push([name, m]);
-    L.check(name + ': rejected cleanly with "not an export of formatVersion 2"', m === 'not an export of formatVersion 2', m);
+    L.check(name + ': rejected before any work, the message starts with the stable prefix and names what was found', m === want && m.startsWith(PREFIX), m);
 }
 for (const [name, v] of [['null', null], ['a string', 'x'], ['an empty object', {}]]) {
     const m = tryConvert(v); rows.push([name, m]);
-    L.check(name + ': rejected cleanly with "not an export of formatVersion 2" (or a plain TypeError for null)', m === 'not an export of formatVersion 2', m);
+    const want = v && typeof v === 'object' ? PREFIX + ' (found: none)' : PREFIX + ' (found: no export object)';
+    L.check(name + ': rejected with the stable prefix (' + want.slice(PREFIX.length + 1) + ')', m === want, m);
 }
 {
     const e = clone(exp); delete e.meta.faceColoring; const m = tryConvert(e); rows.push(['meta.faceColoring missing', m]);
@@ -37,5 +45,5 @@ for (const [name, v] of [['null', null], ['a string', 'x'], ['an empty object', 
     console.log('info: shapeSizeFactor 12 ->', m4.slice(0, 100));
 }
 L.table('Point 7: formatVersion and damaged exports through convert.js', ['export', 'result'], rows.map(r => [r[0], String(r[1]).slice(0, 110)]));
-L.check('the version check is hard-wired: the source of convert.js contains the literal check formatVersion !== 2 (line 68)', /exp\.formatVersion !== 2/.test(require('fs').readFileSync(require('path').join(__dirname, 'convert.js'), 'utf8').split('\n')[67]));
+L.check('the version check is still hard-wired to the number 2 in convert.js (exp.formatVersion !== 2)', /exp\.formatVersion !== 2/.test(require('fs').readFileSync(require('path').join(__dirname, 'convert.js'), 'utf8')));
 L.finish();

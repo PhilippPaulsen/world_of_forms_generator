@@ -16,7 +16,7 @@
  *   - mode: settings.uiMode is always written ('simple'), so the old-session rule (no field = advanced) never applies;
  *   - grays (--grau): alt = unchanged (grayTones 0, no anchor); neu8 = recoloured with the 8-tone ladder, cyclic over the trails (the distribution changes);
  *     abbild = rank-preserving map of the old gray values onto tones of the 8-tone ladder (the distribution stays), anchor neutral: true, grayTones 8.
- * The saved time is a constant (reproducible files). Not part of the app: nothing under core/ or sketch.js is touched, only read.
+ * The saved time is a constant (reproducible files). Not part of the app: nothing under core/ or sketch.js is touched, only read. Task 190: meta.autoFill (task 184) is read (baseAutoFill, so the border faces are part of the trails and settings.autoFill is written); the formatVersion message names the found value, its prefix 'not an export of formatVersion 2' is stable.
  */
 const fs = require('fs');
 const path = require('path');
@@ -65,13 +65,14 @@ function convertExport(exp, opts) {
     opts = opts || {};
     const grau = opts.grau || 'abbild';
     if (GRAU_MODES.indexOf(grau) < 0) throw new Error('--grau must be one of ' + GRAU_MODES.join('|'));
-    if (!exp || exp.formatVersion !== 2 || !exp.meta || !exp.geometry) throw new Error('not an export of formatVersion 2');
+    { const vp = formatVersionProblem(exp); if (vp) throw new Error(vp); }   // task 190 (F): the message names what was found, see formatVersionProblem() at the end of the file
     const m = exp.meta;
     if (!m.faceColoring || !Array.isArray(m.faceColoring.base)) throw new Error('export has no meta.faceColoring.base');
     if (exp.geometry.layers && exp.geometry.layers.length) throw new Error('exports with layers are not converted (a preset is one sheet)');
     const ctx = F.makeContext({ state: true, export: true });
+    const gridCall = gridCallOf(ctx, m);   // task 190 (B): rebuildGrid(currentShape), or setGridSize(x, y) for an export with meta.size (checked first, the messages name meta.size)
     ctx.run(`currentShape = ${J(m.shapeType)}; projectGridSpec(${J(m.grid)}); shapeSizeFactor = ${m.shapeSizeFactor}; canvasW = 600; canvasH = 600; symmetryMode = ${J(m.symmetryMode)};
-        curveType = ${J(m.curveType)}; showNodes = false; showFaces = ${opts.showFaces === false ? 'false' : 'true'}; freeEndpointsEnabled = false; lineColor = ${J(m.lineColor)}; rebuildGrid(currentShape);`);
+        curveType = ${J(m.curveType)}; showNodes = false; showFaces = ${opts.showFaces === false ? 'false' : 'true'}; freeEndpointsEnabled = false; lineColor = ${J(m.lineColor)}; ${gridCall} baseAutoFill = ${m.autoFill === true};`);   // task 190 (A): meta.autoFill (task 184) -> baseAutoFill, so the border faces are part of the trails and settings.autoFill is written
     const ce = cleanEdges(exp.geometry.edges);
     ctx.run(`connections = ${J(ce.edges)}; redoStack = []; baseNetTransform = ${J(netSpecOf(m.netTransform))}; uiMode = 'simple'; grayTones = ${grau === 'alt' ? 0 : 8};`);
     // the current trails (the symmetry classes of the faces), and the entries of the export that belong to them
@@ -105,7 +106,7 @@ function convertExport(exp, opts) {
     if (!parsed.ok) throw new Error('the written session does not parse: ' + parsed.code + ' ' + parsed.detail);
     const planned = ctx.sb.planSessionRestore(parsed.snapshot, { canvasW: 600, canvasH: 600 });
     if (!planned.ok) throw new Error('the written session has no restore plan: ' + planned.code + ' ' + planned.detail);
-    return { text, report: { nullEdges: ce.nullEdges, duplicateEdges: ce.duplicates, orphanColors: orphans, trails: trails.length, grau, grayMap: grayInfo, bytes: text.length } };
+    return { text, report: { nullEdges: ce.nullEdges, duplicateEdges: ce.duplicates, orphanColors: orphans, trails: trails.length, grau, grayMap: grayInfo, bytes: text.length, autoFill: m.autoFill === true, size: m.size ? { x: m.size.x, y: m.size.y } : null, altNetSeed: m.altNetSeed ? JSON.parse(J(m.altNetSeed)) : null } };
 }
 
 // session text -> the export a Studio would write after loading it (parse, plan, apply with headless hooks, buildExportData). exportedAt removed.
@@ -134,4 +135,45 @@ if (require.main === module) {
     if (out) fs.writeFileSync(out, r.text);
     console.error(J(r.report));
     if (!out) process.stdout.write(r.text);
+}
+
+// task 190 (F): the problem of the export's envelope as a message, or null. Every message STARTS with 'not an export of formatVersion 2' (a stable prefix) and names what was found
+// or what is missing. Same condition as before (formatVersion must be the number 2, meta and geometry must exist); only the text is new.
+function formatVersionProblem(exp) {
+    const P = 'not an export of formatVersion 2';
+    if (!exp || typeof exp !== 'object') return P + ' (found: no export object)';
+    if (exp.formatVersion !== 2) return P + ' (found: ' + (exp.formatVersion === undefined ? 'none' : J(exp.formatVersion)) + ')';
+    if (!exp.meta) return P + ' (meta missing)';
+    if (!exp.geometry) return P + ' (geometry missing)';
+    return null;
+}
+
+// task 190 (B): the statement that builds the base grid. Standard: rebuildGrid(currentShape). An export with meta.size {x, y} (a non-square base area, tasks 077 to 079): setGridSize(x, y), which sets the
+// shape size factor to the smaller count, the canvas to the area of that size and the grid. The size is checked with the core's own validateGridSize() (integers 1..9, ratio at most 1 : 3) and against
+// meta.shapeSizeFactor (the writer keeps it equal to the smaller count); every message names meta.size.
+function gridCallOf(ctx, m) {
+    const hasSize = m.size !== undefined && m.size !== null, hasSeed = m.altNetSeed !== undefined && m.altNetSeed !== null;
+    if (hasSize && hasSeed) throw new Error('meta.size together with meta.altNetSeed is not supported (not tested)');
+    if (hasSeed) return altNetCall(m);
+    if (!hasSize) return 'rebuildGrid(currentShape);';
+    const z = m.size;
+    if (typeof z !== 'object' || !Number.isInteger(z.x) || !Number.isInteger(z.y)) throw new Error('meta.size must be {x, y} with whole numbers, got ' + J(z));
+    const v = JSON.parse(ctx.run(`JSON.stringify(validateGridSize(${z.x}, ${z.y}))`));
+    if (!v.ok) throw new Error('meta.size ' + J(z) + ' is not a valid base size: ' + v.error);
+    if (m.shapeSizeFactor !== Math.min(z.x, z.y)) throw new Error('meta.size ' + J(z) + ' does not match meta.shapeSizeFactor ' + m.shapeSizeFactor + ' (it must be the smaller count, ' + Math.min(z.x, z.y) + ')');
+    return `setGridSize(${z.x}, ${z.y});`;
+}
+
+// task 190 (C): an export of an ALTERNATIVE-NET base (meta.altNetSeed {p, q, side, n}, roadmap 1.2: the base polygon is built on the edge p-q) is rebuilt with rebuildGridFromConstruction(p, q, n, side),
+// so the grid, the session's settings.altNetSeed and the colour trails are the export's. Checked first, as the session validator checks it (p and q finite points, side +1 or -1, n 3, 4 or 6) plus that n
+// belongs to the shape (3 triangle, 4 square, 6 hexagon) and p differs from q; every message names meta.altNetSeed.
+function altNetCall(m) {
+    const z = m.altNetSeed, pt = q => q && typeof q === 'object' && Number.isFinite(q.x) && Number.isFinite(q.y) && Math.abs(q.x) <= 1e6 && Math.abs(q.y) <= 1e6;
+    if (typeof z !== 'object' || !pt(z.p) || !pt(z.q)) throw new Error('meta.altNetSeed must be {p, q, side, n} with p and q finite points, got ' + J(z));
+    if (z.side !== 1 && z.side !== -1) throw new Error('meta.altNetSeed.side must be 1 or -1, got ' + J(z.side));
+    if (![3, 4, 6].includes(z.n)) throw new Error('meta.altNetSeed.n must be 3, 4 or 6, got ' + J(z.n));
+    if (z.p.x === z.q.x && z.p.y === z.q.y) throw new Error('meta.altNetSeed.p and q are the same point');
+    const want = { triangle: 3, square: 4, hex: 6 }[m.shapeType];
+    if (z.n !== want) throw new Error('meta.altNetSeed.n ' + z.n + ' does not belong to meta.shapeType ' + J(m.shapeType) + ' (it needs ' + want + ')');
+    return `rebuildGridFromConstruction(${J({ x: z.p.x, y: z.p.y })}, ${J({ x: z.q.x, y: z.q.y })}, ${z.n}, ${z.side});`;
 }
