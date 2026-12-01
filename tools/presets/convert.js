@@ -106,7 +106,7 @@ function convertExport(exp, opts) {
     if (!parsed.ok) throw new Error('the written session does not parse: ' + parsed.code + ' ' + parsed.detail);
     const planned = ctx.sb.planSessionRestore(parsed.snapshot, { canvasW: 600, canvasH: 600 });
     if (!planned.ok) throw new Error('the written session has no restore plan: ' + planned.code + ' ' + planned.detail);
-    return { text, report: { nullEdges: ce.nullEdges, duplicateEdges: ce.duplicates, orphanColors: orphans, trails: trails.length, grau, grayMap: grayInfo, bytes: text.length, autoFill: m.autoFill === true, size: m.size ? { x: m.size.x, y: m.size.y } : null } };
+    return { text, report: { nullEdges: ce.nullEdges, duplicateEdges: ce.duplicates, orphanColors: orphans, trails: trails.length, grau, grayMap: grayInfo, bytes: text.length, autoFill: m.autoFill === true, size: m.size ? { x: m.size.x, y: m.size.y } : null, altNetSeed: m.altNetSeed ? JSON.parse(J(m.altNetSeed)) : null } };
 }
 
 // session text -> the export a Studio would write after loading it (parse, plan, apply with headless hooks, buildExportData). exportedAt removed.
@@ -152,11 +152,28 @@ function formatVersionProblem(exp) {
 // shape size factor to the smaller count, the canvas to the area of that size and the grid. The size is checked with the core's own validateGridSize() (integers 1..9, ratio at most 1 : 3) and against
 // meta.shapeSizeFactor (the writer keeps it equal to the smaller count); every message names meta.size.
 function gridCallOf(ctx, m) {
-    if (m.size === undefined || m.size === null) return 'rebuildGrid(currentShape);';
+    const hasSize = m.size !== undefined && m.size !== null, hasSeed = m.altNetSeed !== undefined && m.altNetSeed !== null;
+    if (hasSize && hasSeed) throw new Error('meta.size together with meta.altNetSeed is not supported (not tested)');
+    if (hasSeed) return altNetCall(m);
+    if (!hasSize) return 'rebuildGrid(currentShape);';
     const z = m.size;
     if (typeof z !== 'object' || !Number.isInteger(z.x) || !Number.isInteger(z.y)) throw new Error('meta.size must be {x, y} with whole numbers, got ' + J(z));
     const v = JSON.parse(ctx.run(`JSON.stringify(validateGridSize(${z.x}, ${z.y}))`));
     if (!v.ok) throw new Error('meta.size ' + J(z) + ' is not a valid base size: ' + v.error);
     if (m.shapeSizeFactor !== Math.min(z.x, z.y)) throw new Error('meta.size ' + J(z) + ' does not match meta.shapeSizeFactor ' + m.shapeSizeFactor + ' (it must be the smaller count, ' + Math.min(z.x, z.y) + ')');
     return `setGridSize(${z.x}, ${z.y});`;
+}
+
+// task 190 (C): an export of an ALTERNATIVE-NET base (meta.altNetSeed {p, q, side, n}, roadmap 1.2: the base polygon is built on the edge p-q) is rebuilt with rebuildGridFromConstruction(p, q, n, side),
+// so the grid, the session's settings.altNetSeed and the colour trails are the export's. Checked first, as the session validator checks it (p and q finite points, side +1 or -1, n 3, 4 or 6) plus that n
+// belongs to the shape (3 triangle, 4 square, 6 hexagon) and p differs from q; every message names meta.altNetSeed.
+function altNetCall(m) {
+    const z = m.altNetSeed, pt = q => q && typeof q === 'object' && Number.isFinite(q.x) && Number.isFinite(q.y) && Math.abs(q.x) <= 1e6 && Math.abs(q.y) <= 1e6;
+    if (typeof z !== 'object' || !pt(z.p) || !pt(z.q)) throw new Error('meta.altNetSeed must be {p, q, side, n} with p and q finite points, got ' + J(z));
+    if (z.side !== 1 && z.side !== -1) throw new Error('meta.altNetSeed.side must be 1 or -1, got ' + J(z.side));
+    if (![3, 4, 6].includes(z.n)) throw new Error('meta.altNetSeed.n must be 3, 4 or 6, got ' + J(z.n));
+    if (z.p.x === z.q.x && z.p.y === z.q.y) throw new Error('meta.altNetSeed.p and q are the same point');
+    const want = { triangle: 3, square: 4, hex: 6 }[m.shapeType];
+    if (z.n !== want) throw new Error('meta.altNetSeed.n ' + z.n + ' does not belong to meta.shapeType ' + J(m.shapeType) + ' (it needs ' + want + ')');
+    return `rebuildGridFromConstruction(${J({ x: z.p.x, y: z.p.y })}, ${J({ x: z.q.x, y: z.q.y })}, ${z.n}, ${z.side});`;
 }
