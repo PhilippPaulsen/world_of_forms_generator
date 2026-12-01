@@ -2,6 +2,9 @@
  * tools/presets/convert-gaps-lib.js - task 188. Helpers of the gap tests tools/presets/convert-gaps-*.js (NOT a test: no test- name, nothing runs when it is required).
  * Builds worlds with the real core in a vm (tools/session/fixtures.js), writes the export the Studio would write (buildExportData), sends it through convert.js
  * (unchanged), loads the session back with the real loader and compares picture and data. Reads core/, writes nothing.
+ *
+ * NOT IN L2 / L3, ON PURPOSE: tools/proof.sh collects every tools/<dir>/test-<x>.js by name (glob in SUITES). The gap tests tools/presets/convert-gaps-<x>.js are deliberately NOT named
+ * test-<x>.js, so they do not run in L2 / L3. This is a decision (task 188, approved), not an oversight. They pin the CURRENT behaviour of convert.js; run them by hand with node.
  */
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
