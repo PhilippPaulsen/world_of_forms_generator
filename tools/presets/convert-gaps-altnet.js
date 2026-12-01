@@ -9,7 +9,7 @@
 'use strict';
 const L = require('./convert-gaps-lib.js');
 // task 190 (A): convert.js now sets baseAutoFill right after rebuildGrid(); the thought experiment below replaces that statement pair (temporary, removed when this gap is closed)
-const ANCHOR_NOW = 'rebuildGrid(currentShape); baseAutoFill = ${m.autoFill === true};`);';
+const ANCHOR_NOW = '${gridCall} baseAutoFill = ${m.autoFill === true};`);';
 const P = { x: 120, y: 230 }, Q = { x: 310, y: 260 }, rows = [];
 for (const [shape, ordnung, mode, n, side] of [['square', 3, 'rotation3', 4, 1], ['square', 3, 'rotation3', 4, -1], ['triangle', 4, 'rotation_reflection6', 3, 1], ['hex', 3, 'rotation_reflection6', 6, 1]]) {
     const cfg = { shape, ordnung, f: 3, mode, reps: [2, 5], altNet: { p: P, q: Q, n, side } }, label = `${shape} alt-net n=${n} side=${side}`;
