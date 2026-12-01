@@ -16,7 +16,7 @@
  *   - mode: settings.uiMode is always written ('simple'), so the old-session rule (no field = advanced) never applies;
  *   - grays (--grau): alt = unchanged (grayTones 0, no anchor); neu8 = recoloured with the 8-tone ladder, cyclic over the trails (the distribution changes);
  *     abbild = rank-preserving map of the old gray values onto tones of the 8-tone ladder (the distribution stays), anchor neutral: true, grayTones 8.
- * The saved time is a constant (reproducible files). Not part of the app: nothing under core/ or sketch.js is touched, only read.
+ * The saved time is a constant (reproducible files). Not part of the app: nothing under core/ or sketch.js is touched, only read. Task 190: meta.autoFill (task 184) is read (baseAutoFill, so the border faces are part of the trails and settings.autoFill is written); the formatVersion message names the found value, its prefix 'not an export of formatVersion 2' is stable.
  */
 const fs = require('fs');
 const path = require('path');
@@ -65,13 +65,13 @@ function convertExport(exp, opts) {
     opts = opts || {};
     const grau = opts.grau || 'abbild';
     if (GRAU_MODES.indexOf(grau) < 0) throw new Error('--grau must be one of ' + GRAU_MODES.join('|'));
-    if (!exp || exp.formatVersion !== 2 || !exp.meta || !exp.geometry) throw new Error('not an export of formatVersion 2');
+    { const vp = formatVersionProblem(exp); if (vp) throw new Error(vp); }   // task 190 (F): the message names what was found, see formatVersionProblem() at the end of the file
     const m = exp.meta;
     if (!m.faceColoring || !Array.isArray(m.faceColoring.base)) throw new Error('export has no meta.faceColoring.base');
     if (exp.geometry.layers && exp.geometry.layers.length) throw new Error('exports with layers are not converted (a preset is one sheet)');
     const ctx = F.makeContext({ state: true, export: true });
     ctx.run(`currentShape = ${J(m.shapeType)}; projectGridSpec(${J(m.grid)}); shapeSizeFactor = ${m.shapeSizeFactor}; canvasW = 600; canvasH = 600; symmetryMode = ${J(m.symmetryMode)};
-        curveType = ${J(m.curveType)}; showNodes = false; showFaces = ${opts.showFaces === false ? 'false' : 'true'}; freeEndpointsEnabled = false; lineColor = ${J(m.lineColor)}; rebuildGrid(currentShape);`);
+        curveType = ${J(m.curveType)}; showNodes = false; showFaces = ${opts.showFaces === false ? 'false' : 'true'}; freeEndpointsEnabled = false; lineColor = ${J(m.lineColor)}; rebuildGrid(currentShape); baseAutoFill = ${m.autoFill === true};`);   // task 190 (A): meta.autoFill (task 184) -> baseAutoFill, so the border faces are part of the trails and settings.autoFill is written
     const ce = cleanEdges(exp.geometry.edges);
     ctx.run(`connections = ${J(ce.edges)}; redoStack = []; baseNetTransform = ${J(netSpecOf(m.netTransform))}; uiMode = 'simple'; grayTones = ${grau === 'alt' ? 0 : 8};`);
     // the current trails (the symmetry classes of the faces), and the entries of the export that belong to them
@@ -105,7 +105,7 @@ function convertExport(exp, opts) {
     if (!parsed.ok) throw new Error('the written session does not parse: ' + parsed.code + ' ' + parsed.detail);
     const planned = ctx.sb.planSessionRestore(parsed.snapshot, { canvasW: 600, canvasH: 600 });
     if (!planned.ok) throw new Error('the written session has no restore plan: ' + planned.code + ' ' + planned.detail);
-    return { text, report: { nullEdges: ce.nullEdges, duplicateEdges: ce.duplicates, orphanColors: orphans, trails: trails.length, grau, grayMap: grayInfo, bytes: text.length } };
+    return { text, report: { nullEdges: ce.nullEdges, duplicateEdges: ce.duplicates, orphanColors: orphans, trails: trails.length, grau, grayMap: grayInfo, bytes: text.length, autoFill: m.autoFill === true } };
 }
 
 // session text -> the export a Studio would write after loading it (parse, plan, apply with headless hooks, buildExportData). exportedAt removed.
@@ -134,4 +134,15 @@ if (require.main === module) {
     if (out) fs.writeFileSync(out, r.text);
     console.error(J(r.report));
     if (!out) process.stdout.write(r.text);
+}
+
+// task 190 (F): the problem of the export's envelope as a message, or null. Every message STARTS with 'not an export of formatVersion 2' (a stable prefix) and names what was found
+// or what is missing. Same condition as before (formatVersion must be the number 2, meta and geometry must exist); only the text is new.
+function formatVersionProblem(exp) {
+    const P = 'not an export of formatVersion 2';
+    if (!exp || typeof exp !== 'object') return P + ' (found: no export object)';
+    if (exp.formatVersion !== 2) return P + ' (found: ' + (exp.formatVersion === undefined ? 'none' : J(exp.formatVersion)) + ')';
+    if (!exp.meta) return P + ' (meta missing)';
+    if (!exp.geometry) return P + ' (geometry missing)';
+    return null;
 }

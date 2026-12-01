@@ -8,6 +8,8 @@
  */
 'use strict';
 const L = require('./convert-gaps-lib.js');
+// task 190 (A): convert.js now sets baseAutoFill right after rebuildGrid(); the thought experiment below replaces that statement pair (temporary, removed when this gap is closed)
+const ANCHOR_NOW = 'rebuildGrid(currentShape); baseAutoFill = ${m.autoFill === true};`);';
 const P = { x: 120, y: 230 }, Q = { x: 310, y: 260 }, rows = [];
 for (const [shape, ordnung, mode, n, side] of [['square', 3, 'rotation3', 4, 1], ['square', 3, 'rotation3', 4, -1], ['triangle', 4, 'rotation_reflection6', 3, 1], ['hex', 3, 'rotation_reflection6', 6, 1]]) {
     const cfg = { shape, ordnung, f: 3, mode, reps: [2, 5], altNet: { p: P, q: Q, n, side } }, label = `${shape} alt-net n=${n} side=${side}`;
@@ -29,7 +31,7 @@ for (const [shape, ordnung, mode, n, side] of [['square', 3, 'rotation3', 4, 1],
 }
 // thought experiment (a COPY of convert.js in the temp folder, convert.js itself unchanged): ONE statement, rebuildGridFromConstruction(p, q, n, side) in place of rebuildGrid(), closes the gap
 {
-    const fixed = L.tempConvert(L.GRID_ANCHOR, "${m.altNetSeed ? 'rebuildGridFromConstruction(' + J(m.altNetSeed.p) + ', ' + J(m.altNetSeed.q) + ', ' + m.altNetSeed.n + ', ' + m.altNetSeed.side + ');' : 'rebuildGrid(currentShape);'}`);");
+    const fixed = L.tempConvert(ANCHOR_NOW, "${m.altNetSeed ? 'rebuildGridFromConstruction(' + J(m.altNetSeed.p) + ', ' + J(m.altNetSeed.q) + ', ' + m.altNetSeed.n + ', ' + m.altNetSeed.side + ');' : 'rebuildGrid(currentShape);'}`);");
     const rows2 = [];
     for (const [shape, ordnung, mode, n, side] of [['square', 3, 'rotation3', 4, 1], ['square', 3, 'rotation3', 4, -1], ['triangle', 4, 'rotation_reflection6', 3, 1], ['hex', 3, 'rotation_reflection6', 6, 1]]) {
         const r = L.roundtrip({ shape, ordnung, f: 3, mode, reps: [2, 5], altNet: { p: P, q: Q, n, side } }, { grau: 'alt', convert: fixed });

@@ -8,6 +8,8 @@
  */
 'use strict';
 const L = require('./convert-gaps-lib.js');
+// task 190 (A): convert.js now sets baseAutoFill right after rebuildGrid(); the thought experiment below replaces that statement pair (temporary, removed when this gap is closed)
+const ANCHOR_NOW = 'rebuildGrid(currentShape); baseAutoFill = ${m.autoFill === true};`);';
 const rows = [];
 for (const sz of [[3, 4], [4, 3], [2, 6]]) for (const [shape, ordnung, mode] of [['square', 3, 'rotation3'], ['hex', 3, 'rotation_reflection6'], ['triangle', 4, 'rotation_reflection6']]) {
     const cfg = { shape, ordnung, f: 3, mode, reps: [2, 5], size: sz }, label = `${shape} size ${sz[0]}/${sz[1]}`;
@@ -22,7 +24,7 @@ for (const sz of [[3, 4], [4, 3], [2, 6]]) for (const [shape, ordnung, mode] of 
 L.table('Point 2: size {x,y} through convert.js', ['configuration', 'meta.size', 'nodes export / converter grid', 'corners equal', 'converter canvas', 'result'], rows);
 // thought experiment (a COPY of convert.js in the temp folder, convert.js itself unchanged): ONE statement, setGridSize(x, y) in place of rebuildGrid(), closes the gap
 {
-    const fixed = L.tempConvert(L.GRID_ANCHOR, "${m.size ? 'setGridSize(' + m.size.x + ', ' + m.size.y + ');' : 'rebuildGrid(currentShape);'}`);");
+    const fixed = L.tempConvert(ANCHOR_NOW, "${m.size ? 'setGridSize(' + m.size.x + ', ' + m.size.y + ');' : 'rebuildGrid(currentShape);'}`);");
     const rows2 = [];
     for (const sz of [[3, 4], [4, 3], [2, 6]]) for (const [shape, ordnung, mode] of [['square', 3, 'rotation3'], ['hex', 3, 'rotation_reflection6'], ['triangle', 4, 'rotation_reflection6']]) {
         const r = L.roundtrip({ shape, ordnung, f: 3, mode, reps: [2, 5], size: sz }, { grau: 'alt', convert: fixed });
