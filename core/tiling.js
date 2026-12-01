@@ -180,7 +180,7 @@ function computeLayerCellFaces() {
     // there is deliberately no shape/mode guard here any more.
     // On a Field warp only a layer whose grid IS the base's is eligible (re-read per call: a live-animated layer can leave it)
     const fieldOnly = !!(activeNetWarp && activeNetWarp.field);
-    const quarter = l => l.isTruchet === true && currentShape === 'square' && l.shape === 'square' && l.quarterFaces &&
+    const quarter = l => l.isTruchet === true && l.shape === currentShape && ['square', 'hex', 'triangle'].includes(l.shape) && l.quarterFaces &&
         typeof Truchet !== 'undefined' && Truchet.state?.layer === l;
     const active = additionalLayers.filter(l => l.enabled && layerShowsFaces(l) && (quarter(l) || l.shapeSizeFactor === shapeSizeFactor && (l.rotation || 0) === 0 && (!fieldOnly || layerGridMatchesBase(l))));
     if (active.length === 0) return null;

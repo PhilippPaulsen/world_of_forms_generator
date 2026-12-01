@@ -1,0 +1,118 @@
+TAP version 13
+# Subtest: square mit echtem App-Asset
+ok 1 - square mit echtem App-Asset
+  ---
+  duration_ms: 9.358166
+  type: 'test'
+  ...
+# Subtest: hex mit echtem App-Asset
+ok 2 - hex mit echtem App-Asset
+  ---
+  duration_ms: 5.9725
+  type: 'test'
+  ...
+# Subtest: triangle mit echtem App-Asset
+ok 3 - triangle mit echtem App-Asset
+  ---
+  duration_ms: 24.570291
+  type: 'test'
+  ...
+# Subtest: Beide Hex-Referenzen mit ihren Liniencodes
+ok 4 - Beide Hex-Referenzen mit ihren Liniencodes
+  ---
+  duration_ms: 42.13175
+  type: 'test'
+  ...
+# Subtest: I-T4: exakter Rendereranschluss und freigegebene Änderungspfade
+ok 5 - I-T4: exakter Rendereranschluss und freigegebene Änderungspfade
+  ---
+  duration_ms: 38.908833
+  type: 'test'
+  ...
+# Subtest: 6n² Plätze, zwei Seitenpartner und sechs verschiedene Plätze an jeder Ecke
+ok 6 - 6n² Plätze, zwei Seitenpartner und sechs verschiedene Plätze an jeder Ecke
+  ---
+  duration_ms: 15.456084
+  type: 'test'
+  ...
+# Subtest: Regel C: einzelnes Eckende und ungleiche Vielfachheiten über die periodische Naht
+ok 7 - Regel C: einzelnes Eckende und ungleiche Vielfachheiten über die periodische Naht
+  ---
+  duration_ms: 0.341541
+  type: 'test'
+  ...
+# Subtest: Gefärbter chiraler Inhalt hat sechs Zustände, alle Deckabbildungen erhalten den Platz
+ok 8 - Gefärbter chiraler Inhalt hat sechs Zustände, alle Deckabbildungen erhalten den Platz
+  ---
+  duration_ms: 7.78025
+  type: 'test'
+  ...
+# Subtest: Exakter periodischer Vergleich erkennt geteilte Strecken und gebrochene Verschiebungen
+ok 9 - Exakter periodischer Vergleich erkennt geteilte Strecken und gebrochene Verschiebungen
+  ---
+  duration_ms: 0.926625
+  type: 'test'
+  ...
+# Subtest: Dreizähliges Motiv mit Endpunkten genau auf der Periodennaht
+ok 10 - Dreizähliges Motiv mit Endpunkten genau auf der Periodennaht
+  ---
+  duration_ms: 0.801209
+  type: 'test'
+  ...
+# Subtest: Direkte Compileraufrufe melden Kurven und Freihandlinien vor dem Zeichnen
+ok 11 - Direkte Compileraufrufe melden Kurven und Freihandlinien vor dem Zeichnen
+  ---
+  duration_ms: 0.281084
+  type: 'test'
+  ...
+# Subtest: Regel C auf dem 2×2-Torus und Gruppentypen aller 128 lückenlosen Rautenbelegungen
+ok 12 - Regel C auf dem 2×2-Torus und Gruppentypen aller 128 lückenlosen Rautenbelegungen
+  ---
+  duration_ms: 6.345458
+  type: 'test'
+  ...
+# Subtest: Seiteninneres zählt mehrfache Linienenden an derselben Stelle paarweise
+ok 13 - Seiteninneres zählt mehrfache Linienenden an derselben Stelle paarweise
+  ---
+  duration_ms: 0.5175
+  type: 'test'
+  ...
+# Subtest: Konkaver Ausschnitt liefert zwei getrennte Teilpolygone ohne Schnittbrücke
+ok 14 - Konkaver Ausschnitt liefert zwei getrennte Teilpolygone ohne Schnittbrücke
+  ---
+  duration_ms: 0.395625
+  type: 'test'
+  ...
+# Subtest: Pflichtverbindung 1→24 mit allen acht Quellbildern und exakten freien Schnittpunkten
+ok 15 - Pflichtverbindung 1→24 mit allen acht Quellbildern und exakten freien Schnittpunkten
+  ---
+  duration_ms: 18.496875
+  type: 'test'
+  ...
+# Subtest: Die 19 Gruppen verwenden dieselben Rotationen und Spiegelungen wie vor der Korrektur
+ok 16 - Die 19 Gruppen verwenden dieselben Rotationen und Spiegelungen wie vor der Korrektur
+  ---
+  duration_ms: 8.853417
+  type: 'test'
+  ...
+# Subtest: Morph-Pause behält Ergebnis, Ebenenposition, Auswahl und ausstehende Einstellungen
+ok 17 - Morph-Pause behält Ergebnis, Ebenenposition, Auswahl und ausstehende Einstellungen
+  ---
+  duration_ms: 16.313959
+  type: 'test'
+  ...
+# Subtest: Alte Session schaltet Truchet aus und ein fehlgeschlagener Restore bleibt atomar
+ok 18 - Alte Session schaltet Truchet aus und ein fehlgeschlagener Restore bleibt atomar
+  ---
+  duration_ms: 4.055666
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 148.483417

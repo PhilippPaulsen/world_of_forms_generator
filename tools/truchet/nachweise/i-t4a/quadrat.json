@@ -1,0 +1,22 @@
+{
+  "I-T3": {
+    "ok": 1516,
+    "composition": 150,
+    "seam": 30,
+    "fixed": 90,
+    "limit": 50,
+    "diagonal": 180
+  },
+  "Drehling": {
+    "ok": 36,
+    "limit": 90,
+    "diagonal": 120,
+    "composition": 72,
+    "fixed": 18
+  },
+  "Fehlfälle": [],
+  "Vorrechnung": {
+    "checks": 280,
+    "diffs": []
+  }
+}

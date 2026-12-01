@@ -1,0 +1,28 @@
+// Jeder Prüflauf besitzt einen eigenen Chrome-Tab. Das Profil wird vom Aufrufer gewählt.
+export async function connect(debuggerUrl){
+  const tab = await (await fetch(new URL('/json/new?about:blank', debuggerUrl), {method:'PUT'})).json();
+  const socket = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve,reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const pending = new Map();
+  let sequence = 0;
+  socket.onmessage = ({data}) => {
+    const {id,result,error} = JSON.parse(data);
+    if (!pending.has(id)) return;
+    const {resolve,reject} = pending.get(id);
+    pending.delete(id);
+    if (error) reject(Error(error.message)); else resolve(result);
+  };
+  function send(method,params = {}) {
+    const id = ++sequence;
+    return new Promise((resolve,reject) => {
+      pending.set(id,{resolve,reject});
+      socket.send(JSON.stringify({id,method,params}));
+    });
+  }
+  async function evaluate(expression) {
+    const {result,exceptionDetails} = await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+    if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text);
+    return result.value;
+  }
+  return {send,evaluate,close:async()=>{socket.close();await fetch(new URL('/json/close/'+tab.id,debuggerUrl));}};
+}

@@ -1,0 +1,36 @@
+{
+  "pageTitle": "I-T4 · Sichttest",
+  "status": "Motiv ist im App-Tab geöffnet.",
+  "result": {
+    "source": "rotation3",
+    "steps": [
+      "p1",
+      "pm_a0",
+      "p3"
+    ],
+    "axis": true,
+    "restored": [
+      true,
+      "p3",
+      2,
+      true,
+      17,
+      true
+    ],
+    "sourceColors": [
+      [
+        200,
+        30,
+        40
+      ],
+      [
+        20,
+        50,
+        215
+      ]
+    ],
+    "autoFill": "p3",
+    "backToStart": true,
+    "firstDetected": "p1"
+  }
+}
