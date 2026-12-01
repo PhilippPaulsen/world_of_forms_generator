@@ -1,0 +1,22 @@
+# I-T3 · Freigegebener Plan
+
+Die Freigabe präzisiert die Bedienung: Ein Gruppenstepper mit zwölf Typen und ein bedingt sichtbarer Orientierungsstepper wählen gemeinsam die 28 Einbettungen. Die Tooltips nennen die Richtung in Worten und den Punktgruppentyp ohne Richtungsindex. Die Geometrie bestimmt den Katalog. Der Abschlussbericht fasst die 2 016 Fälle pro Variante zusammen.
+
+Ausgangspunkt ist `feature/truchet-quarter` bei `02d0312e`. Vorgeschlagen sind **28 Stepperpositionen für zwölf Wallpaper-Typen**. Die Orientierung bezieht sich auf das feststehende Quadrat. Die quadratgitterverträglichen Spiegelungen haben genau vier mögliche Richtungen. **h/v** bezeichnen waagerechte/senkrechte Achsen, **d1/d2** die Diagonalen ↘/↗ im Canvas. **s** bezeichnet das Paar h+v, **d** das Paar d1+d2. Ein Wechsel des Ursprungs verschiebt Achsen oder Drehzentren und erhält ihre Richtung. Alle solchen Lagen gehen in die Suche ein.
+
+| Vorgeschlagene Stepperfolge, von links nach rechts | Punktgruppe im Tooltip |
+|---|---|
+| p1, p2 | C1, C2 |
+| pm_h, pm_v, pm_d1, pm_d2 | D1_h, D1_v, D1_d1, D1_d2 |
+| pg_h, pg_v, pg_d1, pg_d2 | D1 in Richtung der Gleitachse |
+| cm_h, cm_v, cm_d1, cm_d2 | D1 in Richtung der Spiegelachse, zentriertes Translationsgitter |
+| pmm_s, pmm_d | D2_s, D2_d |
+| pmg_h, pmg_v, pmg_d1, pmg_d2 | D2_s, D2_s, D2_d, D2_d. Suffix = reine Spiegelachse, Gleitachse quer dazu |
+| pgg_s, pgg_d, cmm_s, cmm_d | D2_s, D2_d, D2_s, D2_d |
+| p4, p4m, p4g_s, p4g_d | C4, D4, D4, D4. Bei p4g benennt das Suffix das Paar reiner Spiegelrichtungen |
+
+**Katalogabgleich.** Philipps 14 Wallpaper- und sechs Punktgruppennamen stehen wörtlich im Auswahlmenü von Truchet_Music. Im Formorgel-Viertelstepper stehen p1, p2, pmm, p4, p4m. Der ältere Ganzmaschen-Katalog enthält zusätzlich pgg und p4g. Der bisherige Eintrag pmm prüft bei geradem M bereits beide Achsenpaare gemeinsam. Der Formorgel-Linienkatalog verwendet 4* als Quellsymmetrie. Gegenüber Philipps Liste fehlen pm_d1/d2, pg_v/d1/d2 und pmg_d1/d2. cm_s hat keine eindeutige Achsenangabe und wird durch vier Richtungen ersetzt. Das Referenzskript bezeichnet bei D1_h die Links-rechts-Spiegelung, bei D1_v die Oben-unten-Spiegelung. Im Vorschlag benennen die Suffixe durchgehend die feste Achse. pmm, pgg, cmm und p4g werden je in s/d aufgelöst. Die fünf bisherigen Viertelpositionen haben damit Nachfolger, alle übrigen Tabellenpositionen brauchen einen eigenen Eintrag. In der Punktgruppenliste fehlen C1, D2_d und beide D1-Diagonalen. Die Punktgruppe ergibt sich nach Herausnehmen der Translationen. So hat auch pg eine D1-Richtung, obwohl eine echte Gleitspiegelung keinen Punkt festhält. Eine Drehung der ganzen Zeichnung kann h/v bzw. d1/d2 vertauschen. Am feststehenden Motiv werden sie einzeln geprüft. p4m enthält alle vier Spiegelrichtungen. [Referenzmenü](</Users/flipmac/Documents/flip/Truchet_Music/index.html:78>) · [Formorgel](../core/truchet.js#L235) · [IUCr-Gruppentabelle](https://it.iucr.org/Ab/ita.pdf#page=18)
+
+**Vorrechnung und Umsetzung.** Die vollständige 2×2-Rechnung liegt als Datenbeilage vor. Sie zählt eine Belegung je Variante höchstens einmal über alle Achsen- und Zentrumslagen. Nach Freigabe die fünf bisherigen Motive auch mit dem App-Solver auszählen und die Zahlen mit Regel C und im freien Modus vergleichen. Für jede Variante affine Erzeuger, Translationen und zulässige Lagen prüfen. Der Tooltip nennt Achse, Punktgruppe und die Größenbedingung für die jeweilige Halbverschiebung. Für gleitende Varianten gilt die gerade Superordnung. Ein Zeuge belegt Erfüllbarkeit, nur ein abgeschlossener Ausschluss erlaubt das Ausgrauen. [Orientierte Vorrechnung](i-t3-vorrechnung.md)
+
+**Abnahme.** Das Original-JSON als Fixture übernehmen. Je Variante vier Motive, 2×2, 4×4 und 8×8, beide Anschlussmodi und Seeds 5, 17, 31 prüfen (**2 016 Fälle**). Ein unabhängiger Detektor rekonstruiert aus periodisch gekachelten Exporten die Achsen, Zentren und Gleitvektoren, vergleicht Linien und tatsächlich sichtbare Farbregionen und weist Ergebnisebene und Gesamtbild getrennt aus. Fehlende Mindestsymmetrie bei „erfüllbar“ ist ein Fehler. Farbabweichungen mit Ursache dokumentieren. Beide Guards und historischen Schutztest wörtlich protokollieren, I-T2-Schutztest, 60 PNGs, SVG und 0/127 Haarlinien prüfen. Nur die freigegebenen Pfade, neue Tests und Berichte. Abschluss mit URL, Startbefehl, Detektortabelle und je Variante zwei lückenlosen Sichtbelegen. Bei fehlendem Zeugen ist ein Screenshot mit tatsächlichem Status und Grund zur Freigabe vorgeschlagen.

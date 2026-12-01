@@ -232,7 +232,14 @@ function fold(shape,n,edges,ops){
 }
 // Homogene rationale Punkte (X/W,Y/W). Das Viertel ist das Quadrat [-1,1]².
 // Erst beim Schreiben der Ebene wird in Canvas-Koordinaten umgerechnet.
-const squareGroups = ['p1','p2','pmm','p4','p4m'];
+const squareOrientations={
+  p1:[''],p2:[''],pm:['h','v','d1','d2'],pg:['h','v','d1','d2'],cm:['h','v','d1','d2'],
+  pmm:['s','d'],pmg:['h','v','d1','d2'],pgg:['s','d'],cmm:['s','d'],p4:[''],p4m:[''],p4g:['s','d']
+};
+const squareGroups=Object.entries(squareOrientations).flatMap(([g,dirs])=>dirs.map(d=>d?g+'_'+d:g));
+function oriented(id){
+  return ({pmm:'pmm_s',pgg:'pgg_s',p4g:'p4g_d'})[id]||id;
+}
 const d4 = operations('square','p4m',2);
 function gcd(a,b) {
   while (b) [a,b] = [b,a%b];
@@ -426,20 +433,42 @@ function movedSite(i,op,size){
   const p=act(op,[i%size+.5,Math.floor(i/size)+.5]);
   return squareSite(size,Math.floor(p[0]),Math.floor(p[1]));
 }
+// Alle Untergruppen von D4 mit den vier Verschiebungen des 2×2-Torus.
+// Eine Untergruppe genügt, wenn sie die geforderte Orientierung wirklich besitzt.
+let catalogue;
+function squareCatalogue(){
+  if(catalogue)return catalogue;
+  const ops=d4.flatMap(op=>[0,1,2,3].map(i=>[...op.slice(0,4),i%2,i>>1]));
+  const index=new Map(ops.map((op,i)=>[op.join(),i]));
+  const mul=ops.map(a=>ops.map(b=>{
+    const c=product(a,b);c[4]=mod(c[4],2);c[5]=mod(c[5],2);return index.get(c.join());
+  }));
+  const sets=new Map([['0',{members:[0],generators:[]}]]);
+  catalogue=new Map(squareGroups.map(id=>[id,[]]));
+  for(const {members,generators} of sets.values()){
+    const subgroup=members.map(i=>ops[i]);
+    catalogue.get(orientedType(subgroup,2)).push(subgroup);
+    for(let i=1;i<ops.length;i++){
+      if(members.includes(i))continue;
+      const gens=[...generators,i],next=new Set([0]);
+      for(const a of next)for(const b of gens)next.add(mul[a][b]);
+      const list=[...next].sort((a,b)=>a-b),key=list.join();
+      if(!sets.has(key))sets.set(key,{members:list,generators:gens});
+    }
+  }
+  return catalogue;
+}
 function groupPhases(group,size){
-  // Gittererhaltende Lagen der Drehzentren und Spiegelachsen modulo Kachelversatz.
-  const linear=operations('square',group,size);
-  const families=[linear];
-  if(group==='pmm' && size%2===0){
-    const shift=size/2;
-    families.push(closure([[-1,0,0,-1,0,0],[0,1,1,0,0,0],[1,0,0,1,shift,shift]],size));
+  const templates=squareCatalogue().get(oriented(group)),phases=new Map();
+  for(const pattern of templates){
+    const ops=pattern.map(([a,b,c,d,x,y])=>[a,b,c,d,x*size/2,y*size/2]);
+    for(const delta of [[0,0],[.5,0],[0,.5],[.5,.5]]){
+      const [x,y]=delta;
+      const shifted=ops.map(([a,b,c,d,u,v])=>[a,b,c,d,mod(u+x-a*x-b*y,size),mod(v+y-c*x-d*y,size)]);
+      if(shifted.every(op=>op.every(Number.isInteger)))phases.set(shifted.map(g=>g.join()).sort().join('|'),shifted);
+    }
   }
-  const phases=new Map();
-  for(const family of families)for(const x of [0,.5])for(const y of [0,.5]){
-    const ops=family.map(([a,b,c,d,u,v])=>[a,b,c,d,mod(u+x-a*x-b*y,size),mod(v+y-c*x-d*y,size)]);
-    if(ops.every(op=>op.every(Number.isInteger)))phases.set(ops.map(op=>op.join()).sort().join('|'),ops);
-  }
-  return [...phases.values()];
+  return phases.values();
 }
 function orbitDomains(states,ops,size,random){
   const seen=new Set(),domains=[];
@@ -477,43 +506,62 @@ function fitsAt(board,i,states,size){
   return true;
 }
 function solveQuarter(states,group,size,seed,free,accept){
+  if(size%2 && /^(pg_|pmg_|pgg_|p4g_)/.test(group))throw Error('even');
+  // Eine reine diagonale Spiegelung des Quadratrasters hat x-y=j oder x+y=j
+  // mit ganzzahligem j. Auf dieser Geraden liegen für jedes M Kachelmitten.
+  const [family,axis]=oriented(group).split('_');
+  const diagonal=family==='p4m'||(axis==='d'&&['pmm','cmm','p4g'].includes(family))
+    ?['d1','d2']:['pm','cm','pmg'].includes(family)&&['d1','d2'].includes(axis)?[axis]:[];
+  for(const direction of diagonal){
+    const k=d4.findIndex(([a,b,c])=>a===0 && b===c && b===(direction==='d1'?1:-1));
+    if(!states.some((s,i)=>s.turns[k]===i))throw Error('diagonal');
+  }
   const random=rng(seed),board=new Int8Array(size*size).fill(-1);
-  let unknown=false, fixed=true, compositeRejected=false;
+  let fixed=true, compositeRejected=false, attempts=0;
+  const budget=Math.max(1500,size*size*8);
   for(const ops of groupPhases(group,size)){
     const domains=orbitDomains(states,ops,size,random);
     if(!domains)continue;
     fixed=false;
-    let attempts=0;
+    if(size>2 && attempts>=budget)break;
     function search(depth){
       if(depth===domains.length){
         if(!accept || accept(board,ops))return true;
         compositeRejected=true;return false;
       }
       for(const assignment of domains[depth]){
-        if(size>2 && ++attempts>Math.max(4000,size*size*12))return false;
+        if(size>2 && ++attempts>budget)return false;
         for(const [j,k] of assignment)board[j]=k;
-        if((free||assignment.every(([j])=>fitsAt(board,j,states,size)))&&search(depth+1))return true;
+        if(free||assignment.every(([j])=>fitsAt(board,j,states,size))){
+          if(accept?.partial && !accept.partial(board,ops,assignment))compositeRejected=true;
+          else if(search(depth+1))return true;
+        }
         for(const [j] of assignment)board[j]=-1;
       }
       return false;
     }
     if(search(0))return {board,ops};
-    if(size>2 && attempts>Math.max(4000,size*size*12))unknown=true;
-    // Ein kleiner periodischer Zeuge liefert auch bei großen geraden Maschen eine Konstruktion.
-    if(size>2 && size%2===0){
-      try {
-        const small=solveQuarter(states,group,2,seed,free).board;
-        for(let i=0;i<board.length;i++)board[i]=small[(i%size)%2+2*(Math.floor(i/size)%2)];
-        if(ops.every(op=>board.every((k,i)=>board[movedSite(i,op,size)]===states[k].turns[d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]))]))&&(!accept||accept(board,ops)))return {board,ops};
-      } catch(e){if(!['fixed','seam'].includes(e.message))throw e;}
-      board.fill(-1);
-    }
   }
-  throw Error(unknown?'limit':compositeRejected?'composition':fixed?'fixed':'seam');
+  if(size>2 && size%2===0){
+    // Die Perioden des kleinen Zeugen sind zusätzliche Erzeuger der größeren Masche.
+    try{
+      const lifted=small=>{
+        for(let i=0;i<board.length;i++)board[i]=small[(i%size)%2+2*(Math.floor(i/size)%2)];
+      };
+      const periods=[[1,0,0,1,2,0],[1,0,0,1,0,2]];
+      const witness=solveQuarter(states,group,2,seed,free,(small,ops)=>{
+        lifted(small);return !accept||accept(board,[...ops,...periods]);
+      });
+      lifted(witness.board);
+      return {board,ops:[...witness.ops,...periods]};
+    }catch(error){if(!['diagonal','fixed','seam','composition'].includes(error.message))throw error;}
+  }
+  // Nur bei zwei Plätzen pro Achse sind wirklich alle Einbettungen aufgezählt.
+  throw Error(size>2?'limit':compositeRejected?'composition':fixed?'fixed':'seam');
 }
 // Bestimmt die Isometrien der periodischen, orientierten Zellinhalte unabhängig von der gewählten Gruppe.
-function classifySquare(board,size,turns){
-  const linear=new Set(),pure=new Set(),translations=new Set();
+function squareIsometries(board,size,turns){
+  const result=[];
   for(let k=0;k<d4.length;k++){
     const op=d4[k],target=turns[board[0]][k];
     for(let site=0;site<board.length;site++){
@@ -522,20 +570,31 @@ function classifySquare(board,size,turns){
       const x=mod(site%size-zero%size,size),y=mod(Math.floor(site/size)-Math.floor(zero/size),size);
       const g=[...op.slice(0,4),x,y];
       if(!board.every((v,i)=>turns[v][k]===board[movedSite(i,g,size)]))continue;
-      linear.add(k);
-      if(k===0)translations.add(x+','+y);
-      if(op[0]*op[3]-op[1]*op[2]===-1){
-        for(const dx of [x,x-size])for(const dy of [y,y-size]){
-          const t=act(op,[dx,dy]);
-          if(t[0]===-dx && t[1]===-dy)pure.add(k);
-        }
+      result.push(g);
+    }
+  }
+  return result;
+}
+function orientedType(ops,size){
+  const linear=new Set(),pure=new Set(),translations=new Set();
+  for(const g of ops){
+    const k=d4.findIndex(op=>op.slice(0,4).every((v,i)=>v===g[i]));
+    linear.add(k);
+    if(k===0)translations.add(g[4]+','+g[5]);
+    if(g[0]*g[3]-g[1]*g[2]<0){
+      for(const x of [g[4],g[4]-size])for(const y of [g[5],g[5]-size]){
+        const v=act(d4[k],[x,y]);if(v[0]===-x && v[1]===-y)pure.add(k);
       }
     }
   }
   const mirrors=[...linear].filter(k=>d4[k][0]*d4[k][3]-d4[k][1]*d4[k][2]<0);
   const order=linear.size-mirrors.length;
   if(!mirrors.length)return 'p'+order;
-  if(order===4)return pure.size===4?'p4m':'p4g';
+  const direction=k=>{
+    const [a,b]=d4[k];return a===1?'h':a===-1?'v':b===1?'d1':'d2';
+  };
+  const pair=k=>direction(k).startsWith('d')?'d':'s';
+  if(order===4)return pure.size===4?'p4m':'p4g_'+pair([...pure][0]);
   const mirror=d4[mirrors[0]];
   const axis=[[1,0],[0,1],[1,1],[1,-1]].find(v=>act(mirror,v).join()===v.join());
   const primitive=v=>{
@@ -545,19 +604,93 @@ function classifySquare(board,size,turns){
     }
   };
   const centered=Math.abs(cross(primitive(axis),primitive([-axis[1],axis[0]])))*translations.size>size*size;
-  if(order===1)return centered?'cm':pure.size?'pm':'pg';
-  return centered?'cmm':['pgg','pmg','pmm'][pure.size];
+  if(order===1)return (centered?'cm':pure.size?'pm':'pg')+'_'+direction(mirrors[0]);
+  if(!centered && pure.size===1)return 'pmg_'+direction([...pure][0]);
+  return (centered?'cmm':pure.size?'pmm':'pgg')+'_'+pair(mirrors[0]);
+}
+function classifySquare(board,size,turns){
+  return orientedType(squareIsometries(board,size,turns),size).split('_')[0];
+}
+// Alle Varianten auf denselben Streifen der planaren Unterteilung vergleichen.
+// Zwischen zwei aufeinanderfolgenden x-Ereignissen kreuzen sich keine Ränder.
+// In jedem y-Intervall ist deshalb der oberste sichtbare Farbauftrag konstant.
+function paintProbes(images){
+  const edges=uniqueEdges(images.flatMap(shape=>shape.faces.flatMap(f=>boundary(f.points))));
+  if(edges.length>256)throw Error('partition');
+  const segments=edges.map(edge=>edge.map(unit));
+  const xs=new Set([-1,1]);
+  for(const [[a],[b]] of segments){xs.add(a);xs.add(b);}
+  for(let i=0;i<edges.length;i++)for(let j=0;j<i;j++){
+    const p=intersect(vectorProduct(...edges[i]),vectorProduct(...edges[j]));
+    if(!p)continue;
+    const [x,y]=unit(p);
+    const within=([a,b])=>(x-a[0])*(x-b[0])<=0 && (y-a[1])*(y-b[1])<=0;
+    if(within(segments[i]) && within(segments[j]))xs.add(x);
+  }
+  const sorted=[...xs].sort((a,b)=>a-b), probes=[];
+  for(let i=1;i<sorted.length;i++){
+    const x=(sorted[i]+sorted[i-1])/2,ys=new Set([-1,1]);
+    for(const [a,b] of segments){
+      if((x-a[0])*(x-b[0])<0)ys.add(a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]));
+    }
+    const heights=[...ys].sort((a,b)=>a-b);
+    for(let j=1;j<heights.length;j++){
+      if(probes.length>=4096)throw Error('partition');
+      if(heights[j]-heights[j-1]>32*Number.EPSILON)probes.push([x,(heights[j]+heights[j-1])/2]);
+    }
+  }
+  return probes;
+}
+// Für Linien zählt die überdeckte Strecke, unabhängig von Teilungspunkten.
+function unionIntervals(intervals){
+  const merged=[];
+  for(const [a,b] of intervals.slice().sort((x,y)=>x[0]-y[0])){
+    const last=merged[merged.length-1];
+    if(last && a<=last[1])last[1]=Math.max(last[1],b);
+    else merged.push([a,b]);
+  }
+  return merged;
+}
+function lineParts(edges){
+  const sides=[[],[],[],[]],inside=new Map();
+  for(const [a,b] of edges){
+    const p=unit(a),q=unit(b),l=vectorProduct(a,b);
+    if(l.every(v=>v===0n))continue;
+    const axis=p[0]===q[0]?1:0;
+    const interval=[Math.min(p[axis],q[axis]),Math.max(p[axis],q[axis])];
+    const side=bounds.findIndex(h=>sideOf(a,h)===0n && sideOf(b,h)===0n);
+    if(side>=0){sides[side].push(interval);continue;}
+    const positive=l.find(v=>v!==0n)>0n?1n:-1n;
+    const divisor=positive*gcd(gcd(l[0],l[1]),l[2]);
+    const key=l.map(v=>v/divisor).join();
+    if(!inside.has(key))inside.set(key,[]);
+    inside.get(key).push(interval);
+  }
+  return {sides,inside:[...inside].map(([l,is])=>[l,unionIntervals(is)]).sort()};
+}
+function visibleKey(shape,probes,lines){
+  const faces=shape.faces.map(f=>({color:f.color,edges:boundary(f.points.map(unit))})).reverse();
+  const colors=probes.map(([x,y])=>{
+    for(const f of faces){
+      let inside=false;
+      for(const [a,b] of f.edges)if((a[1]>y)!==(b[1]>y) && x<a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]))inside=!inside;
+      if(inside)return f.color;
+    }
+    return '#ffffff';
+  });
+  return JSON.stringify([lines.inside,colors]);
 }
 function composeTiles(tile,states,size){
   // Die Basis wiederholt sich alle zwei Kacheln. Die gemeinsame Periode verdoppelt
   // sich bei ungeradem M. Deckungsgleiche Basislinien zählen geometrisch nur einmal.
-  const period=size%2?size*2:size,lookup=new Map(),turns=[],ids=[];
+  const period=size%2?size*2:size,ids=[];
   const linesOn=typeof lineStyle==='undefined'||lineStyle.visible;
   const fillsOn=typeof showFaces!=='undefined'&&showFaces;
-  function register(shape){
-    const images=d4.map(op=>tileKey(turnTile(shape,op)));
-    for(const key of images)if(!lookup.has(key))lookup.set(key,lookup.size);
-    const id=lookup.get(images[0]);turns[id]=images.map(key=>lookup.get(key));return id;
+  const images=[],keys=new Map();
+  function remember(shape){
+    const key=JSON.stringify([signature(shape.edges),shape.faces.map(f=>[f.color,signature(boundary(f.points))])]);
+    if(!keys.has(key)){keys.set(key,images.length);images.push(shape);}
+    return keys.get(key);
   }
   for(let j=0;j<4;j++){
     const offset=[0,1].map(k=>mod(2-size+2*(k?j>>1:j%2),4));
@@ -572,26 +705,91 @@ function composeTiles(tile,states,size){
         for(const points of cutPolygon(f.points.map(p=>affine(p,op))))baseFaces.push({points,color:f.color});
       }
     }
-    ids.push(states.map(s=>register({
+    ids.push(states.map(s=>d4.map(op=>remember(turnTile({
       edges:linesOn?uniqueEdges([...baseEdges,...s.edges]):[],
       faces:[...baseFaces,...s.faces]
-    })));
+    },op)))));
   }
-  const at=(board,i)=>{
-    const x=i%period,y=Math.floor(i/period);
-    return ids[(x%2)+2*(y%2)][board[(x%size)+(y%size)*size]];
+  const imageAt=(board,x,y,k)=>ids[mod(x,2)+2*mod(y,2)][board[squareSite(size,x,y)]][k];
+  const base=squareSymbols(images,size,period,imageAt);
+  let fine;
+  function fineSymbols(){
+    const shapes=[],indices=new Map();
+    const quarters=images.map(shape=>Array.from({length:4},(_,q)=>{
+      const op=[2,0,0,2,1-2*(q%2),1-2*(q>>1)];
+      const zoom=p=>affine(p,op);
+      const part={edges:uniqueEdges(shape.edges.map(e=>cutLine(e.map(zoom))).filter(Boolean)),
+        faces:shape.faces.flatMap(f=>cutPolygon(f.points.map(zoom)).map(points=>({points,color:f.color})))};
+      const key=JSON.stringify([signature(part.edges),part.faces.map(f=>[f.color,signature(boundary(f.points))])]);
+      if(!indices.has(key)){indices.set(key,shapes.length);shapes.push(part);}
+      return indices.get(key);
+    }));
+    const subAt=(board,x,y,k)=>{
+      const q=movedSite(mod(x,2)+2*mod(y,2),d4[k],2);
+      return quarters[imageAt(board,Math.floor(x/2),Math.floor(y/2),k)][q];
+    };
+    return squareSymbols(shapes,size,2*period,subAt);
+  }
+  return {invariant:base.invariant,detect(board){
+    const type=base.detect(board);
+    if(type==='p4m')return type;
+    // Sichtbare Achsen und Zentren können zwischen den Achsen der Platzbelegung liegen.
+    fine??=fineSymbols();return fine.detect(board);
+  }};
+}
+function squareSymbols(images,size,period,imageAt){
+  const lookup=new Map(),sym=[];
+  const probes=paintProbes(images);
+  const profiles=images.map(shape=>lineParts(shape.edges));
+  const values=images.map((shape,i)=>{
+    const key=visibleKey(shape,probes,profiles[i]);
+    if(!lookup.has(key))lookup.set(key,lookup.size);
+    return lookup.get(key);
+  });
+  const vectors=[[-1,0],[1,0],[0,-1],[0,1]];
+  const neighbor=d4.map(op=>vectors.map(v=>vectors.find(w=>act(op,w).join()===v.join())));
+  const seamKeys=new Map(),cellKeys=new Map();
+  function symbol(board,i,k){
+    const x=i%period,y=Math.floor(i/period),center=imageAt(board,x,y,k);
+    const parts=[values[center]];
+    for(let side=0;side<4;side++){
+      const [dx,dy]=neighbor[k][side],other=imageAt(board,x+dx,y+dy,k);
+      const cache=[center,other,side].join();
+      if(!seamKeys.has(cache))seamKeys.set(cache,JSON.stringify(unionIntervals([
+        ...profiles[center].sides[side],...profiles[other].sides[side^1]
+      ])));
+      parts.push(seamKeys.get(cache));
+    }
+    const key=parts.join('|');
+    if(!cellKeys.has(key))cellKeys.set(key,cellKeys.size);
+    return cellKeys.get(key);
+  }
+  function invariant(board,ops){
+    for(const op of ops){
+      const k=d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]));
+      if(k===0 && !op[4] && !op[5])continue;
+      for(let i=0;i<period*period;i++)if(symbol(board,i,k)!==symbol(board,movedSite(i,op,period),0))return false;
+    }
+    return true;
+  }
+  // Innenflächen und Innenstrecken hängen nur vom bereits besetzten Platz ab.
+  invariant.partial=(board,ops,sites)=>{
+    for(const op of ops){
+      const k=d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]));
+      for(const [site] of sites)for(let y=Math.floor(site/size);y<period;y+=size)for(let x=site%size;x<period;x+=size){
+        const j=movedSite(x+y*period,op,period);
+        if(values[imageAt(board,x,y,k)]!==values[imageAt(board,j%period,Math.floor(j/period),0)])return false;
+      }
+    }
+    return true;
   };
-  return {
-    invariant(board,ops){
-      return ops.every(op=>{
-        const k=d4.findIndex(g=>g.slice(0,4).every((v,j)=>v===op[j]));
-        for(let i=0;i<period*period;i++)
-          if(turns[at(board,i)][k]!==at(board,movedSite(i,op,period)))return false;
-        return true;
-      });
-    },
-    detect(board){return classifySquare(Array.from({length:period*period},(_,i)=>at(board,i)),period,turns);}
-  };
+  return {invariant,detect(board){
+    const cells=Array.from({length:period*period},(_,i)=>{
+      const orbit=d4.map((_,k)=>symbol(board,i,k));sym[orbit[0]]=orbit;return orbit[0];
+    });
+    return orientedType(squareIsometries(cells,period,sym),period);
+  }};
+
 }
 function quarterWriting(sheet,states,board,size){
   const factor=sheet.shapeSizeFactor*2/size;
@@ -652,13 +850,15 @@ function quarterProblem(sheet,size){
   return {states,composite:composeTiles(tile,states,size)};
 }
 function compileQuarter(sheet,group,seed,size,free=false,problem=quarterProblem(sheet,size)){
+  group=oriented(group);
   if(!squareGroups.includes(group)||!Number.isSafeInteger(seed))throw Error('parameter');
   const start=performance.now();
   const {board,ops}=solveQuarter(problem.states,group,size,seed,free,problem.composite.invariant);
   const searchMs=performance.now()-start;
   const layer=quarterWriting(sheet,problem.states,board,size);
   layer.trailOps=ops;
-  layer.quarterResult={detected:problem.composite.detect(board),searchMs};
+  const variant=problem.composite.detect(board);
+  layer.quarterResult={detected:variant.split('_')[0],variant,searchMs};
   return layer;
 }
 
@@ -716,6 +916,7 @@ function sync(){
   if (sheet.shape === 'square' && state.quarterOnSquare) state.quarterSize ??= 2;
   const size = sheet.shape === 'square' ? state.quarterSize : undefined;
   const groups = size ? squareGroups : lists[sheet.shape];
+  if(size)state.group=oriented(state.group);
   if (!groups.includes(state.group)) state.group=groups[0];
   if(spatialMorph.enabled){park();return;}
   const baseKey=sourceKey(sheet)+'|'+state.group+'|'+state.seed;
@@ -723,14 +924,15 @@ function sync(){
   const key=size ? baseKey+'|'+geometryKey+'|'+!!state.free : baseKey;
   if(state.attempt!==key){
     state.attempt=key;
-    if(size)state.availability={};
+    const availabilityKey=geometryKey+'|'+!!state.free+'|'+state.seed;
+    if(size && state.availabilityKey!==availabilityKey){state.availability={};state.availabilityKey=availabilityKey;}
     try {
       if(size && state.geometryKey!==geometryKey){
         state.problem=quarterProblem(sheet,size);state.geometryKey=geometryKey;
       }
       if(size){
         for(const candidate of squareGroups){
-          if(candidate===state.group)continue;
+          if(candidate===state.group || state.availability[candidate])continue;
           try {
             solveQuarter(state.problem.states,candidate,size,state.seed,!!state.free,state.problem.composite.invariant);
             state.availability[candidate]='ok';
@@ -753,7 +955,9 @@ function configure(patch){
   if (patch.quarterOnSquare) state.quarterOnSquare=true;
   if (typeof patch.free==='boolean') state.free=patch.free;
   if (Number.isSafeInteger(patch.quarterSize)&&patch.quarterSize>=2) state.quarterSize=patch.quarterSize;
-  if(patch.group!==undefined && lists[currentShape].includes(patch.group))state.group=patch.group;
+  if(currentShape==='square' && (state.quarterSize||state.quarterOnSquare)){
+    if(squareGroups.includes(oriented(patch.group)))state.group=oriented(patch.group);
+  }else if(lists[currentShape].includes(patch.group))state.group=patch.group;
   if(Number.isSafeInteger(patch.seed))state.seed=patch.seed;
   sync();
 }
@@ -770,12 +974,13 @@ function sessionView(layers,t,active){
     truchet:{group:state.group,seed:state.seed,slot,...(state.quarterSize ? {quarterSize:state.quarterSize,free:!!state.free} : {}),applied:state.applied||null}};
 }
 function validate(block,shape,layers,active,t){
-  if(!block||!lists[shape]?.includes(block.group)||!Number.isSafeInteger(block.seed)||
+  const allowed=shape==='square' && block?.quarterSize?squareGroups.includes(oriented(block.group)):lists[shape]?.includes(block?.group);
+  if(!block||!allowed||!Number.isSafeInteger(block.seed)||
     !Number.isInteger(block.slot)||block.slot < -1||block.slot>=layers.length)throw Error('Ungültiger Truchet-Zustand');
   const {slot,group,seed}=block,a=block.applied;
   if(slot>=0 && (slot===active||layers[slot].isTimelinePlayback||t?.keyframeLayerIds.includes(slot)))
     throw Error('Truchet-Ebene ist gesperrt');
-  if(a && (!Object.values(lists).some(list=>list.includes(a.group))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
+  if(a && ((!squareGroups.includes(a.group)&&!Object.values(lists).some(list=>list.includes(a.group)))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
   if (block.free !== undefined && typeof block.free!=='boolean') throw Error('Ungültiger Anschlussmodus');
   if (block.quarterSize !== undefined && (!Number.isSafeInteger(block.quarterSize)||block.quarterSize<2)) throw Error('Ungültige Maschengröße');
   return {group,seed,slot,...(block.quarterSize ? {quarterSize:block.quarterSize,free:block.free===true} : {}),applied:a?{group:a.group,seed:a.seed}:null};
@@ -790,6 +995,6 @@ function restore(block){
   }
   sync();
 }
-return {lists,squareGroups,compile,sync,configure,sessionView,validate,restore,
+return {lists,squareGroups,compile,sync,squareOrientations,configure,sessionView,validate,restore,
   get state(){return state;},rollback:s=>{state=s;}};
 })();

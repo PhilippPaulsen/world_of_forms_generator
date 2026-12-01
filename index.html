@@ -29,6 +29,12 @@
   </script>
 
   <style>
+    #truchet-orientation:not([hidden]), #truchet-family {
+      display: inline-flex; align-items: center; gap: var(--rail-gap, 6px);
+    }
+    #truchet-axis-prev, #truchet-axis-next { min-width: 44px; min-height: 44px; }
+    #truchet-axis-icon { display: inline-flex; }
+
     body {
       background: var(--background);
       color: var(--text);
@@ -699,10 +705,18 @@
       <div id="truchet-bar" role="group" aria-label="Truchet" data-i18n-label="truchet.name" hidden>
         <button type="button" class="icon-btn" id="truchet-toggle" aria-label="Truchet an oder aus" aria-pressed="false">⏻</button>
         <div class="truchet-settings" hidden>
+          <span id="truchet-family">
           <button type="button" class="icon-btn" id="truchet-prev" aria-label="Vorige Gruppe"></button>
           <output id="truchet-group" aria-live="polite"></output>
           <select id="truchet-choices" aria-label="Wallpaper-Gruppe" hidden></select>
           <button type="button" class="icon-btn" id="truchet-next" aria-label="Nächste Gruppe"></button>
+          </span>
+          <span id="truchet-orientation" hidden>
+            <button type="button" class="icon-btn" id="truchet-axis-prev"></button>
+            <span id="truchet-axis-icon" aria-hidden="true"></span>
+            <select id="truchet-axis"></select>
+            <button type="button" class="icon-btn" id="truchet-axis-next"></button>
+          </span>
           <button type="button" class="icon-btn" id="truchet-dice" aria-label="Neuer Seed">⚄</button>
           <label><span data-i18n="truchet.seed">Seed</span> <input id="truchet-seed" type="number" step="1" value="0"></label>
         </div>

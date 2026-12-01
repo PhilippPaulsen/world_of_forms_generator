@@ -12,21 +12,76 @@
     Truchet.configure(patch);
     redraw();
   }
-  function step(direction) {
-    const current = Truchet.state;
-    if (!current) return;
-    const square = currentShape === 'square';
-    const choices = square ? Truchet.squareGroups : Truchet.lists[currentShape];
-    const groups = square ? choices.filter(g => g === current.group || !isImpossible(current.availability?.[g])) : choices;
-    const group = groups[(groups.indexOf(current.group) + groups.length + direction) % groups.length];
-    change(square ? {group, quarterSize:current.quarterSize || 2} : {group});
-  }
-  const isImpossible=reason=>reason==='fixed'||reason==='seam';
+  let lastAxis='';
+  const families=Truchet.squareOrientations;
+  const isImpossible=reason=>['even','fixed','diagonal','seam','composition'].includes(reason);
   const reasons={
     ok:'truchet.feasible', fixed:'truchet.fixed', seam:'truchet.seam', capacity:'truchet.capacity',
-    nodes:'truchet.nodes', limit:'truchet.limit', composition:'truchet.composition', empty:'truchet.empty', curve:'truchet.curve'
+    partition:'truchet.partition', diagonal:'truchet.diagonal', even:'truchet.even', nodes:'truchet.nodes', limit:'truchet.limit', composition:'truchet.composition',
+    empty:'truchet.empty', curve:'truchet.curve'
   };
-  element('choices').addEventListener('change',()=>change({group:element('choices').value}));
+  const makeId=(family,axis)=>axis?family+'_'+axis:family;
+  const reason=id=>Truchet.state.availability?.[id]||Truchet.state.error;
+  function best(family,preferred){
+    const axes=families[family],start=Math.max(0,axes.indexOf(preferred));
+    const ordered=axes.slice(start).concat(axes.slice(0,start)).map(axis=>makeId(family,axis));
+    return ordered.find(id=>reason(id)==='ok')||ordered.find(id=>!isImpossible(reason(id)))||ordered[0];
+  }
+  function selectFamily(family){
+    const id=best(family,lastAxis);
+    if(id.includes('_'))lastAxis=id.split('_')[1];
+    change({group:id,quarterSize:Truchet.state.quarterSize||2});
+  }
+  function selectAxis(axis){
+    lastAxis=axis;
+    change({group:makeId(Truchet.state.group.split('_')[0],axis)});
+  }
+  function step(direction,axis=false){
+    const current=Truchet.state;
+    if(!current)return;
+    const square=currentShape==='square', [family,orientation]=current.group.split('_');
+    const choices=axis?families[family]:square?Object.keys(families):Truchet.lists[currentShape];
+    const value=axis?orientation:family;
+    const allowed=choices.filter(v=>!square||v===value||!isImpossible(reason(axis?makeId(family,v):best(v,lastAxis))));
+    const next=allowed[(allowed.indexOf(value)+direction+allowed.length)%allowed.length];
+    if(axis)selectAxis(next);else if(square)selectFamily(next);else change({group:next});
+  }
+  const perpendicular={h:'v',v:'h',d1:'d2',d2:'d1'};
+  function axesFor(family,axis){
+    const pair=axis==='s'?['h','v']:axis==='d'?['d1','d2']:[axis];
+    if(family==='p4g')return [...pair.map(d=>[d,false]),...(axis==='s'?['d1','d2']:['h','v']).map(d=>[d,true])];
+    if(family==='pmg')return [[axis,false],[perpendicular[axis],true]];
+    return pair.filter(Boolean).map(d=>[d,family==='pg'||family==='pgg']);
+  }
+  const axisText={h:'truchet.horizontal',v:'truchet.vertical',d1:'truchet.downRight',d2:'truchet.upRight'};
+  function description(id){
+    const [g,a]=id.split('_'),point=({p1:'C1',p2:'C2',p4:'C4',p4m:'D4',p4g:'D4',pm:'D1',pg:'D1',cm:'D1'})[g]||'D2';
+    const dirs=g==='p4m'?['h','v','d1','d2'].map(d=>[d,false]):axesFor(g,a);
+    const parts=[id,point,...dirs.map(([d,glide])=>UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+UI.t(axisText[d]))];
+    if(dirs.some(([,glide])=>glide))parts.push(UI.t('truchet.evenSize'));
+    parts.push(UI.t(reasons[reason(id)]||'truchet.unverified'));
+    return parts.join(' · ');
+  }
+  function drawAxes(g,a){
+    const paths={h:'M2 12h20',v:'M12 2v20',d1:'M2 2l20 20',d2:'M2 22L22 2'};
+    return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="2" width="20" height="20"/>'+
+      axesFor(g,a).map(([d,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="'+paths[d]+'"/>').join('')+'</svg>';
+  }
+  function updateOptions(select,values,current,idFor,availableId=idFor){
+    if(select.length!==values.length||select.options[0]?.value!==values[0])select.replaceChildren(...values.map(v=>new Option(v,v)));
+    for(const o of select.options){
+      const id=idFor(o.value);
+      o.disabled=isImpossible(reason(availableId(o.value)));o.title=description(id);
+    }
+    select.value=current;select.title=select.selectedOptions[0]?.title||'';
+  }
+  element('choices').addEventListener('change',e=>selectFamily(e.target.value));
+  element('axis').addEventListener('change',e=>selectAxis(e.target.value));
+  for(const [side,sign] of [['prev',-1],['next',1]]){
+    const button=element('axis-'+side);
+    button.innerHTML=pairingStepIcon(sign<0?'left':'right');
+    button.addEventListener('click',()=>step(sign,true));
+  }
   element('prev').innerHTML = pairingStepIcon('left');
   element('next').innerHTML = pairingStepIcon('right');
   element('prev').addEventListener('click', () => step(-1));
@@ -128,28 +183,37 @@
     if (document.activeElement !== seed) seed.value = state.seed;
     const quarter=currentShape==='square' && state.quarterSize;
     element('match').value=state.free?'free':'closed';
-    const detected=quarter && !paused && !state.error && state.layer?.quarterResult?.detected;
-    group.textContent = detected ? state.group+' → '+detected : state.group;
-    const choices=element('choices');
+    const detected=quarter && !paused && !state.error && state.layer?.quarterResult?.variant;
+    const [family,axis]=state.group.split('_');
+    const choices=element('choices'),orientation=element('orientation');
     choices.hidden=!quarter;
     group.hidden=!!quarter;
+    group.textContent=state.group;
+    orientation.hidden=!quarter||families[family]?.length<=1;
     if(quarter){
       UI.name(choices,UI.t('truchet.choices'));
-      if(!choices.options.length)for(const id of Truchet.squareGroups)choices.add(new Option(id,id));
-      for(const option of choices.options){
-        const reason=state.availability?.[option.value]||state.error;
-        const text=option.value===state.group && detected ? state.group+' → '+detected : option.value;
-        if(option.text!==text)option.text=text;
-        option.disabled=!paused && isImpossible(reason);
-        option.title=UI.t(reasons[reason]||'truchet.unverified');
+      updateOptions(choices,Object.keys(families),family,g=>g===family?state.group:best(g,lastAxis),g=>best(g,lastAxis));
+      if(axis)lastAxis=axis;
+      if(!orientation.hidden){
+        const picker=element('axis');
+        UI.name(picker,UI.t('truchet.orientation'));
+        updateOptions(picker,families[family],axis,d=>makeId(family,d));
+        element('axis-icon').innerHTML=drawAxes(family,axis);
+        for(const side of ['prev','next']){
+          const button=element('axis-'+side);
+          UI.name(button,UI.t(side==='prev'?'truchet.prevAxis':'truchet.nextAxis'));
+          button.title=picker.title;
+        }
       }
-      choices.value=state.group;
-      choices.title=choices.selectedOptions[0]?.title||'';
+      element('prev').title=choices.title;element('next').title=choices.title;
     }
     if(paused||state.error)status.classList.remove('budget-warning');
     let message = '';
     if (paused) message = UI.t('truchet.pause');
     else if (quarter && state.error==='composition') message=UI.t('truchet.composition');
+    else if (quarter && state.error==='partition') message=UI.t('truchet.partition');
+    else if (quarter && state.error==='even') message=UI.t('truchet.even');
+    else if (quarter && state.error==='diagonal') message=UI.t('truchet.diagonal');
     else if (quarter && state.error==='fixed') message=UI.t('truchet.fixed');
     else if (quarter && state.error==='seam') message=UI.t('truchet.seam');
     else if (quarter && state.error==='limit') message=UI.t('truchet.limit');
@@ -170,7 +234,7 @@
       message = (quarter ? UI.t('truchet.feasible')+' · ' : '') + UI.t('truchet.budget', {value:budget});
     }
     group.title=quarter?message:'';
-    status.textContent = message;
+    status.textContent = (detected ? state.group+' → '+detected+' · ' : '')+message;
   }
   UI.onSync(sync);
 })();
