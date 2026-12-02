@@ -1091,13 +1091,24 @@ function hexProblem(sheet,n){
   const sites=hexSites(n),places=hexPlaces(n,sites);
   const localImages=[],lookup=new Map(),baseImages=[],interiors=new Map();
   const baseKey=image=>JSON.stringify([signature(image.edges),image.faces.map(f=>[f.color,signature(boundary(f.points))])]);
+  // Jede kleine Dreiecksfläche gehört zu genau einem der sechs Basissektoren,
+  // verschoben um eine Basisperiode. Die dreifachen Schwerpunkte sind ganzzahlig.
+  const sectors=new Map(hexSites(1).map(s=>[hexMod(s.center,3).join(),s.center]));
+  const frames=new Map();
   const ids=sites.map(site=>{
-    const inverse=invertIso(site.op),scale=[n,0,0,n,0,0];
-    const into=p=>affine(p,product(inverse,scale));
-    const base=source.cut(source.lines.map(e=>e.map(into)),(showFaces?source.sourceFaces:[]).map(f=>({color:f.color,points:f.points.map(into)})));
-    const key=baseKey(base);
-    if(!lookup.has(key)){lookup.set(key,localImages.length);localImages.push([]);baseImages.push(base);}
-    return lookup.get(key);
+    const center=sectors.get(hexMod(site.center,3).join());
+    const [dx,dy]=minus(site.center,center).map(v=>v/3);
+    const frame=product(invertIso(site.op),[1,0,0,1,dx,dy]);
+    const frameKey=frame.join();
+    if(!frames.has(frameKey)){
+      const into=p=>affine(p,frame);
+      const base=source.cut(source.lines.map(e=>e.map(into)),
+        (showFaces?source.sourceFaces:[]).map(f=>({color:f.color,points:f.points.map(into)})));
+      const key=baseKey(base);
+      if(!lookup.has(key)){lookup.set(key,localImages.length);localImages.push([]);baseImages.push(base);}
+      frames.set(frameKey,lookup.get(key));
+    }
+    return frames.get(frameKey);
   });
   function pieces(i,k){
     const j=ids[i];
@@ -1264,14 +1275,63 @@ function hexDetect(pieces,n){
   if(!found.some(({k})=>k===0))throw Error('partition');
   return hexClass(found,n);
 }
+// Der Innenvergleich umfasst bereits sämtliche Farbränder. Für Linien auf einer
+// Platzseite zählt die Vereinigung der sichtbaren Intervalle beider Nachbarn.
+function hexBoundaryCheck(problem,ops){
+  const {sites,n,pieces}=problem, sides=new Map(),profiles=new Map(),unions=new Map();
+  function direction(a,b){
+    const reversed=a[0]>b[0] || a[0]===b[0] && a[1]>b[1];
+    if(reversed)[a,b]=[b,a];
+    return {key:[hexMod(a,n),minus(b,a)].join('|'),reversed,a,b};
+  }
+  sites.forEach((site,i)=>boundary(site.verts).forEach(([a,b],k)=>{
+    const d=direction(a,b);
+    if(!sides.has(d.key))sides.set(d.key,{...d,pair:[]});
+    sides.get(d.key).pair.push({i,k,reversed:d.reversed});
+  }));
+  function profile(half,state,reverse){
+    const {i,k,reversed}=half,key=[i,k,state,reverse].join();
+    if(!profiles.has(key)){
+      const line=[triBounds[1],triBounds[2],triBounds[0]][k];
+      const intervals=[];
+      for(const {e,tag} of pieces(i,state)){
+        if(tag!=='line'||!e.every(p=>sideOf(p,line)===0n))continue;
+        const span=e.map(([x,y,w])=>{
+          const t=[x,y,w-y][k];
+          return rat(reverse!==reversed?w-t:t,w);
+        }).sort(compare);
+        intervals.push(span);
+      }
+      profiles.set(key,intervals);
+    }
+    return profiles.get(key);
+  }
+  function compare(a,b){return signBig(a[0]*b[1]-b[0]*a[1]);}
+  function signature(side,board,reverse){
+    const [a,b]=side.pair,key=[side.key,board[a.i],board[b.i],reverse].join('|');
+    if(!unions.has(key)){
+      const spans=[...profile(a,board[a.i],reverse),...profile(b,board[b.i],reverse)].sort((u,v)=>compare(u[0],v[0]));
+      const merged=[];
+      for(const [left,right] of spans){
+        const prev=merged.at(-1);
+        if(!prev || compare(prev[1],left)<0)merged.push([left,right]);
+        else if(compare(prev[1],right)<0)prev[1]=right;
+      }
+      unions.set(key,JSON.stringify(merged.map(span=>span.map(t=>t.join('/')))));
+    }
+    return unions.get(key);
+  }
+  const images=ops.flatMap(op=>[...sides.values()].map(side=>{
+    const d=direction(act(op,side.a),act(op,side.b));
+    return {side,target:sides.get(d.key),reverse:d.reversed};
+  }));
+  return board=>images.every(({side,target,reverse})=>signature(side,board,reverse)===signature(target,board,false));
+}
 function hexSolve(problem,group,seed,free,all=false){
-  const {n,sites,places,states,checks,pieces}=problem,rnd=rng(seed);
+  const {n,sites,places,states,checks}=problem,rnd=rng(seed);
   const phases=hexGenerators(group,n,places.translations),seen=new Set();
   const shuffled=xs=>xs.map(v=>[rnd(),v]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
   let attempts=0,orbitWork=0,limited=false,hadDomains=false,hadSeams=false,rejectedPaint=false,chosen;
-  function painted(board){
-    return board.flatMap((k,i)=>movedTrace(pieces(i,k),sites[i].op,[0n,0n,1n]));
-  }
   for(const ops of shuffled(phases)){
     if(n>1&&orbitWork>25000){limited=true;break;}
     const used=new Set(),domains=[];
@@ -1303,6 +1363,7 @@ function hexSolve(problem,group,seed,free,all=false){
     if(domains.some(d=>!d.length))continue;
     hadDomains=true;
     const board=sites.map(()=>-1);
+    let boundaryCheck;
     // Iterativ, damit auch die Lastprobe mit 1536 unabhängigen Plätzen ausführbar ist.
     const cursors=domains.map(()=>0);let level=0;
     while(level>=0){
@@ -1311,11 +1372,8 @@ function hexSolve(problem,group,seed,free,all=false){
         hadSeams=true;
         const key=board.join(',');
         if(!seen.has(key)){
-          const verify=()=>{
-            const img=painted(board),base=hexTrace(img,n).key;
-            return ops.every(op=>hexTrace(movedTrace(img,op,[0n,0n,1n]),n).key===base);
-          };
-          if(!ops.length||domains.every((d,i)=>d[cursors[i]-1].proven)||verify()){
+          if(!ops.length||domains.every((d,i)=>d[cursors[i]-1].proven)||
+             (boundaryCheck??=hexBoundaryCheck(problem,ops))(board)){
             seen.add(key);
             if(!chosen)chosen={board:board.slice(),ops};
             if(!all)return chosen;
@@ -1334,11 +1392,46 @@ function hexSolve(problem,group,seed,free,all=false){
   if(chosen)return {...chosen,count:seen.size};
   throw Error(limited?'limit':rejectedPaint||hadSeams?'composition':!hadDomains?'fixed':'seam');
 }
+// Einheiten bleiben die Speichen der Basis. Gegenüberliegende Randseiten
+// bekommen denselben Schlüssel. Ihre Teilstrecken werden exakt vereinigt.
+function hexSeamLines(n) {
+  const sides=new Map();
+  function add(edge,a,b){
+    if(a[0]>b[0] || a[0]===b[0] && a[1]>b[1])[a,b]=[b,a];
+    const d=minus(b,a),axis=d[0]?0:1;
+    const key=[hexMod(a,n),d].join('|');
+    if(!sides.has(key))sides.set(key,{a,d,events:new Map()});
+    const {events}=sides.get(key);
+    const ends=edge.map(p=>rat(p[axis]-BigInt(a[axis])*p[2],p[2]*BigInt(d[axis])));
+    if(ends[0][0]*ends[1][1]>ends[1][0]*ends[0][1])ends.reverse();
+    ends.forEach((t,i)=>{
+      const key=t.join('/');
+      if(!events.has(key))events.set(key,{t,delta:0});
+      events.get(key).delta+=i?-1:1;
+    });
+  }
+  function write(emit){
+    for(const {a,d,events} of sides.values()){
+      let active=0,previous;
+      for(const {t:[v,w],delta} of [...events.values()].sort((p,q)=>signBig(p.t[0]*q.t[1]-q.t[0]*p.t[1]))){
+        const p=point(BigInt(a[0])*w+BigInt(d[0])*v,BigInt(a[1])*w+BigInt(d[1])*v,w);
+        if(active>0)emit([previous,p]);
+        previous=p;active+=delta;
+      }
+    }
+  }
+  return {add,write};
+}
 function hexWrite(sheet,problem,solution){
-  const {n,source,states,sites}=problem,{board,ops}=solution,gridSpec={...sheet.gridSpec};
-  const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'hex',sheet.shapeSizeFactor,sheet.shapeSizeFactor,gridSpec,'hex',sheet.canvasW,sheet.canvasH);
+  const {n,source,states,sites}=problem,{board,ops}=solution;
+  const factor=sheet.shapeSizeFactor/n;
+  const gridSpec=n===1?{...sheet.gridSpec}:gridSpecForOrdnung('hex',sheet.gridSpec.ordnung*n,sheet.gridSpec.lage);
+  const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'hex',sheet.shapeSizeFactor,factor,gridSpec,'hex',sheet.canvasW,sheet.canvasH);
   const regular=grid.nodes.length,known=new Map(),vertices=new Map(),faces={nodes:[],faces:[]},edges=new Map();
-  for(const g of buildGridNodes(gridSpec))known.set(point(-BigInt(g.u6),BigInt(g.u6+g.v6),BigInt(6*gridSpec.ordnung)).join(),g.id);
+  const seams=hexSeamLines(n);
+  for(const g of buildGridNodes(gridSpec)){
+    known.set(point(-BigInt(n*g.u6),BigInt(n*(g.u6+g.v6)),BigInt(6*gridSpec.ordnung)).join(),g.id);
+  }
   function node(p){
     const key=p.join();
     if(!known.has(key)){
@@ -1347,12 +1440,22 @@ function hexWrite(sheet,problem,solution){
     }
     return known.get(key);
   }
+  function writeEdge(edge){
+    const ids=edge.map(node);
+    edges.set(ids.slice().sort((a,b)=>a-b).join(),ids);
+  }
   for(const [i,k] of board.entries()){
-    const data=turnTile(states[k],sites[i].op),scale=([x,y,w])=>point(x,y,w*BigInt(n));
-    for(const e of data.edges){const ids=e.map(p=>node(scale(p)));edges.set(ids.slice().sort((a,b)=>a-b).join(),ids);}
+    const site=sites[i],tile=states[k],data=turnTile(tile,site.op);
+    data.edges.forEach((edge,j)=>{
+      const local=tile.edges[j];
+      // Reihenfolge der Dreiecksseiten: y=0, x+y=1, x=0.
+      const side=local.every(p=>p[1]===0n)?0:local.every(p=>p[0]+p[1]===p[2])?1:local.every(p=>p[0]===0n)?2:-1;
+      if(side<0)writeEdge(edge);
+      else seams.add(edge,site.verts[side],site.verts[(side+1)%3]);
+    });
     for(const f of data.faces){
-      const ids=f.points.map(p=>{
-        const q=scale(p),key=q.join();if(!vertices.has(key)){
+      const ids=f.points.map(q=>{
+        const key=q.join();if(!vertices.has(key)){
           const id=faces.nodes.length;faces.nodes.push({id,...source.pix(q)});vertices.set(key,id);
         }
         return vertices.get(key);
@@ -1362,16 +1465,32 @@ function hexWrite(sheet,problem,solution){
       faces.faces.push({nodeIds:ids,color:f.color,area});
     }
   }
-  return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'hex',shapeSizeFactor:sheet.shapeSizeFactor,rotation:0,offsetX:0,offsetY:0,
+  seams.write(writeEdge);
+  return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'hex',shapeSizeFactor:factor,rotation:0,offsetX:0,offsetY:0,
     symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:ops};
 }
 function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
   const start=performance.now(),solution=hexSolve(problem,id,seed,free);
   const searchMs=performance.now()-start,layer=hexWrite(sheet,problem,solution);
-  const pieces=solution.board.flatMap((k,i)=>movedTrace(problem.pieces(i,k),problem.sites[i].op,[0n,0n,1n]));
-  const image=hexTrace(pieces,n).key;
-  if(!solution.ops.every(op=>hexTrace(movedTrace(pieces,op,[0n,0n,1n]),n).key===image))throw Error('witness');
-  const variant=hexDetect(pieces,n);
+  // Eine nachgewiesene Unterperiode verkleinert ausschließlich den Detektorlauf.
+  // Positionen, Maschenrand und Anschlüsse des Ausgabeblatts behalten das gewählte n.
+  let detectionOrder=n,selection=problem.sites.map((_,i)=>i);
+  for(let d=1;d<n;d++){
+    if(n%d)continue;
+    const periodic=periods('hex',d).every(t=>solution.board.every((k,i)=>{
+      const [j,turn]=problem.places.move(i,[1,0,0,1,...t]);
+      return problem.interior(i,k,turn,true)===problem.interior(j,solution.board[j],0,true);
+    }));
+    if(periodic){
+      const ids=new Map(problem.sites.map((site,i)=>[site.center.join(),i]));
+      selection=hexSites(d).map(site=>ids.get(site.center.join()));
+      detectionOrder=d;break;
+    }
+  }
+  const pieces=selection.flatMap(i=>movedTrace(problem.pieces(i,solution.board[i]),problem.sites[i].op,[0n,0n,1n]));
+  const image=hexTrace(pieces,detectionOrder).key;
+  if(!solution.ops.every(op=>hexTrace(movedTrace(pieces,op,[0n,0n,1n]),detectionOrder).key===image))throw Error('witness');
+  const variant=hexDetect(pieces,detectionOrder);
   layer.quarterResult={detected:variant.split('_')[0],variant,searchMs,places:6*n*n};
   return layer;
 }
