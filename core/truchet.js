@@ -559,6 +559,79 @@ function solveQuarter(states,group,size,seed,free,accept){
   // Nur bei zwei Plätzen pro Achse sind wirklich alle Einbettungen aufgezählt.
   throw Error(size>2?'limit':compositeRejected?'composition':fixed?'fixed':'seam');
 }
+// Alle affinen Deckabbildungen einer Richtung auf dem periodischen Platzgitter.
+// Die Projektion von t auf die Achse ist v. Das Quadrat der Operation ist T(2v).
+function* squareMirrorLifts(axis,period,glide){
+  const directions={h:[1,0],v:[0,1],d1:[1,1],d2:[1,-1]};
+  const u=directions[axis],m=d4.find(op=>op[0]*op[3]-op[1]*op[2]<0 && act(op,u).join()===u.join());
+  for(let x=0;x<period;x++)for(let y=0;y<period;y++){
+    const dot=x*u[0]+y*u[1];
+    if(!glide && dot%period)continue;
+    let dx=x,dy=y;
+    if(!glide){
+      // Ein ganzzahliges Periodenvielfaches entfernt die axiale Komponente.
+      if(u[0])dx-=dot*u[0];else dy-=dot*u[1];
+    }else if(!dot){dx+=period*u[0];dy+=period*u[1];}
+    yield [...m.slice(0,4),dx,dy];
+  }
+}
+function* squareGlideGenerators(group,period){
+  const [family,axis]=group.split('_'),other={h:'v',v:'h',d1:'d2',d2:'d1'};
+  const first=axis==='s'?'h':axis==='d'?'d1':axis;
+  for(const a of squareMirrorLifts(first,period,family==='pg'||family==='pgg')){
+    if(family==='pg'||family==='cm'){yield [a];continue;}
+    if(family==='p4g'){
+      for(let x=0;x<period;x++)for(let y=0;y<period;y++){
+        // Ein Spiegel der verlangten Klasse und eine Vierteldrehung.
+        // Ein um eine Querperiode versetzter Spiegel desselben Bildes erzeugt
+        // mit der Drehung eine echte Gleitung in der zweiten Achsenklasse.
+        yield [a,[0,-1,1,0,x,y]];
+      }
+    }else for(const b of squareMirrorLifts(other[first],period,true))yield [a,b];
+  }
+}
+function squareOrbitGroup(gens,period){
+  const ops=[I],seen=new Set([I.join()]);
+  for(const a of ops)for(const b of gens){
+    const c=product(a,b);
+    c[4]=mod(c[4],period);c[5]=mod(c[5],period);
+    if(!seen.has(c.join())){seen.add(c.join());ops.push(c);}
+  }
+  return ops;
+}
+function solveSquareMinimum(states,group,size,seed,free,accept){
+  try{return solveQuarter(states,group,size,seed,free,accept);}
+  catch(e){
+    // Alte Zeugen und offene Suchen behalten ihre Suchfolge, auch beim Anheben von 2×2.
+    if(!/^(pg|pmg|pgg|cm|p4g)_/.test(group)||
+       !['even','fixed','composition','seam'].includes(e.message))throw e;
+  }
+  const period=size%2?2*size:size,random=rng(seed),seen=new Set();
+  const board=new Int8Array(size*size).fill(-1);
+  let work=0;
+  function tick(){if(size>2 && ++work>25000)throw Error('limit');}
+  for(const gens of squareGlideGenerators(group,period)){
+    tick();
+    const ops=squareOrbitGroup(gens,period),key=ops.map(op=>op.join()).sort().join('|');
+    if(seen.has(key))continue;
+    seen.add(key);
+    const domains=orbitDomains(states,ops,size,random);
+    if(!domains)continue;
+    function assign(i){
+      if(i===domains.length)return !accept||accept(board,gens);
+      for(const choice of domains[i]){
+        tick();
+        for(const [j,k] of choice)board[j]=k;
+        if((free||choice.every(([j])=>fitsAt(board,j,states,size))) &&
+           (!accept?.partial||accept.partial(board,gens,choice)) && assign(i+1))return true;
+        for(const [j] of choice)board[j]=-1;
+      }
+      return false;
+    }
+    if(assign(0))return {board,ops:gens,glideFallback:true};
+  }
+  throw Error('composition');
+}
 // Bestimmt die Isometrien der periodischen, orientierten Zellinhalte unabhängig von der gewählten Gruppe.
 function squareIsometries(board,size,turns){
   const result=[];
@@ -853,7 +926,7 @@ function compileQuarter(sheet,group,seed,size,free=false,problem=quarterProblem(
   group=oriented(group);
   if(!squareGroups.includes(group)||!Number.isSafeInteger(seed))throw Error('parameter');
   const start=performance.now();
-  const {board,ops}=solveQuarter(problem.states,group,size,seed,free,problem.composite.invariant);
+  const {board,ops}=solveSquareMinimum(problem.states,group,size,seed,free,problem.composite.invariant);
   const searchMs=performance.now()-start;
   const layer=quarterWriting(sheet,problem.states,board,size);
   layer.trailOps=ops;
@@ -869,8 +942,14 @@ const d6=Array.from({length:6},(_,k)=>{
   let r=I;for(let i=0;i<k;i++)r=product(R6,r);
   return [r,product(r,HEX_M)];
 }).flat();
-const hexFamilies={p1:[''],pm:['a0','b30','a60','b90','a120','b150'],p3:[''],p6m:['']};
-const hexVariants=['p1',...hexFamilies.pm.map(s=>'pm_'+s),'p3','p6m'];
+const hexDirections=['a0','b30','a60','b90','a120','b150'];
+const hexPairs=hexDirections.slice(0,3);
+const hexFamilies={
+  p1:[''],p2:[''],pm:hexDirections,pg:hexDirections,cm:hexDirections,
+  pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,
+  p3:[''],p3m1:['A','B'],p31m:['A','B'],p6:[''],p6m:['']
+};
+const hexVariants=Object.entries(hexFamilies).flatMap(([g,dirs])=>dirs.map(d=>d?g+'_'+d:g));
 const triMaps=triVerts.flatMap((p,i)=>[1,2].map(j=>{
   const u=minus(triVerts[(i+j)%3],p),v=minus(triVerts[(i+3-j)%3],p);
   return [u[0],v[0],u[1],v[1],...p];
@@ -964,26 +1043,65 @@ function hexPlaces(n,sites){
   }
   return {translations,move};
 }
-function hexGenerators(group,n,translations){
-  if(group==='p1')return [[]];
-  const lifts=new Map(),add=gens=>{
-    const normalized=gens.map(op=>[...op.slice(0,4),...hexMod(op.slice(4),n)]);
-    lifts.set(normalized.join('|'),normalized);
-  };
-  if(group.startsWith('pm_')){
-    const k=hexFamilies.pm.indexOf(group.slice(3)),m=d6[2*k+1];
-    // Eine echte Spiegelung hat (I+M)t=0. Alle ganzzahligen Normalversätze
-    // werden auf eine Periode reduziert, einschließlich der Zwischenachsen.
-    const [a,b,c,d]=m,normal=b||a+1?[-b,a+1]:[-(d+1),c];
-    const divisor=Number(gcd(BigInt(normal[0]),BigInt(normal[1])));
-    for(let i=0;i<3*n;i++)add([[...m.slice(0,4),...normal.map(x=>x*i/divisor)]]);
-  }else if(group==='p3')for(const t of translations)add([[...d6[4].slice(0,4),...t]]);
-  else if(group==='p6m')for(const t of translations){
-    // (I−R60) hat Determinante 1: jedes sechszählige Zentrum ist ein Gitterpunkt.
-    const around=m=>[...m.slice(0,4),...minus(t,act(m,t))];
-    add([around(R6),around(HEX_M)]);
-  }else throw Error('parameter');
-  return [...lifts.values()];
+const hexNorm2=([x,y])=>x*x+x*y+y*y;
+function hexAnchors(n,rotation,translations){
+  // In Sechsteln: Rasterecken, Seitenmitten und Dreiecksschwerpunkte.
+  const offsets=[[0,0]];
+  if(rotation===2)offsets.push([3,0],[0,3],[3,3]);
+  if(rotation===3)offsets.push([2,2],[4,4]);
+  const [u,v]=periods('hex',6*n),list=[];
+  for(const t of translations)for(const d of offsets){
+    const p=plus(times(t,6),d);
+    let z=p;
+    for(let i=-2;i<=1;i++)for(let j=-2;j<=1;j++){
+      const q=plus(p,plus(times(u,i),times(v,j)));
+      if(hexNorm2(q)<hexNorm2(z))z=q;
+    }
+    list.push(z);
+  }
+  return list.sort((a,b)=>hexNorm2(a)-hexNorm2(b)||a[0]-b[0]||a[1]-b[1]);
+}
+function hexAxisLifts(m,n,translations,glide){
+  const [u,v]=periods('hex',n),axes=[];
+  for(const t of translations){
+    let best;
+    // Die Projektionen der beiden Perioden auf Normale bzw. Achse stehen
+    // für alle sechs Richtungen im Verhältnis 0, 1, 2 oder deren Kehrwert.
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const p=plus(t,plus(times(u,i),times(v,j))),mp=act(m,p);
+      const along=plus(p,mp),foot=times(minus(p,mp),1.5);
+      if(!glide && (along[0]||along[1]))continue;
+      if(glide && !along[0] && !along[1])continue;
+      const d=hexNorm2(foot),length=hexNorm2(along);
+      if(!best||d<best.d||d===best.d&&length<best.length)best={op:[...m.slice(0,4),...p],anchor:foot,d,length};
+    }
+    if(best)axes.push(best);
+  }
+  return axes.sort((a,b)=>a.d-b.d||a.length-b.length);
+}
+function* hexGenerators(group,n,translations){
+  const [family,axis]=group.split('_');
+  if(family==='p1'){yield {ops:[],anchor:[0,0]};return;}
+  const k=axis==='B'?1:Math.max(0,hexDirections.indexOf(axis)),mirror=d6[2*k+1];
+  if(['pm','pg','cm'].includes(family)){
+    for(const {op,anchor} of hexAxisLifts(mirror,n,translations,family==='pg'))yield {ops:[op],anchor};
+    return;
+  }
+  const rotation=family.startsWith('p6')?6:family.startsWith('p3')?3:2;
+  const r=d6[12/rotation],seen=new Set();
+  const axes=['pmg','pgg'].includes(family)?hexAxisLifts(mirror,n,translations,family==='pgg'):null;
+  for(const anchor of hexAnchors(n,rotation,translations)){
+    const around=m=>[...m.slice(0,4),...minus(anchor,act(m,anchor)).map(x=>x/6)];
+    const turn=around(r);
+    const mirrors=axes?axes.map(a=>a.op):
+      ['pmm','cmm','p3m1','p31m','p6m'].includes(family)?[around(mirror)]:[null];
+    for(const m of mirrors){
+      const ops=m?[turn,m]:[turn];
+      if(!ops.every(op=>op.every(Number.isInteger)))continue;
+      const key=ops.map(op=>[...op.slice(0,4),...hexMod(op.slice(4),n)].join()).join('|');
+      if(!seen.has(key)){seen.add(key);yield {ops,anchor};}
+    }
+  }
 }
 function hexTileStates(tile){
   const states=[],lookup=new Map();
@@ -1066,7 +1184,7 @@ function paintHex(base,layer,linesOn){
       const v=atoms.get(id);v.base||=baseKeys.has(original);v.top||=topKeys.has(original);
     }
   });
-  const result=[];
+  const result=[];result.covered=[];
   for(const {e,base:ink,top} of atoms.values()){
     const p=middle(...e),line=vectorProduct(...e);
     function color(side,start){
@@ -1078,7 +1196,12 @@ function paintHex(base,layer,linesOn){
       if(l!=='#ffffff')result.push({e,tag:l,weight:1});
       if(r!=='#ffffff')result.push({e,tag:r,weight:-1});
     }
-    if(linesOn&&(top||ink&&(!color(1n,base.faces.length)||!color(-1n,base.faces.length))))result.push({e,tag:'line',weight:1});
+    if(linesOn && (ink||top)){
+      // Canvas übermalt Basislinien mit den Ebenenflächen; SVG zeichnet
+      // alle Linien über den Füllungen. Beide Ausgaben müssen den Zeugen tragen.
+      const hidden=!top && color(1n,base.faces.length) && color(-1n,base.faces.length);
+      (hidden?result.covered:result).push({e,tag:'line',weight:1});
+    }
   }
   return result;
 }
@@ -1114,15 +1237,23 @@ function hexProblem(sheet,n){
     const j=ids[i];
     return localImages[j][k]??=paintHex(baseImages[j],states[k],lineStyle.visible);
   }
+  function svgPieces(i,k){
+    const drawn=pieces(i,k);
+    return drawn.covered.length?(drawn.svg??=[...drawn,...drawn.covered]):drawn;
+  }
   function interior(i,k,turn,full=false){
     const id=[ids[i],k,turn,full].join();
     if(!interiors.has(id)){
-      const trace=pieces(i,k).filter(({e,tag})=>full||tag!=='line'||!triBounds.some(l=>e.every(p=>sideOf(p,l)===0n)));
-      interiors.set(id,hexTrace(movedTrace(trace,triMaps[turn],[0n,0n,1n]),3).key);
+      const trace=data=>{
+        const atoms=full?data:data.filter(({e,tag})=>tag!=='line'||!triBounds.some(l=>e.every(p=>sideOf(p,l)===0n)));
+        return hexTrace(movedTrace(atoms,triMaps[turn],[0n,0n,1n]),3).key;
+      };
+      const drawn=pieces(i,k),canvas=trace(drawn),svg=drawn.covered.length?trace(svgPieces(i,k)):canvas;
+      interiors.set(id,canvas===svg?canvas:JSON.stringify([canvas,svg]));
     }
     return interiors.get(id);
   }
-  return {source,states,sites,places,checks:hexMesh(n,sites),pieces,interior,n};
+  return {source,states,sites,places,checks:hexMesh(n,sites),pieces,svgPieces,interior,n};
 }
 function rat(n,d){const g=gcd(n,d)*(d<0n?-1n:1n);return [n/g,d/g];}
 function ratMod(a,m){const w=a[1]*m;return rat(((a[0]%w)+w)%w,a[1]);}
@@ -1235,8 +1366,8 @@ function hexClass(found,n){
   });
   const axes=mirrors.filter(k=>at(k).some(e=>pure(k,e.t)));
   const name=rot===1?(centered?'cm':axes.length?'pm':'pg'):(centered?'cmm':axes.length===2?'pmm':axes.length===1?'pmg':'pgg');
-  const dir=j=>hexFamilies.pm[j>>1];
-  return name+'_'+(rot===1?dir(k):name==='pmg'?dir(axes[0]):mirrors.map(dir).join('+'));
+  const dir=j=>hexDirections[j>>1];
+  return name+'_'+(name==='pmg'?dir(axes[0]):dir(k));
 }
 function hexDetect(pieces,n){
   const base=hexTrace(pieces,n),anchors=base.points;
@@ -1278,6 +1409,11 @@ function hexDetect(pieces,n){
 // Der Innenvergleich umfasst bereits sämtliche Farbränder. Für Linien auf einer
 // Platzseite zählt die Vereinigung der sichtbaren Intervalle beider Nachbarn.
 function hexBoundaryCheck(problem,ops){
+  if(problem.svgPieces){
+    const canvas=hexBoundaryCheck({...problem,svgPieces:null},ops);
+    const svg=hexBoundaryCheck({...problem,pieces:problem.svgPieces,svgPieces:null},ops);
+    return board=>canvas(board)&&svg(board);
+  }
   const {sites,n,pieces}=problem, sides=new Map(),profiles=new Map(),unions=new Map();
   function direction(a,b){
     const reversed=a[0]>b[0] || a[0]===b[0] && a[1]>b[1];
@@ -1327,12 +1463,13 @@ function hexBoundaryCheck(problem,ops){
   }));
   return board=>images.every(({side,target,reverse})=>signature(side,board,reverse)===signature(target,board,false));
 }
-function hexSolve(problem,group,seed,free,all=false){
+function hexSolve(problem,group,seed,free,all=false,scan=null){
   const {n,sites,places,states,checks}=problem,rnd=rng(seed);
   const phases=hexGenerators(group,n,places.translations),seen=new Set();
   const shuffled=xs=>xs.map(v=>[rnd(),v]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
   let attempts=0,orbitWork=0,limited=false,hadDomains=false,hadSeams=false,rejectedPaint=false,chosen;
-  for(const ops of shuffled(phases)){
+  for(const {ops,anchor} of phases){
+    if(scan && scan.shifted!==anchor.some(Boolean))continue;
     if(n>1&&orbitWork>25000){limited=true;break;}
     const used=new Set(),domains=[];
     for(let i=0;i<sites.length;i++)if(!used.has(i)){
@@ -1375,8 +1512,13 @@ function hexSolve(problem,group,seed,free,all=false){
           if(!ops.length||domains.every((d,i)=>d[cursors[i]-1].proven)||
              (boundaryCheck??=hexBoundaryCheck(problem,ops))(board)){
             seen.add(key);
-            if(!chosen)chosen={board:board.slice(),ops};
-            if(!all)return chosen;
+            const candidate={board:board.slice(),ops,anchor};
+            if(scan){
+              if(scan.visit(candidate))return candidate;
+            }else{
+              if(!chosen)chosen=candidate;
+              if(!all)return chosen;
+            }
           }
         }
         level--;continue;
@@ -1390,6 +1532,7 @@ function hexSolve(problem,group,seed,free,all=false){
     if(limited)break;
   }
   if(chosen)return {...chosen,count:seen.size};
+  if(scan && !limited){scan.reason=rejectedPaint||hadSeams?'composition':!hadDomains?'fixed':'seam';return null;}
   throw Error(limited?'limit':rejectedPaint||hadSeams?'composition':!hadDomains?'fixed':'seam');
 }
 // Einheiten bleiben die Speichen der Basis. Gegenüberliegende Randseiten
@@ -1469,9 +1612,8 @@ function hexWrite(sheet,problem,solution){
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'hex',shapeSizeFactor:factor,rotation:0,offsetX:0,offsetY:0,
     symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:ops};
 }
-function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
-  const start=performance.now(),solution=hexSolve(problem,id,seed,free);
-  const searchMs=performance.now()-start,layer=hexWrite(sheet,problem,solution);
+function hexImageType(problem,solution){
+  const n=problem.n;
   // Eine nachgewiesene Unterperiode verkleinert ausschließlich den Detektorlauf.
   // Positionen, Maschenrand und Anschlüsse des Ausgabeblatts behalten das gewählte n.
   let detectionOrder=n,selection=problem.sites.map((_,i)=>i);
@@ -1487,11 +1629,121 @@ function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
       detectionOrder=d;break;
     }
   }
-  const pieces=selection.flatMap(i=>movedTrace(problem.pieces(i,solution.board[i]),problem.sites[i].op,[0n,0n,1n]));
+  const pieces=selection.flatMap(i=>movedTrace(problem.svgPieces(i,solution.board[i]),problem.sites[i].op,[0n,0n,1n]));
   const image=hexTrace(pieces,detectionOrder).key;
   if(!solution.ops.every(op=>hexTrace(movedTrace(pieces,op,[0n,0n,1n]),detectionOrder).key===image))throw Error('witness');
-  const variant=hexDetect(pieces,detectionOrder);
-  layer.quarterResult={detected:variant.split('_')[0],variant,searchMs,places:6*n*n};
+  return hexDetect(pieces,detectionOrder);
+}
+// Alle platztreuen Operationen der sichtbaren Linien und Farben. Auch ein
+// geteiltes Randstück wird aus beiden Seiten der Naht zusammengesetzt.
+function hexGridType(p,board){
+  if(!p.isometries){
+    p.isometries=d6.flatMap((m,k)=>p.places.translations.map(t=>{
+      const op=[...m.slice(0,4),...t];
+      return {k,op,t:point(...t.map(BigInt)),moves:p.sites.map((_,i)=>p.places.move(i,op))};
+    }));
+  }
+  const found=[];
+  for(const a of p.isometries){
+    if(!a.moves.every(([j,t],i)=>p.interior(i,board[i],t)===p.interior(j,board[j],0)))continue;
+    if(!a.moves.every(([j,t],i)=>p.interior(i,board[i],t,true)===p.interior(j,board[j],0,true)) &&
+       !(a.boundary??=hexBoundaryCheck(p,[a.op]))(board))continue;
+    found.push(a);
+  }
+  return hexClass(found,p.n);
+}
+const hexPointSizes={p1:1,p2:2,pm:2,pg:2,cm:2,p3:3,pmm:4,pmg:4,pgg:4,cmm:4,p3m1:6,p31m:6,p6:6,p6m:12};
+const hexTypeTie={pm:0,pg:0,pmm:0,pgg:0,pmg:0,cm:1,cmm:1,p31m:0,p3m1:0};
+function hexRank(wanted,variant){
+  if(wanted===variant)return 0;
+  const g=variant.split('_')[0];
+  return (hexPointSizes[g]||24)*10+(hexTypeTie[g]||0);
+}
+// Eine zusätzliche Translation kann den Bravais-Typ ändern, jedoch keine
+// vorhandene Drehung oder reine Spiegelachse aufheben.
+function hexRankBound(id,grid){
+  const g=grid.split('_')[0],wanted=id.split('_')[0];
+  if(hexPointSizes[g]>hexPointSizes[wanted] ||
+     (wanted==='pg'&&['pm','cm'].includes(g)) ||
+     (['pmg','pgg'].includes(wanted)&&['pmm','cmm'].includes(g)) ||
+     (wanted==='pgg'&&g==='pmg')){
+    return hexPointSizes[g]*10;
+  }
+  return 0;
+}
+function hexPreferred(p,id,seed,free){
+  const cache=p.ranks??=new Map(),types=p.imageTypes??=new Map();
+  // Aufwand für das Rasterinventar wächst quadratisch mit der Platzanzahl.
+  // Auch ohne Inventar kann ein unmittelbar exakter Zeuge benutzt werden.
+  if(p.n>4){
+    const first=hexSolve(p,id,5,free);
+    first.variant=hexImageType(p,first);
+    if(first.variant===id)return {...first,stage:first.anchor.some(Boolean)?3:1};
+    throw Error('limit');
+  }
+  const rankingKey=[id,free].join(),reasons=[];
+  function scan(shifted,onlyExact=false){
+    let pool=[],score=Infinity,expensive=0;
+    const pass={shifted,visit(item){
+      const key=item.board.join();
+      let info=types.get(key);
+      if(!info){info={grid:hexGridType(p,item.board)};types.set(key,info);}
+      const bound=hexRankBound(id,info.grid);
+      if(bound>=score||onlyExact&&bound>0)return false;
+      // Eine vollständige Vektorklassifikation ist wesentlich teurer als
+      // eine Orbitbelegung. Das feste Budget zählt logische Abfragen auch
+      // bei Cachetreffern, damit die Reihenfolge der UI-Bedienung egal ist.
+      if(++expensive>Math.max(32,Math.floor(480/p.n/p.n)))throw Error('limit');
+      info.variant??=hexImageType(p,item);
+      const rank=hexRank(id,info.variant);
+      if(!onlyExact||!rank){
+        if(rank<score){pool=[];score=rank;}
+        if(rank===score && pool.length<12)pool.push({...item,variant:info.variant,stage:(shifted?3:1)+Number(rank>0)});
+      }
+      return rank===0;
+    }};
+    hexSolve(p,id,5,free,false,pass);
+    if(!pool.length)reasons.push(pass.reason);
+    return pool;
+  }
+  let ranked=cache.get(rankingKey);
+  if(!ranked){
+    try{
+      let pool=scan(false);
+      if(!pool.length)pool=scan(true);
+      if(!pool.length)throw Error(reasons.includes('composition')?'composition':reasons.includes('seam')?'seam':'fixed');
+      let alternate;
+      if(pool[0].stage===2){
+        try{alternate=scan(true,true)[0]?.anchor;}catch(e){if(e.message!=='limit')throw e;}
+      }
+      ranked={pool,alternate};
+    }catch(e){ranked=e.message;}
+    cache.set(rankingKey,ranked);
+  }
+  if(typeof ranked==='string')throw Error(ranked);
+  let chosen=ranked.pool[Math.floor(rng(seed)()*ranked.pool.length)];
+  // Nach der seedunabhängigen Stufenentscheidung zusätzliche Belegungen
+  // derselben Stufe versuchen. Ein verworfener Versuch ändert den Status nie.
+  if(seed!==5 && chosen.stage%2===1){
+    try{hexSolve(p,id,seed,free,false,{shifted:chosen.stage===3,visit(item){
+      const key=item.board.join();
+      let info=types.get(key);
+      if(!info){info={grid:hexGridType(p,item.board)};types.set(key,info);}
+      if(!hexRankBound(id,info.grid))info.variant??=hexImageType(p,item);
+      if(info.variant===id)chosen={...item,variant:id,stage:chosen.stage};
+      return true;
+    }});}catch(e){if(e.message!=='limit')throw e;}
+  }
+  return {...chosen,shiftedAnchor:ranked.alternate};
+}
+function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
+  const start=performance.now(),solution=hexPreferred(problem,id,seed,free);
+  const searchMs=performance.now()-start,layer=hexWrite(sheet,problem,solution);
+  const variant=solution.variant;
+  const radius=Math.hypot(sheet.outerCorners[0].x-sheet.centroid.x,sheet.outerCorners[0].y-sheet.centroid.y);
+  layer.quarterResult={detected:variant.split('_')[0],variant,searchMs,places:6*n*n,
+    stage:solution.stage, anchor:solution.anchor, offset:radius*Math.sqrt(hexNorm2(solution.anchor))/6,
+    shiftedExact:solution.shiftedAnchor && radius*Math.sqrt(hexNorm2(solution.shiftedAnchor))/6};
   return layer;
 }
 
@@ -1582,7 +1834,7 @@ function sync(){
         for(const candidate of squareGroups){
           if(candidate===state.group || state.availability[candidate])continue;
           try {
-            solveQuarter(state.problem.states,candidate,size,state.seed,!!state.free,state.problem.composite.invariant);
+            solveSquareMinimum(state.problem.states,candidate,size,state.seed,!!state.free,state.problem.composite.invariant);
             state.availability[candidate]='ok';
           } catch(e){state.availability[candidate]=e.message;}
         }

@@ -27,7 +27,7 @@
     const ordered=axes.slice(start).concat(axes.slice(0,start)).map(axis=>makeId(family,axis));
     return ordered.find(id=>reason(id)==='ok')||ordered.find(id=>!isImpossible(reason(id)))||ordered[0];
   }
-  function hexReason(code){return ({composition:'truchet.hexComposition',seam:'truchet.hexSeam',capacity:'truchet.hexCapacity'})[code]||reasons[code]||'truchet.unverified';}
+  function hexReason(code){return ({limit:'truchet.hexSearchLimit',composition:'truchet.hexComposition',seam:'truchet.hexSeam',capacity:'truchet.hexCapacity'})[code]||reasons[code]||'truchet.unverified';}
   function selectFamily(family){
     const id=best(family,lastAxis);
     if(id.includes('_'))lastAxis=id.split('_')[1];
@@ -58,13 +58,22 @@
   function description(id){
     const [g,a]=id.split('_');
     if(currentShape==='hex'){
-      const point={p1:'C1',pm:'D1',p3:'C3',p6m:'D6'}[g];
-      return [id,point,...(a?[UI.t('truchet.mirrorAxis')+' '+hexAxis(a)]:[]),UI.t(hexReason(reason(id)))].join(' · ');
+      const point=({p1:'C1',p2:'C2',p3:'C3',p6:'C6',pm:'D1',pg:'D1',cm:'D1',p3m1:'D3',p31m:'D3',p6m:'D6'})[g]||'D2';
+      const text=[id,point,...hexAxes(g,a).map(([dir,glide])=>
+        UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+hexAxis(dir)),UI.t(hexReason(reason(id)))];
+      if(['pm','pg','pmm','pmg','pgg'].includes(g))text.push(UI.t('truchet.hexSubgroup'));
+      const s=Truchet.state, result=s.group===id && !s.error && s.layer?.quarterResult;
+      if(result){
+        text.push(id+' → '+result.variant);
+        if(result.offset>0)text.push(UI.t('truchet.hexOffset',{value:+result.offset.toFixed(2)}));
+        if(result.shiftedExact>0)text.push(UI.t('truchet.hexShiftedExact',{value:+result.shiftedExact.toFixed(2)}));
+      }
+      return text.join(' · ');
     }
     const point=({p1:'C1',p2:'C2',p4:'C4',p4m:'D4',p4g:'D4',pm:'D1',pg:'D1',cm:'D1'})[g]||'D2';
     const dirs=g==='p4m'?['h','v','d1','d2'].map(d=>[d,false]):axesFor(g,a);
     const parts=[id,point,...dirs.map(([d,glide])=>UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+UI.t(axisText[d]))];
-    if(dirs.some(([,glide])=>glide))parts.push(UI.t('truchet.evenSize'));
+
     parts.push(UI.t(reasons[reason(id)]||'truchet.unverified'));
     return parts.join(' · ');
   }
@@ -75,8 +84,18 @@
     return ((base+Number(a.slice(1)))%180+180)%180;
   }
   function hexAxis(a){return UI.t('truchet.hexDirection',{value:hexAngle(a)});}
+  function hexAxes(family,axis){
+    const dirs=Truchet.hexFamilies.pm, k=dirs.indexOf(axis);
+    if(family==='p6m')return dirs.map(d=>[d,false]);
+    if(family==='p3m1'||family==='p31m')return dirs.filter((_,i)=>i%2===Number(axis==='B')).map(d=>[d,false]);
+    if(k<0)return [];
+    const result=[[axis,family==='pg'||family==='pgg']];
+    if(['pmm','pmg','pgg','cmm'].includes(family))result.push([dirs[(k+3)%6],family==='pmg'||family==='pgg']);
+    return result;
+  }
   function drawAxes(g,a){
-    if(currentShape==='hex')return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 3h10l5 9-5 9H7l-5-9z"/><path stroke-width="2" d="M2 12h20" transform="rotate('+hexAngle(a)+' 12 12)"/></svg>';
+    if(currentShape==='hex')return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M7 3h10l5 9-5 9H7l-5-9z"/>'+
+      hexAxes(g,a).map(([dir,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="M2 12h20" transform="rotate('+hexAngle(dir)+' 12 12)"/>').join('')+'</svg>';
     const paths={h:'M2 12h20',v:'M12 2v20',d1:'M2 2l20 20',d2:'M2 22L22 2'};
     return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="2" width="20" height="20"/>'+
       axesFor(g,a).map(([d,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="'+paths[d]+'"/>').join('')+'</svg>';

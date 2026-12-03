@@ -1,0 +1,74 @@
+{
+  "p1": {
+    "1": 36,
+    "2": 12
+  },
+  "p2": {
+    "2": 24,
+    "composition": 12,
+    "1": 12
+  },
+  "pm": {
+    "2": 144,
+    "composition": 108,
+    "limit": 36
+  },
+  "pg": {
+    "2": 144,
+    "composition": 108,
+    "limit": 36
+  },
+  "cm": {
+    "2": 108,
+    "composition": 108,
+    "1": 72
+  },
+  "pmm": {
+    "composition": 72,
+    "2": 54,
+    "1": 18
+  },
+  "pmg": {
+    "composition": 144,
+    "2": 144,
+    "zusätzlich exakt versetzt": 36
+  },
+  "pgg": {
+    "composition": 72,
+    "2": 54,
+    "1": 12,
+    "limit": 6
+  },
+  "cmm": {
+    "composition": 72,
+    "2": 36,
+    "1": 36
+  },
+  "p3": {
+    "1": 24,
+    "composition": 12,
+    "2": 12
+  },
+  "p3m1": {
+    "1": 36,
+    "fixed": 12,
+    "composition": 24,
+    "2": 24
+  },
+  "p31m": {
+    "2": 54,
+    "fixed": 12,
+    "composition": 24,
+    "1": 6
+  },
+  "p6": {
+    "1": 24,
+    "composition": 12,
+    "2": 12
+  },
+  "p6m": {
+    "fixed": 12,
+    "composition": 12,
+    "1": 24
+  }
+}
