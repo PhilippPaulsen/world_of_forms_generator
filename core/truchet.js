@@ -1768,7 +1768,7 @@ function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
   return layer;
 }
 
-const triangleFamilies={p1:[''],pmm:hexPairs,p6:[''],p6m:['']};
+const triangleFamilies={p1:[''],p2:[''],pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,p6:[''],p6m:['']};
 const triangleGroups=Object.entries(triangleFamilies).flatMap(([g,ds])=>ds.map(d=>d?g+'_'+d:g));
 const triangleMod=(p,m)=>p.map(x=>mod(x,m));
 function triangleProblem(sheet,size){
@@ -1796,19 +1796,35 @@ function triangleProblem(sheet,size){
   function* generators(group){
     const flip=[-1,0,0,-1,n,n];
     if(group==='p1'){yield {ops:[flip],anchor:[0,0]};return;}
-    const [family,axis]=group.split('_'),r=family==='pmm'?d6[6]:d6[2];
-    const mirror=family==='pmm'?d6[2*hexPairs.indexOf(axis)+1]:d6[1];
-    const anchors=[];
+    const [family,axis]=group.split('_'),sixfold=family==='p6'||family==='p6m';
+    // Halbwendungsfamilien (p2, pmm, cmm, pmg, pgg) drehen um d6[6]; p6 und p6m um 60°.
+    const r=sixfold?d6[2]:d6[6];
+    const k=Math.max(0,hexDirections.indexOf(axis)),mirror=sixfold?d6[1]:d6[2*k+1];
+    // pmg: reine Spiegelachse, pgg: Gleitachse. Ganzzahlige Verschiebungen t liefern alle Lagen modulo n.
+    // Gleitregel: Die Achse einer Gleitspiegelung hat Verschiebung ≠ 0 entlang der Achse, 2v = (I+M)t ist ein Gitterverschiebung ganzer Maschen.
+    const lifts=[];
+    if(family==='pmg'||family==='pgg')for(let x=-n;x<=n;x++)for(let y=-n;y<=n;y++){
+      const along=plus([x,y],act([...mirror.slice(0,4),0,0],[x,y])),pure=!along[0]&&!along[1];
+      if(family==='pmg'?pure:!pure)lifts.push([...mirror.slice(0,4),x,y]);
+    }
+    const anchors=[],seen=new Set();
     for(let i=0;i<6*n;i++)for(let j=0;j<6*n;j++){
       const c=[i,j],around=m=>[...m.slice(0,4),...minus(c,act(m,c)).map(x=>x/6)];
-      const ops=family==='p6'?[around(r)]:[around(r),around(mirror)];
-      if(!ops.every(op=>op.every(Number.isInteger)))continue;
+      const turn=around(r);
+      const others=family==='p2'||family==='p6'?[null]:lifts.length?lifts:[around(mirror)];
+      if(!turn.every(Number.isInteger))continue;
       let delta;
       for(const x of [-1,0,1])for(const y of [-1,0,1]){
         const v=[i-mid+6*n*x,j-mid+6*n*y];
         if(!delta||hexNorm2(v)<hexNorm2(delta))delta=v;
       }
-      anchors.push({ops:[flip,...ops],anchor:delta});
+      for(const m of others){
+        const ops=m?[turn,m]:[turn];
+        if(!ops.every(op=>op.every(Number.isInteger)))continue;
+        const key=ops.map(op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)].join()).join('|');
+        if(lifts.length){if(seen.has(key))continue;seen.add(key);}
+        anchors.push({ops:[flip,...ops],anchor:delta});
+      }
     }
     anchors.sort((a,b)=>hexNorm2(a.anchor)-hexNorm2(b.anchor));
     yield* anchors;
@@ -2218,7 +2234,7 @@ function sync(){
 }
 function configure(patch){
   if(patch.enabled===false){stopWorker();if(state)park();state=null;cacheClear();return;}
-  if(!state)state={group:currentShape==='hex'&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
+  if(!state)state={group:(currentShape==='hex'||currentShape==='triangle')&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
   if(patch.useWorker)state.useWorker=true;
   if(Number.isSafeInteger(patch.triangleSize)&&patch.triangleSize>=1)state.triangleSize=patch.triangleSize;
   if (Number.isSafeInteger(patch.hexSize)&&patch.hexSize>=1)state.hexSize=patch.hexSize;

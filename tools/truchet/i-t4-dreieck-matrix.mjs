@@ -22,7 +22,7 @@ function check(patch){
 }
 try{
   await tab.send('Network.enable');await tab.send('Network.setCacheDisabled',{cacheDisabled:true});
-  for(const motif of series!=='kern'?['kanten']:['drehling','frei','schraeg','asymmetrisch']){
+  for(const motif of !series.startsWith('kern')?['kanten']:['drehling','frei','schraeg','asymmetrisch']){
     await tab.send('Page.navigate',{url:'http://127.0.0.1:'+app+'/index.html?mode=advanced&v=2&shape=triangle&ordnung=10&lage=1'});
     for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,60));if(await tab.evaluate('!!window.layerApi'))break;}
     const f=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-triangle-'+(motif==='drehling'?'drehling':'frei')+'.json',import.meta.url)));
@@ -36,7 +36,7 @@ try{
       connections=[[0,1],[1,2],[2,0],[3,4],[4,5],[5,3]].map(e=>e.map(i=>ids[i]));
       symmetryMode='none';faceAssignmentsFor('base').clear();redraw();
     })()`);
-    for(const n of series==='groessen'?[3,4,6,8]:[1,2])for(const free of series==='groessen'?[true]:[false,true])for(const g of ['p1','pmm_a0','pmm_b30','pmm_a60','p6','p6m'])for(const seed of series==='groessen'?[5]:[5,17,31]){
+    for(const n of series==='groessen'?[3,4,6,8]:[1,2])for(const free of series==='groessen'?[true]:[false,true])for(const g of series.endsWith('2b')?['p2','pgg_a0','pgg_b30','pgg_a60','cmm_a0','cmm_b30','cmm_a60','pmg_a0','pmg_b30','pmg_a60','pmg_b90','pmg_a120','pmg_b150']:['p1','pmm_a0','pmm_b30','pmm_a60','p6','p6m'])for(const seed of series==='groessen'?[5]:[5,17,31]){
       const row=await tab.evaluate('('+check+')('+JSON.stringify({enabled:true,quarterOnSquare:true,group:g,triangleSize:n,free,seed})+')');
       for(const field of ['total','layer'])if(row[field]){
         const bytes=row[field],id=createHash('sha256').update(bytes).digest('hex');

@@ -47,15 +47,26 @@ def verify(folder,row,key):
                 if g.contains(local):return tag
             return '#ffffff'
         raise ValueError('Kein Repräsentant')
-    g=row['g'];ops=([6,1+2*['pmm_a0','pmm_b30','pmm_a60'].index(g)] if g.startswith('pmm') else
-                    [2,1] if g=='p6m' else [2] if g=='p6' else [])
+    g=row['g'];dirs=['a0','b30','a60','b90','a120','b150'];family,_,axis=g.partition('_')
+    ops=([6,1+2*['pmm_a0','pmm_b30','pmm_a60'].index(g)] if g.startswith('pmm') else
+         [2,1] if g=='p6m' else [2] if g=='p6' else [])
+    # I-T4 2b: Halbwendung am Anker; cmm wie pmm mit Achse durch den Anker; pmg/pgg: Achse bzw. Gleitachse aus den vom SVG erkannten Operationen.
+    if family=='p2':ops=[6]
+    if family=='cmm':ops=[6,1+2*dirs.index(axis)]
+    if family in ('pmg','pgg'):ops=[6]
     if g=='p1':
         shift=-2*(row['n']//3)
         origin=(shift+m/2,shift+m/2);ops=[6]
     failures=[];checked=0
-    for k in ops:
-        matrix=v.D6[k];t=v.sub(origin,v.mul(matrix,origin))
-        if not any(j==k and dist(v.fold(t,m),v.fold(q,m))<.0004 for j,q in result['ops']):failures.append('Anker '+str(k))
+    todo=[(k,v.sub(origin,v.mul(v.D6[k],origin)),True) for k in ops]
+    if family in ('pmg','pgg'):
+        mk=1+2*dirs.index(axis);lifts=[q for j,q in result['ops'] if j==mk]
+        if not lifts:failures.append('Achse fehlt')
+        # Gleitregel: reine Spiegelung (pmg) bzw. echte Gleitspiegelung (pgg) in dieser Richtung.
+        todo+=[(mk,q,False) for q in lifts]
+    for k,t,anchored in todo:
+        matrix=v.D6[k]
+        if anchored and not any(j==k and dist(v.fold(t,m),v.fold(q,m))<.0004 for j,q in result['ops']):failures.append('Anker '+str(k))
         for i in range(24):
             for j in range(24):
                 p=((i+.271)*m/24,(j+.613)*m/24)
@@ -76,6 +87,8 @@ if __name__=='__main__':
                 res={}
                 for field in ('total','layer'):
                     ident=(field,r[field],r['n'],r['g'],tuple(r['anchor']))
-                    if ident not in cache:cache[ident]=verify(directory,r,field)
+                    if ident not in cache:
+                        try:cache[ident]=verify(directory,r,field)
+                        except ValueError as e:cache[ident]={'group':None,'skipped':str(e)}
                     res[field]=cache[ident]
                 stream.write(json.dumps({**r,**{'detector':res,'file':path.name}})+'\n');stream.flush()

@@ -1,0 +1,237 @@
+{
+ "ordnung": 3,
+ "lage": 1,
+ "baseSize": 5,
+ "seed": 5,
+ "hinweis": "Zufallsmotive (I-T4 2b), je Gruppe ein Motiv, das diese Gruppe exakt erreicht (erkannt = gew\u00e4hlt).",
+ "groups": {
+  "p2": {
+   "edges": [
+    [
+     5,
+     3
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     2,
+     5
+    ]
+   ],
+   "n": 1,
+   "free": false
+  },
+  "pmm_a0": {
+   "edges": [
+    [
+     3,
+     6
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmm_b30": {
+   "edges": [
+    [
+     2,
+     3
+    ],
+    [
+     4,
+     6
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmm_a60": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 1,
+   "free": false
+  },
+  "pmg_a0": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmg_b30": {
+   "edges": [
+    [
+     2,
+     3
+    ],
+    [
+     4,
+     6
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmg_a60": {
+   "edges": [
+    [
+     3,
+     6
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmg_b90": {
+   "edges": [
+    [
+     1,
+     2
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmg_a120": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pmg_b150": {
+   "edges": [
+    [
+     3,
+     6
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pgg_a0": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pgg_b30": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "pgg_a60": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 2,
+   "free": false
+  },
+  "cmm_a0": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 1,
+   "free": false
+  },
+  "cmm_b30": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 1,
+   "free": false
+  },
+  "cmm_a60": {
+   "edges": [
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "n": 1,
+   "free": false
+  }
+ }
+}
