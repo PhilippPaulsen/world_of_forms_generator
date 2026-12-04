@@ -15,6 +15,7 @@ Umgesetzt ist nicht wörtlich „Ecke 0 der Ebene + Anker“, sondern **Schwerpu
 - Grund: Die Drehprobe am Bild (126 Fälle, 60°/180°-Abgleich mit Offset-Suche) zeigt: Modell „Schwerpunkt + Basisvektoren“ → Restabweichung ≤ 1 px in **126/126**. Das WIP (Ebenenvektoren) → bis 14 px (Suchgrenze), nur 5/126 zentriert. „Ecke 0 + Anker“ passt nur, wenn n durch 3 teilbar ist (dann sind beide Formeln dieselbe Zahl); bei den übrigen n liegt es daneben.
 - Gleichung: Schwerpunkt der Ebene = Ecke 0 + (4n/12)·(Summe der Basisvektoren). Für n = 3, 6 fällt das mit deiner Regel zusammen (Messpunkt p6, n = 3, Anker (−4,−4): y ≈ 39, Ecke 0 → 40).
 - p1: Anker = Schwerpunkt der sichtbaren Ausgangsmasche, nicht [0,0]. Vektor bei Basisgröße 5: (0, −17,32) für n = 1 wie vorgegeben; weitere Größen (0, −10,83) und (0, −21,65) bei Basisgrößen 4 bzw. 8 (7 Fälle je Größe/n, alle `kind: centroid`).
+- **Entscheidung Philipp/Planer: bestätigt.** Die Regel steht als Kommentar in `viewAnchor()` (reiner Kommentar, kein Verhaltenswechsel).
 - Falls du trotzdem die wörtliche Regel willst, ist es eine Zeile in `viewAnchor()`; sie würde bei n ∉ {3,6} das Drehzentrum verfehlen.
 
 ## 3 · Nachweise

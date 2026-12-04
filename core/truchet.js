@@ -2002,6 +2002,8 @@ function viewAnchor(){
   const layer=state.layer,result=layer.quarterResult;
   if(!layer.isTruchet || !result)return null;
   let dx=0,dy=0,kind='element';
+  // Dreieck: gemessene Regel (Drehprobe, 126/126 Fälle ≤ 1 px): Schwerpunkt der Ebene + (u·(b−a)+v·(c−a))/12 mit den Ecken der Basismasche.
+  // „Ecke 0 der Ebene + Anker“ ist nur der Spezialfall für n durch 3 teilbar (dort identisch), kein allgemeines Gesetz.
   if(layer.shape==='triangle'&&result.anchor){
     if(state.group==='p1'){
       kind='centroid';
