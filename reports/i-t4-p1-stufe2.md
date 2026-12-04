@@ -85,7 +85,7 @@ Hex-Szene: `http://127.0.0.1:18775/index.html?mode=advanced&lang=de&v=2&shape=he
 Hinweis: Unmittelbar nach dem Einschalten kann der erste Seedwechsel einmal rechnen (Basisflächen werden beim ersten Zeichnen angelegt); danach schnell.
 
 ## 6 · Offene Punkte
-- **Nicht in `feature/truchet-quarter` übernommen/gepusht** über die Commits hinaus: nichts gemergt, kein Push. (Die Arbeit liegt, wie die Ergänzung verlangte, direkt auf `feature/truchet-quarter`.)
+- Die Arbeit liegt (wie in der Ergänzung verlangt) direkt auf `feature/truchet-quarter`; nichts gepusht, gemergt oder rebased.
 - Nachweis-Beschleunigung: nur Plan, Freigabe offen.
 - Im ersten synchronen Matrixlauf traten bei 504 Zeilen „reading 'x'“-Fehler auf, die sich nicht reproduzieren ließen (Abschnitt 2).
 - Prüfwerkzeuge: `TRUCHET_WORKER=1` lässt die Matrizen im Worker laufen; Referenzcheckout `8a7cf875` liegt als abgetrennter Worktree im Scratchpad (nicht im Repo-Branch).
