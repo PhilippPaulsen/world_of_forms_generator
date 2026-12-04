@@ -62,9 +62,10 @@
       const point=({p1:'C1',p2:'C2',p3:'C3',p6:'C6',pm:'D1',pg:'D1',cm:'D1',p3m1:'D3',p31m:'D3',p6m:'D6'})[g]||'D2';
       const text=[id,point,...hexAxes(g,a).map(([dir,glide])=>
         UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+hexAxis(dir)),UI.t(hexReason(reason(id)))];
-      if(currentShape==='triangle')text.push(UI.t('truchet.triangleAnchor'));
-      if(['pm','pg','pmm','pmg','pgg'].includes(g))text.push(UI.t('truchet.hexSubgroup'));
       const s=Truchet.state, result=s.group===id && !s.error && s.layer?.quarterResult;
+      // Mit Ergebnis nennen die Zeilen unten den tatsächlich verwendeten Anker; ohne Ergebnis gilt die allgemeine Regel.
+      if(currentShape==='triangle'&&!result)text.push(UI.t('truchet.triangleAnchor'));
+      if(['pm','pg','pmm','pmg','pgg'].includes(g))text.push(UI.t('truchet.hexSubgroup'));
       if(result){
         text.push(id+' → '+result.variant);
         if(result.offset>0)text.push(UI.t('truchet.hexOffset',{value:+result.offset.toFixed(2)}));
