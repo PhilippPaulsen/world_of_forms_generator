@@ -1267,7 +1267,7 @@ function trianglePaint(source,states,sites,frameOf){
     if(!interiors.has(id)){
       const trace=data=>{
         const atoms=full?data:data.filter(({e,tag})=>tag!=='line'||!triBounds.some(l=>e.every(p=>sideOf(p,l)===0n)));
-        return hexTrace(movedTrace(atoms,triMaps[turn],[0n,0n,1n]),3).key;
+        return hexTrace(movedTrace(atoms,triMaps[turn],[0n,0n,1n]),3,true).key;
       };
       const drawn=pieces(i,k),canvas=trace(drawn),svg=drawn.covered.length?trace(svgPieces(i,k)):canvas;
       interiors.set(id,canvas===svg?canvas:JSON.stringify([canvas,svg]));
@@ -1286,33 +1286,105 @@ function bezout(a,b){
 // Jeder periodische Linienträger wird auf eine feste Parallele verschoben.
 // Darauf werden gerichtete Intervalle (Farbränder) bzw. Vereinigungen (Linien)
 // modulo der kürzesten parallelen Periode zusammengeführt, auch über die Naht.
-function hexTrace(primitives,n){
-  const carriers=new Map();
-  for(const {e:[p,q],tag,weight} of primitives){
-    const h=vectorProduct(p,q),k=gcd(h[0],h[1])*(h[0]<0n||h[0]===0n&&h[1]<0n?-1n:1n);
-    if(!k)continue;
-    const A=h[0]/k,B=h[1]/k,N=BigInt(n);
-    const [g,a,b]=bezout((A+B)*N,(-A+2n*B)*N);
-    const offset=rat(-h[2],k),c=ratMod(offset,g),d=(offset[0]*c[1]-c[0]*offset[1])/(g*offset[1]*c[1]);
-    const axis=B?0:1,span=3n*N*N*(B?B:A)/g,period=span<0n?-span:span;
-    const shift=d*(axis===0?a-b:a+2n*b)*N;
-    const id=[tag,A,B,c].join('|');
-    if(!carriers.has(id))carriers.set(id,new Map());
-    const events=carriers.get(id),forward=fracCmp(q,p,axis)>0;
-    const weightOnLine=tag==='line'?1:forward?weight:-weight;
-    function event(t,w){
-      const key=t.join('/');if(!events.has(key))events.set(key,{t,v:0});
-      events.get(key).v+=w;
+// Die Größen eines Primitivs hängen nur vom Primitiv und von n ab. Sie werden je Primitivobjekt einmal berechnet und wiederverwendet
+// (WeakMap: die Einträge leben so lange wie die Primitive des Problemobjekts). Träger und Ereignisse werden zu ganzen Zahlen
+// verdichtet, die Summen je Träger bilden ganzzahlige Zähler. Rechnung, Ergebnisse und Reihenfolge der Träger unverändert.
+let traceMemo=new WeakMap(),movedMemo=new WeakMap(),movedPartMemo=new WeakMap(),memoCount=0,memoReset=false;
+const MEMO_LIMIT=400000;
+let carrierIds=new Map(),carrierNames=[],eventIds=new Map(),eventTimes=[];
+function memoTick(){if(++memoCount>MEMO_LIMIT)memoReset=true;}
+// Zurücksetzen nur zwischen zwei Aufrufen, nie mitten in einer Spur (die Zahlen müssen zu den Datensätzen passen).
+function memoClear(){
+  traceMemo=new WeakMap();movedMemo=new WeakMap();movedPartMemo=new WeakMap();partMemo=new WeakMap();memoCount=0;memoReset=false;
+  carrierIds=new Map();carrierNames=[];eventIds=new Map();eventTimes=[];
+}
+function traceRecord(prim,n){
+  let per=traceMemo.get(prim);
+  if(!per){per=new Map();traceMemo.set(prim,per);}
+  let rec=per.get(n);
+  if(rec!==undefined)return rec;
+  rec=computeTraceRecord(prim,n);per.set(n,rec);memoTick();return rec;
+}
+function computeTraceRecord({e:[p,q],tag,weight},n){
+  const h=vectorProduct(p,q),k=gcd(h[0],h[1])*(h[0]<0n||h[0]===0n&&h[1]<0n?-1n:1n);
+  if(!k)return null;
+  const A=h[0]/k,B=h[1]/k,N=BigInt(n);
+  const [g,a,b]=bezout((A+B)*N,(-A+2n*B)*N);
+  const offset=rat(-h[2],k),c=ratMod(offset,g),d=(offset[0]*c[1]-c[0]*offset[1])/(g*offset[1]*c[1]);
+  const axis=B?0:1,span=3n*N*N*(B?B:A)/g,period=span<0n?-span:span;
+  const shift=d*(axis===0?a-b:a+2n*b)*N;
+  const name=[tag,A,B,c].join('|');
+  let cid=carrierIds.get(name);
+  if(cid===undefined){cid=carrierNames.length;carrierIds.set(name,cid);carrierNames.push(name);}
+  const forward=fracCmp(q,p,axis)>0;
+  const weightOnLine=tag==='line'?1:forward?weight:-weight;
+  const events=[];
+  const event=(t,w)=>{
+    const key=t.join('/');
+    let eid=eventIds.get(key);
+    if(eid===undefined){eid=eventTimes.length;eventIds.set(key,eid);eventTimes.push(t);}
+    events.push(eid,w);
+  };
+  const [start,end]=forward?[p,q]:[q,p];
+  const t=ratMod(rat(start[axis]-shift*start[2],start[2]),period);
+  const length=rat(end[axis]*start[2]-start[axis]*end[2],end[2]*start[2]);
+  const finish=rat(t[0]*length[1]+length[0]*t[1],t[1]*length[1]);
+  event(t,weightOnLine);
+  // Ein Teilstück liegt innerhalb einer einzelnen Unterkachel.
+  if(finish[0]>period*finish[1]){
+    event([period,1n],-weightOnLine);event([0n,1n],weightOnLine);event(ratMod(finish,period),-weightOnLine);
+  }else event(finish,-weightOnLine);
+  return {cid,events};
+}
+// Eine Teilmenge (die Primitive eines Platzes in einem Zustand) wird je n einmal zu Summen (Träger, Ereignis, Zähler) verdichtet.
+// Ein Primitivfeld mit `parts` (Liste solcher Teilmengen) wird teilmengenweise zusammengeführt, sonst Primitiv für Primitiv.
+let partMemo=new WeakMap();
+function partSums(part,n){
+  let per=partMemo.get(part);
+  if(!per){per=new Map();partMemo.set(part,per);}
+  let sums=per.get(n);
+  if(sums!==undefined)return sums;
+  const acc=new Map(),order=[];
+  for(const prim of part){
+    const rec=traceRecord(prim,n);
+    if(!rec)continue;
+    const ev=rec.events;
+    for(let j=0;j<ev.length;j+=2){
+      const key=rec.cid*4194304+ev[j];
+      if(!acc.has(key))order.push(rec.cid,ev[j],key);
+      acc.set(key,(acc.get(key)||0)+ev[j+1]);
     }
-    const [start,end]=forward?[p,q]:[q,p];
-    const t=ratMod(rat(start[axis]-shift*start[2],start[2]),period);
-    const length=rat(end[axis]*start[2]-start[axis]*end[2],end[2]*start[2]);
-    const finish=rat(t[0]*length[1]+length[0]*t[1],t[1]*length[1]);
-    event(t,weightOnLine);
-    // Ein Teilstück liegt innerhalb einer einzelnen Unterkachel.
-    if(finish[0]>period*finish[1]){
-      event([period,1n],-weightOnLine);event([0n,1n],weightOnLine);event(ratMod(finish,period),-weightOnLine);
-    }else event(finish,-weightOnLine);
+  }
+  const cids=[],eids=[],vs=[];
+  for(let j=0;j<order.length;j+=3){cids.push(order[j]);eids.push(order[j+1]);vs.push(acc.get(order[j+2]));}
+  sums={cids,eids,vs};per.set(n,sums);memoTick();return sums;
+}
+// keyOnly: nur der Schlüssel der Spur (Gleichheitsprüfungen); Eckpunkte und Träger werden dann nicht gebildet.
+function hexTrace(primitives,n,keyOnly=false){
+  if(memoReset)memoClear();
+  const byCarrier=[],order=[];
+  function add(cid,eid,v){
+    let counts=byCarrier[cid];
+    if(counts===undefined){counts=new Map();byCarrier[cid]=counts;order.push(cid);}
+    counts.set(eid,(counts.get(eid)||0)+v);
+  }
+  if(primitives.parts){
+    for(const part of primitives.parts){
+      const {cids,eids,vs}=partSums(part,n);
+      for(let j=0;j<cids.length;j++)add(cids[j],eids[j],vs[j]);
+    }
+  }else for(const prim of primitives){
+    const rec=traceRecord(prim,n);
+    if(!rec)continue;
+    const ev=rec.events;
+    for(let j=0;j<ev.length;j+=2)add(rec.cid,ev[j],ev[j+1]);
+  }
+  // Träger in der Reihenfolge des ersten Auftretens, Ereignisse je Träger mit ihrer Zeit; Summen 0 ändern die Spur nicht.
+  const carriers=new Map();
+  for(const cid of order){
+    const events=new Map();
+    for(const [eid,v] of byCarrier[cid])events.set(eid,{t:eventTimes[eid],v});
+    carriers.set(carrierNames[cid],events);
   }
   const traces=[],anchors=new Map(),supports=[];
   for(const [key,events] of carriers){
@@ -1323,6 +1395,7 @@ function hexTrace(primitives,n){
     }
     if(runs.length){
       traces.push(key+'='+runs.join(','));
+      if(keyOnly)continue;
       const [,as,bs,offset]=key.split('|'),A=BigInt(as),B=BigInt(bs),[c,w]=offset.split(',').map(BigInt);
       supports.push([A*w,B*w,-c]);
       const axis=B?0:1;
@@ -1350,10 +1423,30 @@ function hexFoldPoint(p,n){
   const a=floor(2n*x+y),b=floor(y-x);
   return point(x-N*(a-b)*w,y-N*(a+2n*b)*w,w);
 }
-function movedTrace(pieces,m,t){
+function movedPrim(prim,m,t,key){
+  let per=movedMemo.get(prim);
+  if(!per){per=new Map();movedMemo.set(prim,per);}
+  let out=per.get(key);
+  if(out!==undefined)return out;
   const move=p=>{const [x,y,w]=affine(p,m);return point(x*t[2]+t[0]*w,y*t[2]+t[1]*w,w*t[2]);};
   const det=m[0]*m[3]-m[1]*m[2];
-  return pieces.map(({e,tag,weight})=>({e:e.map(move),tag,weight:tag==='line'?1:weight*det}));
+  out={e:prim.e.map(move),tag:prim.tag,weight:prim.tag==='line'?1:prim.weight*det};
+  per.set(key,out);memoTick();return out;
+}
+function movedPart(part,m,t,key){
+  let per=movedPartMemo.get(part);
+  if(!per){per=new Map();movedPartMemo.set(part,per);}
+  let out=per.get(key);
+  if(out!==undefined)return out;
+  out=part.map(prim=>movedPrim(prim,m,t,key));per.set(key,out);memoTick();return out;
+}
+function movedTrace(pieces,m,t){
+  const key=m.join()+'|'+t.join();
+  if(pieces.parts){
+    const parts=pieces.parts.map(part=>movedPart(part,m,t,key));
+    const out=[].concat(...parts);out.parts=parts;return out;
+  }
+  return pieces.map(prim=>movedPrim(prim,m,t,key));
 }
 const pdiff=(a,b)=>point(a[0]*b[2]-b[0]*a[2],a[1]*b[2]-b[1]*a[2],a[2]*b[2]);
 const psum=(a,b)=>point(a[0]*b[2]+b[0]*a[2],a[1]*b[2]+b[1]*a[2],a[2]*b[2]);
@@ -1421,7 +1514,7 @@ function hexDetect(pieces,n){
     for(const dest of anchors){
       const t=hexFoldPoint(pdiff(dest,image[0]),n);
       if(!image.every(p=>keys.has(hexFoldPoint(psum(p,t),n).join())))continue;
-      if(hexTrace(movedTrace(pieces,d6[k],t),n).key===base.key)found.push({k,t});
+      if(hexTrace(movedTrace(pieces,d6[k],t),n,true).key===base.key)found.push({k,t});
     }
   }
   if(!found.some(({k})=>k===0))throw Error('partition');
@@ -1650,9 +1743,16 @@ function hexImageType(problem,solution){
       detectionOrder=d;break;
     }
   }
-  const pieces=selection.flatMap(i=>movedTrace(problem.svgPieces(i,solution.board[i]),problem.sites[i].op,[0n,0n,1n]));
-  const image=hexTrace(pieces,detectionOrder).key;
-  if(!solution.ops.every(op=>hexTrace(movedTrace(pieces,op,[0n,0n,1n]),detectionOrder).key===image))throw Error('witness');
+  const sited=problem.sitedPieces??=new Map();
+  const pieces=selection.flatMap(i=>{
+    const k=solution.board[i],key=i*100000+k;
+    let moved=sited.get(key);
+    if(!moved){moved=movedTrace(problem.svgPieces(i,k),problem.sites[i].op,[0n,0n,1n]);sited.set(key,moved);}
+    return moved;
+  });
+  pieces.parts=selection.map(i=>sited.get(i*100000+solution.board[i]));
+  const image=hexTrace(pieces,detectionOrder,true).key;
+  if(!solution.ops.every(op=>hexTrace(movedTrace(pieces,op,[0n,0n,1n]),detectionOrder,true).key===image))throw Error('witness');
   return hexDetect(pieces,detectionOrder);
 }
 // Alle platztreuen Operationen der sichtbaren Linien und Farben. Auch ein
