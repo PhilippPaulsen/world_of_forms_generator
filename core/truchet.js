@@ -940,7 +940,7 @@ function compileQuarter(sheet,group,seed,size,free=false,problem=quarterProblem(
   const layer=quarterWriting(sheet,problem.states,board,size);
   layer.trailOps=ops;
   const variant=problem.composite.detect(board);
-  layer.quarterResult={detected:variant.split('_')[0],variant,searchMs};
+  layer.quarterResult={detected:variant.split('_')[0],variant,searchMs,size};
   return layer;
 }
 
@@ -1970,6 +1970,68 @@ function sourceSheet(){
   return {shape:currentShape,gridSpec:baseGridSpecNow(),shapeSizeFactor,canvasW,canvasH,
     connections,nodes,centroid,outerCorners,symmetryMode};
 }
+// Quadrat: der Anker ist das Symmetrieelement der Zeugenoperationen (Drehzentrum vor Spiegel- oder Gleitachse), das der Zellmitte am nächsten liegt.
+function squareAnchor(ops,size){
+  const all=[I],seen=new Set([I.join()]),c=[size/2,size/2],eps=1e-9;
+  for(const a of all)for(const g of ops){
+    const p=product(g,a);p[4]=mod(p[4],size);p[5]=mod(p[5],size);
+    if(!seen.has(p.join())){seen.add(p.join());all.push(p);}
+    if(all.length>512)return null;
+  }
+  let rot=null,axis=null;
+  for(const [a,b,cc,d,e,f] of all)for(const k of [-1,0,1])for(const l of [-1,0,1]){
+    const t=[e+k*size,f+l*size],det=a*d-b*cc;
+    if(det>0){
+      const m=(1-a)*(1-d)-b*cc;
+      if(Math.abs(m)<eps)continue;
+      const x=[((1-d)*t[0]+b*t[1])/m,(cc*t[0]+(1-a)*t[1])/m],dist=Math.hypot(x[0]-c[0],x[1]-c[1]);
+      if(!rot||dist<rot.dist-eps)rot={x,dist};
+    }else{
+      let u=Math.abs(b)+Math.abs(1-a)>eps?[b,1-a]:[1-d,cc];
+      const len=Math.hypot(u[0],u[1]);if(len<eps)continue;u=[u[0]/len,u[1]/len];
+      const tp=t[0]*u[0]+t[1]*u[1],q=[(t[0]-tp*u[0])/2,(t[1]-tp*u[1])/2],cp=c[0]*u[0]+c[1]*u[1];
+      const x=[q[0]+cp*u[0],q[1]+cp*u[1]],dist=Math.hypot(x[0]-c[0],x[1]-c[1]);
+      if(!axis||dist<axis.dist-eps)axis={x,dist};
+    }
+  }
+  return (rot||axis)?.x||null;
+}
+// Ansichtsvektor = Canvas-Mitte − Anker. kind: 'element' (Drehzentrum bzw. Achse), 'centroid' (p1: Schwerpunkt der Ausgangsmasche, kein Element) oder 'cell' (Zellmitte, Anker [0,0] bei Hex).
+function viewAnchor(){
+  if(!state?.layer || state.restoring || typeof spatialMorph!=='undefined'&&spatialMorph.enabled)return null;
+  const layer=state.layer,result=layer.quarterResult;
+  if(!layer.isTruchet || !result)return null;
+  let dx=0,dy=0,kind='element';
+  if(layer.shape==='triangle'&&result.anchor){
+    if(state.group==='p1'){
+      kind='centroid';
+      dx=centroid.x-canvasW/2;dy=centroid.y-canvasH/2;
+    }else{
+      // Drehprobe am Bild (126/126, n = 1 bis 4): Anker = Mitte der Ebene + Ankerkoordinaten in den Seitenvektoren der BASISmasche (Zwölftel).
+      // Ecke 0 der Ebene + Anker trifft nur bei n = 3 und 6; die Mitte der Ebene liegt um 4n Zwölftel dahinter.
+      const [a,b,c]=outerCorners,o=layer.centroid,[u,v]=result.anchor;
+      dx=o.x+((b.x-a.x)*u+(c.x-a.x)*v)/12-canvasW/2;
+      dy=o.y+((b.y-a.y)*u+(c.y-a.y)*v)/12-canvasH/2;
+    }
+  }else if(layer.shape==='hex'&&result.anchor){
+    // Gleiche Abbildung wie hexSource().pix: Basis (Ecke 0 − Mitte, Ecke 1 − Mitte) der Ausgangsmasche, Sechstelzähler. |Vektor| = quarterResult.offset.
+    const [A,B]=outerCorners,C=centroid,[u,v]=result.anchor;
+    kind=state.group==='p1'?'centroid':'element';
+    dx=C.x+((A.x-C.x)*u+(B.x-C.x)*v)/6-canvasW/2;
+    dy=C.y+((A.y-C.y)*u+(B.y-C.y)*v)/6-canvasH/2;
+  }else if(layer.shape==='square'&&result.size&&layer.trailOps){
+    const m=squareAnchor(layer.trailOps,result.size);
+    if(m){
+      const [o,r,,bl]=layer.outerCorners,s=result.size,u=m[0]/s,v=m[1]/s;
+      dx=o.x+u*(r.x-o.x)+v*(bl.x-o.x)-canvasW/2;
+      dy=o.y+u*(r.y-o.y)+v*(bl.y-o.y)-canvasH/2;
+    }
+  }
+  const shift={x:-dx,y:-dy};
+  return {shift:Math.hypot(shift.x,shift.y)<1e-6?null:shift,kind};
+}
+function appliedViewShift(){return viewAnchor()?.shift||null;}
+function viewToModel(p){const shift=appliedViewShift();return shift?{x:p.x-shift.x,y:p.y-shift.y}:p;}
 function sourceKey(sheet){
   return JSON.stringify([sheet.gridSpec,sheet.connections,sheet.outerCorners,sheet.symmetryMode,
     sheet.shapeSizeFactor,sheet.nodes.filter(p=>p.free).map(p=>[p.id,p.x,p.y])]);
@@ -2187,13 +2249,15 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   }
   // Volle Strichbreite deckt auch quadratische Linienenden. Drei zusätzliche Gerätepixel für Kantenglättung.
   const pad=Math.max(2,weight,ctx.lineWidth);
-  const xMin=(-matrix.e-3)/matrix.a-pad-right+center.x;
-  const xMax=(canvas.width-matrix.e+3)/matrix.a+pad-left+center.x;
-  const yMin=(-matrix.f-3)/matrix.d-pad-bottom+center.y;
-  const yMax=(canvas.height-matrix.f+3)/matrix.d+pad-top+center.y;
+  // SVG-Sammler: die Matrix des Canvas enthält den Ansichtsvektor nicht, die Wurzelgruppe der SVG verschiebt ihn.
+  const sv=typeof svgPathCollector!=='undefined'&&svgPathCollector?appliedViewShift():null,sx=sv?sv.x:0,sy=sv?sv.y:0;
+  const xMin=(-matrix.e-sx-3)/matrix.a-pad-right+center.x;
+  const xMax=(canvas.width-matrix.e-sx+3)/matrix.a+pad-left+center.x;
+  const yMin=(-matrix.f-sy-3)/matrix.d-pad-bottom+center.y;
+  const yMax=(canvas.height-matrix.f-sy+3)/matrix.d+pad-top+center.y;
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,
+return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker();state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}}};
 })();

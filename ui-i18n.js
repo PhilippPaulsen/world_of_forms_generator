@@ -603,6 +603,8 @@
     'truchet.cancelled': {de:'Suche abgebrochen',en:'Search cancelled'},
     'truchet.syncFallback': {de:'Worker nicht verfügbar. Suche auf dem Hauptthread.',en:'Worker unavailable. Searching on the main thread.'},
     'truchet.hexSearchLimit': {de:'Nicht nachgewiesen: Die Suche konnte die vorrangige Stufe innerhalb des Rechenbudgets nicht entscheiden.',en:'Unverified: the search budget was reached before the higher-priority stage could be decided.'},
+    'truchet.viewElement': {de:'Ansicht zentriert auf das Symmetrieelement (Verschiebung {value} px)',en:'View centred on the symmetry element (shift {value} px)'},
+    'truchet.viewCentroid': {de:'Ansicht zentriert auf den Schwerpunkt der Ausgangsmasche, kein Symmetrieelement (Verschiebung {value} px)',en:'View centred on the centroid of the source cell, no symmetry element (shift {value} px)'},
     'truchet.hexOffset': {de:'Zentrum um {value} px versetzt',en:'Centre offset by {value} px'},
     'truchet.hexSubgroup': {de:'Die Hex-Perioden können weitere Symmetrien erzwingen. Die Anzeige nennt die erkannte Obergruppe.',en:'The hexagonal periods can force additional symmetries. The readout shows the detected supergroup.'},
     'truchet.hexDirection': {de:'{value}° im Uhrzeigersinn ab der Waagerechten',en:'{value}° clockwise from horizontal'},

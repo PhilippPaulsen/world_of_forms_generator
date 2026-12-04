@@ -535,6 +535,8 @@ function generateSVGString() {
     const svgName = svgPatternNameNow();
     if (svgName) svg += `  <title>${_xmlEscape(svgName)}</title>\n`;   // task 063: the name only, escaped; without a systematic name the SVG is byte-identical to before
     svg += `  <rect x="0" y="0" width="${w}" height="${h}" fill="${bgColor.trim() || '#ffffff'}" />\n`;
+    const viewShift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
+    if (viewShift) svg += `  <g transform="translate(${viewShift.x.toFixed(2)} ${viewShift.y.toFixed(2)})">\n`;
     // Task 035: face fills between background and lines; no group when no face was drawn (showFaces off: output unchanged).
     if (polys.length) {
         svg += `  <g stroke="none">\n`;
@@ -559,6 +561,7 @@ function generateSVGString() {
         nodes.forEach(nd => { const p = nodeWarp ? applyNetWarp(nodeWarp, nd) : nd; svg += `    <circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="3" />\n`; });
         svg += `  </g>\n`;
     }
+    if (viewShift) svg += `  </g>\n`;
     // Canvas frame, matching draw()'s rect(0,0,width,height) at strokeWeight(4).
     svg += `  <rect x="0" y="0" width="${w}" height="${h}" fill="none" stroke="${lineColor}" stroke-width="4" />\n`;
     svg += `</svg>\n`;

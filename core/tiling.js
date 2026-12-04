@@ -535,7 +535,8 @@ function latticeIJBoundsCovering(v1, v2, origin, rectCorners) {
 function coveredRectCorners() {
     if (closedNetActive()) return closedNetRectCorners();
     const m = maxLayerOffset();
-    const x0 = -m.x, y0 = -m.y, x1 = width + m.x, y1 = height + m.y;
+    const shift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
+    const x0 = -m.x - (shift?.x || 0), y0 = -m.y - (shift?.y || 0), x1 = width + m.x - (shift?.x || 0), y1 = height + m.y - (shift?.y || 0);
     return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 }
 

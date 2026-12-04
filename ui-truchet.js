@@ -68,6 +68,8 @@
       if(result){
         text.push(id+' → '+result.variant);
         if(result.offset>0)text.push(UI.t('truchet.hexOffset',{value:+result.offset.toFixed(2)}));
+        const anchor=Truchet.viewAnchor();
+        if(anchor)text.push(UI.t(anchor.kind==='centroid'?'truchet.viewCentroid':'truchet.viewElement',{value:anchor.shift?Math.round(anchor.shift.x*100)/100+' / '+Math.round(anchor.shift.y*100)/100:'0 / 0'}));
         if(result.shiftedExact>0)text.push(UI.t('truchet.hexShiftedExact',{value:+result.shiftedExact.toFixed(2)}));
       }
       return text.join(' · ');
