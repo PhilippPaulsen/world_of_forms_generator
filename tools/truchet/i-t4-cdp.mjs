@@ -26,3 +26,10 @@ export async function connect(debuggerUrl){
   }
   return {send,evaluate,close:async()=>{socket.close();await fetch(new URL('/json/close/'+tab.id,debuggerUrl));}};
 }
+
+// Optionaler Worker-Betrieb für die Matrizen: TRUCHET_WORKER=1 lässt jede Konfiguration im (dauerhaften) Worker rechnen
+// und wartet vor dem Auslesen auf das Ergebnis. Ohne die Variable bleibt alles synchron wie bisher.
+export const workerShim=process.env.TRUCHET_WORKER==='1'?`(()=>{window.__W=true;const c=Truchet.configure;
+ Truchet.configure=function(p){return c.call(this,p&&p.enabled!==false?{...p,useWorker:true}:p)};
+ window.__settle=async()=>{await new Promise(r=>setTimeout(r,0));for(let i=0;i<40000&&Truchet.state&&Truchet.state.phase&&Truchet.state.phase!=='cancelled';i++)await new Promise(r=>setTimeout(r,2));};})()`
+ :`window.__settle=async()=>{}`;

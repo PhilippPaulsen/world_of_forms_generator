@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
-import {connect} from './i-t4-cdp.mjs';
+import {connect,workerShim} from './i-t4-cdp.mjs';
 
 const [port,appPort,folder,motif,serie='kern']=process.argv.slice(2);
 const samples={lage1:[4,1,'43e,97e,98i,99c'],lage2:[2,2,'65a,75l,77c'],'hex-drehling':[10,1,'21a'],'hex-frei':[10,1,'21a']};
@@ -12,8 +12,8 @@ const tab=await connect(new URL('http://127.0.0.1:'+port));
 const file=path.join(folder,motif+'-'+serie+'.jsonl'),svgs=path.join(folder,'svg');
 fs.mkdirSync(svgs,{recursive:true});
 const done=new Set(fs.existsSync(file)?fs.readFileSync(file,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l).key):[]);
-function sample(patch) {
-  Truchet.configure(patch);redraw();
+async function sample(patch) {
+  Truchet.configure(patch);await window.__settle();redraw();
   const s=Truchet.state;
   if(s.error)return {status:s.error};
   const l=s.layer,r=l.quarterResult;
@@ -48,6 +48,7 @@ try{
  await tab.send('Emulation.setDeviceMetricsOverride',{width:1200,height:940,deviceScaleFactor:1,mobile:false});
  await tab.send('Page.navigate',{url:'http://127.0.0.1:'+appPort+'/index.html?mode=advanced&lang=de&v=2&shape=hex&ordnung='+ord+'&lage='+lage+'&group=6%2A&lines='+lines});
  for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,60));if(await tab.evaluate('!!window.layerApi && !!document.querySelector(".lt-truchet")'))break;}
+ await tab.evaluate(workerShim);
  if(motif.startsWith('hex-')){
    const f=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-'+motif+'.json',import.meta.url)));
    await tab.evaluate('projectGridSpec('+JSON.stringify(f.meta.grid)+');rebuildGrid("hex");window.symmetryUi.setCategory('+JSON.stringify(motif==='hex-frei'?'none':'drehling')+');symmetryMode='+JSON.stringify(f.meta.symmetryMode)+';connections='+JSON.stringify(f.geometry.edges)+';faceAssignmentsFor("base").clear();for(const a of '+JSON.stringify(f.meta.faceColoring.base)+')setFaceAssignment(faceAssignmentsFor("base"),a.trail,a);');

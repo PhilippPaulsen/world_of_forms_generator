@@ -9,7 +9,7 @@ import path from 'node:path';
 const evidence=process.argv[4];
 if(!evidence)throw Error('Ausgabeordner für lokale Rohdaten fehlt');
 fs.mkdirSync(evidence,{recursive:true});
-import {connect} from './i-t4-cdp.mjs';
+import {connect,workerShim} from './i-t4-cdp.mjs';
 const {send,evaluate,close}=await connect(debuggerUrl);
 function extract(svg,x,y,side){
   const primitives=[];
@@ -42,6 +42,7 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:1200,height:940,deviceScaleFactor:1,mobile:false});
  await send('Page.navigate',{url:origin+'/index.html?mode=advanced&lang=de&v=2&shape=square&ordnung=3&lage=1&group=4%2A&lines=21a'});
  for(let i=0;i<180;i++){await delay(60);if(await evaluate('!!window.layerApi && !!document.querySelector(".lt-truchet")'))break;}
+ await evaluate(workerShim);
  const fixture=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-square-drehling.json',import.meta.url)));
  await evaluate(`Truchet.configure({enabled:false});projectGridSpec(${JSON.stringify(fixture.meta.grid)});rebuildGrid('square');resizeBase(5);window.symmetryUi.setCategory('drehling');symmetryMode=${JSON.stringify(fixture.meta.symmetryMode)};showFaces=true;showNodes=false;lineStyle.visible=true;markerHidden=true;baseAutoFill=false;
  connections=${JSON.stringify(fixture.geometry.edges)};faceAssignmentsFor('base').clear();for(const a of ${JSON.stringify(fixture.meta.faceColoring.base)})setFaceAssignment(faceAssignmentsFor('base'),a.trail,a);window.sessionUi.shapeAndInputs();redraw();`);
@@ -50,7 +51,7 @@ try{
    for(const size of [2,4])for(const free of [false,true])for(const seed of [5,17,31]){
     let records=[];
     for(const variant of await evaluate('Truchet.squareGroups')){
-     await evaluate('Truchet.configure('+JSON.stringify({enabled:true,quarterOnSquare:true,quarterSize:size,free,seed,group:variant})+');redraw()');
+     await evaluate('(async()=>{Truchet.configure('+JSON.stringify({enabled:true,quarterOnSquare:true,quarterSize:size,free,seed,group:variant})+');await window.__settle();redraw()})()');
      const record=await evaluate('('+capture.toString()+')()');
      records.push(JSON.stringify({motif:'farbe',size,free,seed,variant,...record}));
     }

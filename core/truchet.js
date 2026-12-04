@@ -2112,9 +2112,23 @@ function cachePut(key,availability,layer,error){
   }
 }
 let pending=null;
-function stopWorker(){
-  if(pending)pending.terminate();
+// Dauerhafter Worker (Pool 1): bleibt nach einem fertigen Versuch am Leben, damit seine Zwischenergebnisse
+// für Seed-, Gruppen- und Wiederholungswechsel erhalten bleiben. Ende: Abbruch, Fehler, Truchet aus,
+// restore(), Formwechsel und 60 s Leerlauf.
+const WORKER_IDLE_MS=60000;
+let persist=null;
+function dropPersist(){
+  if(!persist)return;
+  clearTimeout(persist.timer);persist.worker.terminate();
+  if(pending===persist.worker)pending=null;
+  persist=null;
+}
+function stopWorker(all){
+  if(pending){
+    if(persist && pending===persist.worker)dropPersist();else pending.terminate();
+  }
   pending=null;
+  if(all)dropPersist();
 }
 function cancel(){
   if(!pending)return;
@@ -2146,36 +2160,48 @@ function startWorker(sheet,size,geometryKey,key){
     if(sheet.shape!=='square'&&showFaces&&baseAutoFill)faces.push(motifFacesOf(sheet,true));
     sheet.faceSnapshot=faces;
   }
-  let worker;
-  function failed(){
-    if(pending!==worker||owner!==state)return;
-    scheduleFallback(owner,key);
+  function failed(worker){
+    const ctx=persist&&persist.worker===worker?persist.ctx:null,busy=pending===worker;
+    if(persist&&persist.worker===worker)dropPersist();
+    if(busy&&ctx&&ctx.owner===state)scheduleFallback(ctx.owner,ctx.key);
   }
   try{
-    const source=new URL(scriptUrl || 'core/truchet.js',document.baseURI);
-    const url=new URL('truchet-worker.js',source);url.search=source.search;
-    worker=new Worker(url);
+    if(persist && persist.shape!==sheet.shape)dropPersist();
+    if(!persist){
+      const source=new URL(scriptUrl || 'core/truchet.js',document.baseURI);
+      const url=new URL('truchet-worker.js',source);url.search=source.search;
+      const worker=new Worker(url),P={worker,timer:0,seq:0,ctx:null,shape:sheet.shape};
+      worker.onerror=()=>failed(worker);
+      worker.onmessageerror=()=>failed(worker);
+      worker.onmessage=({data})=>{
+        const c=P.ctx;
+        // Späte Antworten früherer Versuche (andere laufende Nummer) und Antworten für einen anderen Zustand werden verworfen.
+        if(persist!==P||!c||data.seq!==c.seq||pending!==worker||c.owner!==state||c.owner.attempt!==c.key)return;
+        if(data.phase){c.owner.phase=data.phase;document.dispatchEvent(new Event('truchet-status'));return;}
+        if(data.failed){failed(worker);return;}
+        pending=null;P.ctx=null;
+        P.timer=setTimeout(()=>{if(persist===P&&pending!==worker)dropPersist();},WORKER_IDLE_MS);
+        const {owner,key,size}=c;
+        owner.phase='';owner.availability=data.availability;
+        if(size)cachePut(key,data.availability,data.error?null:data.layer,data.error||undefined);
+        if(data.error){owner.error=data.error;park();}
+        else{
+          const slot=additionalLayers.indexOf(owner.layer);
+          owner.layer=data.layer;owner.restoring=false;
+          if(slot>=0)additionalLayers.splice(slot,1,data.layer);
+          owner.applied={group:owner.group,seed:owner.seed};owner.error='';
+          if(slot<0)moveSheet(Math.min(owner.slot,additionalLayers.length),true);
+        }
+        redraw();
+      };
+      persist=P;
+    }
+    const P=persist,worker=P.worker;
+    clearTimeout(P.timer);
     pending=worker;
     owner.phase='prepare';
-    worker.onerror=failed;
-    worker.onmessageerror=failed;
-    worker.onmessage=({data})=>{
-      if(pending!==worker||owner!==state||owner.attempt!==key)return;
-      if(data.phase){owner.phase=data.phase;document.dispatchEvent(new Event('truchet-status'));return;}
-      if(data.failed){failed();return;}
-      stopWorker();owner.phase='';owner.availability=data.availability;
-      if(size)cachePut(key,data.availability,data.error?null:data.layer,data.error||undefined);
-      if(data.error){owner.error=data.error;park();}
-      else{
-        const slot=additionalLayers.indexOf(owner.layer);
-        owner.layer=data.layer;owner.restoring=false;
-        if(slot>=0)additionalLayers.splice(slot,1,data.layer);
-        owner.applied={group:owner.group,seed:owner.seed};owner.error='';
-        if(slot<0)moveSheet(Math.min(owner.slot,additionalLayers.length),true);
-      }
-      redraw();
-    };
-    worker.postMessage({sheet,size,geometryKey,group:owner.group,seed:owner.seed,free:!!owner.free,
+    const seq=++P.seq;P.ctx={owner,key,size,seq};
+    worker.postMessage({seq,sheet,size,geometryKey,group:owner.group,seed:owner.seed,free:!!owner.free,
       availability:{...owner.availability},globals:{showFaces,lineStyle:{visible:lineStyle.visible},baseAutoFill,
       SESSION_MAX_FREE_NODES}});
     return true;
@@ -2233,7 +2259,7 @@ function sync(){
     moveSheet(Math.min(state.slot,additionalLayers.length),true);
 }
 function configure(patch){
-  if(patch.enabled===false){stopWorker();if(state)park();state=null;cacheClear();return;}
+  if(patch.enabled===false){stopWorker(true);if(state)park();state=null;cacheClear();return;}
   if(!state)state={group:(currentShape==='hex'||currentShape==='triangle')&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
   if(patch.useWorker)state.useWorker=true;
   if(Number.isSafeInteger(patch.triangleSize)&&patch.triangleSize>=1)state.triangleSize=patch.triangleSize;
@@ -2277,7 +2303,7 @@ function validate(block,shape,layers,active,t){
   return {group,seed,slot,...(block.hexSize?{hexSize:block.hexSize,free:block.free===true}:{}),...(block.quarterSize ? {quarterSize:block.quarterSize,free:block.free===true} : {}),applied:a?{group:a.group,seed:a.seed}:null};
 }
 function restore(block){
-  stopWorker();cacheClear();state=null;if(!block)return;
+  stopWorker(true);cacheClear();state=null;if(!block)return;
   const layer=block.slot<0?null:additionalLayers[block.slot];
   state={...block,useWorker:typeof document!=='undefined',layer,slot:block.slot<0?additionalLayers.length:block.slot};
   if(currentShape==='triangle' && block.quarterSize){
@@ -2320,5 +2346,5 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
 return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
-  get state(){return state;},rollback:s=>{stopWorker();state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear};
+  get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();

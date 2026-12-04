@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
-import {connect} from './i-t4-cdp.mjs';
+import {connect,workerShim} from './i-t4-cdp.mjs';
 const [port,app,folder,sizeArg='5',series='kern']=process.argv.slice(2);
 fs.mkdirSync(folder,{recursive:true});
 const tab=await connect(new URL('http://127.0.0.1:'+port));
-function check(patch){
-  Truchet.configure(patch);
+async function check(patch){
+  Truchet.configure(patch);await window.__settle();
   const s=Truchet.state;
   if(s.error)return {status:s.error};
   const l=s.layer,r=l.quarterResult;
@@ -25,6 +25,7 @@ try{
   for(const motif of !series.startsWith('kern')?['kanten']:['drehling','frei','schraeg','asymmetrisch']){
     await tab.send('Page.navigate',{url:'http://127.0.0.1:'+app+'/index.html?mode=advanced&v=2&shape=triangle&ordnung=10&lage=1'});
     for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,60));if(await tab.evaluate('!!window.layerApi'))break;}
+    await tab.evaluate(workerShim);
     const f=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-triangle-'+(motif==='drehling'?'drehling':'frei')+'.json',import.meta.url)));
     let edges=f.geometry.edges;
     if(motif==='schraeg')edges=[[5,18],[14,45]];

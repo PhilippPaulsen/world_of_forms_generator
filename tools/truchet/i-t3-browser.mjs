@@ -6,6 +6,7 @@ const debuggerUrl=new URL('http://127.0.0.1:'+Number(process.argv[2]));
 const origin='http://127.0.0.1:'+Number(process.argv[3]||18775);
 import fs from 'node:fs';
 import path from 'node:path';
+import {workerShim} from './i-t4-cdp.mjs';
 const evidence=process.argv[4];
 if(!evidence)throw Error('Ausgabeordner für lokale Rohdaten fehlt');
 fs.mkdirSync(evidence,{recursive:true});
@@ -43,6 +44,7 @@ async function loadMotif(motif){
   const order=motif==='raute'?2:4,token=order===2?'22d':'65k';
   await send('Page.navigate',{url:origin+'/index.html?mode=advanced&lang=de&v=2&shape=square&ordnung='+order+'&lage=1&group=4%2A&lines='+token});
   for(let i=0;i<150;i++){await delay(50);if(await evaluate('!!window.layerApi && !!document.querySelector(".lt-truchet")'))break;}
+  await evaluate(workerShim);
   await evaluate("Truchet.configure({enabled:false});resizeBase(5);showNodes=false;showFaces=true;markerHidden=true;baseAutoFill=false;lineStyle.visible=true;");
   if(motif==='65k'){
     await evaluate('connections='+JSON.stringify(fixture.geometry.edges)+';symmetryMode='+JSON.stringify(fixture.meta.symmetryMode)+';');
@@ -96,8 +98,8 @@ try{
     await loadMotif(motif);
     const variants=await evaluate('Truchet.squareGroups');
     await evaluate('globalThis.extract='+extract.toString());
-    await evaluate('Truchet.configure({enabled:true,quarterOnSquare:true,quarterSize:2,seed:5,group:"p1"});redraw()');
-    const states=await evaluate("Truchet.state.problem.states.map(s=>({turns:s.turns,sides:s.sides,corners:[...s.corners]}))");
+    await evaluate('(async()=>{Truchet.configure({enabled:true,quarterOnSquare:true,quarterSize:2,seed:5,group:"p1"});await window.__settle();redraw()})()');
+    const states=await evaluate("(Truchet.state.problem?Truchet.state.problem.states:[]).map(s=>({turns:s.turns,sides:s.sides,corners:[...s.corners]}))");
     fs.writeFileSync(path.join(evidence,motif+'-states.json'),JSON.stringify(states));
     if(['achse','achteck'].includes(motif))continue;
     const screenshots=new Set();
@@ -107,7 +109,7 @@ try{
       fs.writeFileSync(file,'');
       for(const variant of variants){
         const patch={group:variant,quarterSize:size,free,seed};
-        await evaluate('Truchet.configure('+JSON.stringify(patch)+');redraw()');
+        await evaluate('(async()=>{Truchet.configure('+JSON.stringify(patch)+');await window.__settle();redraw()})()');
         const record=await evaluate('('+capture.toString()+')()');
         if(!free&&['raute','65k'].includes(motif)&&!screenshots.has(variant)&&(record.status==='ok'||(size===8&&seed===31))){
           const shot=(await send('Page.captureScreenshot',{format:'png'})).data;
