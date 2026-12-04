@@ -9,11 +9,12 @@
   let opener, countedEdges, budget = '';
 
   function change(patch) {
-    Truchet.configure(patch);
+    Truchet.configure({...patch,useWorker:true});
     redraw();
   }
+  element('cancel').addEventListener('click',()=>Truchet.cancel());
   let lastAxis='';
-  const families=()=>currentShape==='hex'?Truchet.hexFamilies:Truchet.squareOrientations;
+  const families=()=>currentShape==='triangle'?Truchet.triangleFamilies:currentShape==='hex'?Truchet.hexFamilies:Truchet.squareOrientations;
   const isImpossible=reason=>['even','fixed','diagonal','seam','composition'].includes(reason);
   const reasons={
     faceMap:'truchet.hexFaceMap',ok:'truchet.feasible', fixed:'truchet.fixed', seam:'truchet.seam', capacity:'truchet.capacity',
@@ -21,7 +22,7 @@
     empty:'truchet.empty', curve:'truchet.curve'
   };
   const makeId=(family,axis)=>axis?family+'_'+axis:family;
-  const reason=id=>Truchet.state.availability?.[id]||(currentShape==='hex'&&id!==Truchet.state.group?'':Truchet.state.error);
+  const reason=id=>Truchet.state.availability?.[id]||(currentShape!=='square'&&id!==Truchet.state.group?'':Truchet.state.error);
   function best(family,preferred){
     const axes=families()[family],start=Math.max(0,axes.indexOf(preferred));
     const ordered=axes.slice(start).concat(axes.slice(0,start)).map(axis=>makeId(family,axis));
@@ -31,7 +32,7 @@
   function selectFamily(family){
     const id=best(family,lastAxis);
     if(id.includes('_'))lastAxis=id.split('_')[1];
-    change(currentShape==='hex'?{group:id,hexSize:Truchet.state.hexSize||1}:{group:id,quarterSize:Truchet.state.quarterSize||2});
+    change(currentShape==='triangle'?{group:id,triangleSize:Truchet.state.triangleSize||1}:currentShape==='hex'?{group:id,hexSize:Truchet.state.hexSize||1}:{group:id,quarterSize:Truchet.state.quarterSize||2});
   }
   function selectAxis(axis){
     lastAxis=axis;
@@ -40,7 +41,7 @@
   function step(direction,axis=false){
     const current=Truchet.state;
     if(!current)return;
-    const square=currentShape==='square'||currentShape==='hex'&&current.hexSize, [family,orientation]=current.group.split('_');
+    const square=currentShape==='square'||currentShape==='hex'&&current.hexSize||currentShape==='triangle'&&current.triangleSize, [family,orientation]=current.group.split('_');
     const choices=axis?families()[family]:square?Object.keys(families()):Truchet.lists[currentShape];
     const value=axis?orientation:family;
     const allowed=choices.filter(v=>!square||v===value||!isImpossible(reason(axis?makeId(family,v):best(v,lastAxis))));
@@ -57,10 +58,11 @@
   const axisText={h:'truchet.horizontal',v:'truchet.vertical',d1:'truchet.downRight',d2:'truchet.upRight'};
   function description(id){
     const [g,a]=id.split('_');
-    if(currentShape==='hex'){
+    if(currentShape!=='square'){
       const point=({p1:'C1',p2:'C2',p3:'C3',p6:'C6',pm:'D1',pg:'D1',cm:'D1',p3m1:'D3',p31m:'D3',p6m:'D6'})[g]||'D2';
       const text=[id,point,...hexAxes(g,a).map(([dir,glide])=>
         UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+hexAxis(dir)),UI.t(hexReason(reason(id)))];
+      if(currentShape==='triangle')text.push(UI.t('truchet.triangleAnchor'));
       if(['pm','pg','pmm','pmg','pgg'].includes(g))text.push(UI.t('truchet.hexSubgroup'));
       const s=Truchet.state, result=s.group===id && !s.error && s.layer?.quarterResult;
       if(result){
@@ -81,6 +83,11 @@
   function hexAngle(a){
     const c=Truchet.state.layer?.centroid||centroid,p=outerCorners[0];
     const base=Math.round(Math.atan2(p.y-c.y,p.x-c.x)*180/Math.PI);
+    if(currentShape==='triangle'){
+      const [u,v]=outerCorners;
+      const direction=Math.atan2(v.y-u.y,v.x-u.x)*180/Math.PI;
+      return ((Math.round(direction)-Number(a.slice(1)))%180+180)%180;
+    }
     return ((base+Number(a.slice(1)))%180+180)%180;
   }
   function hexAxis(a){return UI.t('truchet.hexDirection',{value:hexAngle(a)});}
@@ -94,7 +101,7 @@
     return result;
   }
   function drawAxes(g,a){
-    if(currentShape==='hex')return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M7 3h10l5 9-5 9H7l-5-9z"/>'+
+    if(currentShape!=='square')return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="'+(currentShape==='triangle'?'M12 2L23 21H1z':'M7 3h10l5 9-5 9H7l-5-9z')+'"/>'+
       hexAxes(g,a).map(([dir,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="M2 12h20" transform="rotate('+hexAngle(dir)+' 12 12)"/>').join('')+'</svg>';
     const paths={h:'M2 12h20',v:'M12 2v20',d1:'M2 2l20 20',d2:'M2 22L22 2'};
     return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="2" width="20" height="20"/>'+
@@ -126,9 +133,9 @@
   });
   element('size').addEventListener('change', () => {
     const field=element('size'), value=field.valueAsNumber;
-    const hex=currentShape==='hex';
-    if(Number.isSafeInteger(value)&&value>=(hex?1:2))change(hex?{hexSize:value}:{quarterSize:value});
-    field.value=hex?Truchet.state.hexSize:Truchet.state.quarterSize||2;
+    const key=currentShape==='triangle'?'triangleSize':currentShape==='hex'?'hexSize':'quarterSize';
+    if(Number.isSafeInteger(value)&&value>=(currentShape==='square'?2:1))change({[key]:value});
+    field.value=Truchet.state[key];
   });
   element('match').addEventListener('change',()=>change({free:element('match').value==='free'}));
   function applySeed() {
@@ -171,7 +178,7 @@
     for (const cell of cells) {
       const spans = axes.map(axis => [axis,projections(cell,axis),projections(rect,axis)]);
       for (let i=bounds.iMin;i<=bounds.iMax;i++) for (let j=bounds.jMin;j<=bounds.jMax;j++) {
-        const x=i*u.x+j*v.x, y=i*u.y+j*v.y;
+        const x=i*u.x+j*v.x+(layer.offsetX||0), y=i*u.y+j*v.y+(layer.offsetY||0);
         if (spans.every(([axis,cellSpan,screen]) => {
           const shift=x*axis.x+y*axis.y;
           return cellSpan[1]+shift > screen[0]+1e-7 && cellSpan[0]+shift < screen[1]-1e-7;
@@ -209,8 +216,10 @@
     toggle.classList.toggle('active', !!state);
     settings.hidden = false;
     const hex=currentShape==='hex'&&state.hexSize;
-    element('quarter').hidden = currentShape !== 'square'&&!hex;
-    element('size').min=hex?'1':'2';
+    const triangle=currentShape==='triangle'&&state.triangleSize;
+    element('quarter').hidden = currentShape !== 'square'&&!hex&&!triangle;
+    element('size').min=hex||triangle?'1':'2';
+    if(triangle){element('quarter').querySelector('[data-i18n]').textContent=UI.t('truchet.triangleSource');element('size').value=state.triangleSize;}
     if(hex){element('quarter').querySelector('[data-i18n]').textContent=UI.t('truchet.hexSource');element('size').value=state.hexSize;}
     if (currentShape === 'square') {
       const label = element('quarter').querySelector('[data-i18n]');
@@ -218,9 +227,9 @@
       element('size').value = state.quarterSize ? String(state.quarterSize) : '';
     }
     if (document.activeElement !== seed) seed.value = state.seed;
-    const quarter=hex||currentShape==='square' && state.quarterSize;
+    const quarter=triangle||hex||currentShape==='square' && state.quarterSize;
     element('match').value=state.free?'free':'closed';
-    const detected=quarter && !paused && !state.error && state.layer?.quarterResult?.variant;
+    const detected=quarter && !state.phase && !paused && !state.error && state.layer?.quarterResult?.variant;
     const [family,axis]=state.group.split('_');
     const choices=element('choices'),orientation=element('orientation');
     choices.hidden=!quarter;
@@ -246,8 +255,11 @@
     }
     if(paused||state.error)status.classList.remove('budget-warning');
     let message = '';
-    if (paused) message = UI.t('truchet.pause');
-    else if (hex && state.error) message=UI.t(hexReason(state.error));
+    const phaseText={prepare:'truchet.prepare',catalogue:'truchet.catalogue',search:'truchet.search',cancelled:'truchet.cancelled'};
+    element('cancel').hidden=!state.phase||state.phase==='cancelled';
+    if (!paused && phaseText[state.phase]) message=UI.t(phaseText[state.phase]);
+    else if (paused) message = UI.t('truchet.pause');
+    else if ((triangle||hex) && state.error) message=UI.t(hexReason(state.error));
     else if (quarter && state.error==='composition') message=UI.t('truchet.composition');
     else if (quarter && state.error==='partition') message=UI.t('truchet.partition');
     else if (quarter && state.error==='even') message=UI.t('truchet.even');
@@ -273,7 +285,8 @@
     }
     group.title=quarter?message:'';
     const display=detected==='continuous-line'?UI.t('truchet.continuousLine'):detected==='continuous-plane'?UI.t('truchet.continuousPlane'):detected;
-    status.textContent = (display ? state.group+' → '+display+' · ' : '')+message;
+    status.textContent = (state.fallback?UI.t('truchet.syncFallback')+' · ':'')+(display ? state.group+' → '+display+' · ' : '')+message;
   }
+  document.addEventListener('truchet-status',sync);
   UI.onSync(sync);
 })();

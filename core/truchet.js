@@ -1,5 +1,8 @@
 // Periodische Motive auf dem regulären Formorgel-Gitter. Geometrie und Anschlussfilter nach P-T.
 const Truchet = (() => {
+// Worker und Hauptseite laden den Compiler mit demselben Versionsparameter.
+const scriptUrl=typeof document!=='undefined' && document.currentScript?.src;
+
 const mod = (x,n) => ((x % n) + n) % n;
 
 // Affine Isometrie [a,b,c,d,e,f] auf ganzzahligen Sechstel-Zählern.
@@ -341,6 +344,12 @@ function decimalPoint(x,y){
   const [a,b]=decimal(x),[c,d]=decimal(y);
   return point(a*d,c*b,b*d);
 }
+// Die Hauptseite liefert dieselben geordneten Flächen an beide Rechenwege.
+function motifFacesOf(sheet,withFrame){
+  if(sheet.faceSnapshot)return sheet.faceSnapshot[Number(withFrame)];
+  const faces=computeCellFaces(sheet.connections,sheet.nodes,new Map(faceAssignmentsFor('base')),null,null,withFrame?{autoFill:true}:{});
+  return {nodes:faces.nodes,faces:(_faceDrawOrderResult(faces)||faces).faces};
+}
 function quarterAsset(sheet) {
   if(typeof curveType!=='undefined' && curveType.kind!=='straight')throw Error('curve');
   const [origin,right,,below]=sheet.outerCorners;
@@ -374,7 +383,7 @@ function quarterAsset(sheet) {
     return affine(p,[...op.slice(0,4),1-op[0]-op[1],1-op[2]-op[3]]);
   }))));
   const edges=uniqueEdges(lines.map(e=>cutLine(e)).filter(Boolean));
-  const base=computeCellFaces(sheet.connections,sheet.nodes,new Map(faceAssignmentsFor('base')),null,null,{});
+  const base=motifFacesOf(sheet,false);
   const real=new Map(nodes);
   // Die App liefert Schnittknoten in Pixeln. Ihre exakte Position aus den
   // beteiligten Quellgeraden wiedergewinnen, bevor eine Fläche geschnitten wird.
@@ -393,7 +402,7 @@ function quarterAsset(sheet) {
     }
     real.set(n.id,p||recordedPoint(n));
   }
-  const sourceFaces=(_faceDrawOrderResult(base)||base).faces.map(f=>({points:f.nodeIds.map(id=>real.get(id)),color:f.color}));
+  const sourceFaces=base.faces.map(f=>({points:f.nodeIds.map(id=>real.get(id)),color:f.color}));
   const faces=sourceFaces.flatMap(f=>cutPolygon(f.points).map(points=>({points,color:f.color})));
   if(!edges.length&&!faces.length)throw Error('empty');
   return {edges,faces,lines,sourceFaces};
@@ -959,24 +968,32 @@ function invertIso(op){
   return [d/det,-b/det,-c/det,a/det,(b*f-d*e)/det,(c*e-a*f)/det];
 }
 function hexSource(sheet){
-  const N=BigInt(sheet.gridSpec.ordnung*6),C=sheet.centroid,[A,B]=sheet.outerCorners;
-  const pix=p=>{const [u,v]=unit(p);return {x:C.x+u*(A.x-C.x)+v*(B.x-C.x),y:C.y+u*(A.y-C.y)+v*(B.y-C.y)};};
+  const triangle=sheet.shape==='triangle',scale=triangle?2:1;
+  const N=BigInt(sheet.gridSpec.ordnung*6),corners=sheet.outerCorners;
+  const [C,A,B]=triangle?corners:[sheet.centroid,...corners];
+  const pix=p=>{const [x,y]=unit(p),u=x/scale,v=y/scale;return {x:C.x+u*(A.x-C.x)+v*(B.x-C.x),y:C.y+u*(A.y-C.y)+v*(B.y-C.y)};};
   const [o,a,b]=[C,A,B].map(p=>decimalPoint(p.x,p.y));
   const ax=vectorProduct(o,b),ay=vectorProduct(o,a),sx=sideOf(a,ax),sy=sideOf(b,ay);
-  const local=p=>{const q=decimalPoint(p.x,p.y);return point(sideOf(q,ax)*a[2]*sy,sideOf(q,ay)*b[2]*sx,q[2]*sx*sy);};
-  const known=new Map(buildGridNodes(sheet.gridSpec).map(g=>[g.id,point(-BigInt(g.u6),BigInt(g.u6+g.v6),N)]));
+  const local=p=>{const q=decimalPoint(p.x,p.y);return point(BigInt(scale)*sideOf(q,ax)*a[2]*sy,BigInt(scale)*sideOf(q,ay)*b[2]*sx,q[2]*sx*sy);};
+  const known=new Map(buildGridNodes(sheet.gridSpec).map(g=>[g.id,triangle?point(2n*BigInt(g.u6),2n*BigInt(g.v6),N):point(-BigInt(g.u6),BigInt(g.u6+g.v6),N)]));
   for(const node of sheet.nodes)if(node.free)known.set(node.id,local(node));
   const ops=[I],mode=sheet.symmetryMode||'none';
   const step=mode.endsWith('6')?1:2;
-  if(mode.includes('rotation'))for(let i=step;i<6;i+=step)ops.push(d6[2*i]);
-  if(mode.includes('reflection'))ops.push(...ops.map(r=>product(r,[0,1,1,0,0,0])));
+  if(triangle){
+    // Rotation um den Schwerpunkt des Basisdreiecks, Spiegelung durch die erste Ecke.
+    if(mode.includes('rotation'))ops.push([-1,-1,1,0,2,0],[0,1,-1,-1,0,2]);
+    if(mode.includes('reflection'))ops.push(...ops.map(r=>product([0,1,1,0,0,0],r)));
+  }else{
+    if(mode.includes('rotation'))for(let i=step;i<6;i+=step)ops.push(d6[2*i]);
+    if(mode.includes('reflection'))ops.push(...ops.map(r=>product(r,[0,1,1,0,0,0])));
+  }
   const lines=uniqueEdges(sheet.connections.filter(e=>e.length===2).flatMap(e=>ops.map(op=>e.map(id=>affine(known.get(id),op)))));
   // Die Flächenerkennung der App vergibt ihre eigenen Schnitt-IDs. Ihren Pixel-Buckets
   // werden exakte Urbilder zugeordnet. Mehrdeutige Zuordnungen liefern keinen Beweis.
   function resolveFaces(withFrame){
-    const source=computeCellFaces(sheet.connections,sheet.nodes,new Map(faceAssignmentsFor('base')),null,null,withFrame?{autoFill:true}:{});
+    const source=motifFacesOf(sheet,withFrame);
     const real=new Map(known);
-    const ring=d6.filter((_,k)=>k%2===0).map(op=>affine(point(1n,0n),op));
+    const ring=triangle?triVerts.map(([x,y])=>point(2n*BigInt(x),2n*BigInt(y))):d6.filter((_,k)=>k%2===0).map(op=>affine(point(1n,0n),op));
     if(withFrame)ring.forEach((v,k)=>real.set(-2000001-k,v));
     const carriers=withFrame?[...lines,...boundary(ring)]:lines;
     const targets=new Set(source.faces.flatMap(f=>f.nodeIds).filter(id=>!real.has(id)));
@@ -1000,7 +1017,7 @@ function hexSource(sheet){
         real.set(node.id,matches.values().next().value);
       }
     }
-    return (_faceDrawOrderResult(source)||source).faces.map(f=>({color:f.color,points:f.nodeIds.map(id=>real.get(id))}));
+    return source.faces.map(f=>({color:f.color,points:f.nodeIds.map(id=>real.get(id))}));
   }
   const motifFaces=resolveFaces(false);
   const sourceFaces=showFaces&&baseAutoFill?resolveFaces(true):motifFaces;
@@ -1031,12 +1048,12 @@ function hexMod([x,y],n){
   const a=Math.floor((2*x+y)/(3*n)),b=Math.floor((y-x)/(3*n));
   return [x-n*(a-b),y-n*(a+2*b)];
 }
-function hexPlaces(n,sites){
-  const idx=new Map(sites.map((s,i)=>[hexMod(s.center,3*n).join(),i]));
-  const translations=[...new Map(sites.flatMap(s=>s.verts.map(p=>{const q=hexMod(p,n);return [q.join(),q];}))).values()];
+function hexPlaces(n,sites,reduce=hexMod){
+  const idx=new Map(sites.map((s,i)=>[reduce(s.center,3*n).join(),i]));
+  const translations=[...new Map(sites.flatMap(s=>s.verts.map(p=>{const q=reduce(p,n);return [q.join(),q];}))).values()];
   function move(i,op){
     const from=sites[i],raw=act([...op.slice(0,4),3*op[4],3*op[5]],from.center);
-    const j=idx.get(hexMod(raw,3*n).join()),to=sites[j];
+    const j=idx.get(reduce(raw,3*n).join()),to=sites[j];
     const shift=minus(to.center,raw).map(v=>v/3);
     const local=product(invertIso(to.op),product([1,0,0,1,...shift],product(op,from.op)));
     return [j,triMaps.findIndex(t=>t.every((v,k)=>v===local[k]))];
@@ -1123,15 +1140,15 @@ function hexTileStates(tile){
   }
   return states;
 }
-function hexMesh(n,sites){
+function hexMesh(n,sites,reduce=hexMod){
   const edges=new Map(),corners=new Map();
   sites.forEach(({verts},i)=>{
     boundary(verts).forEach(([a,b],k)=>{
       const d=minus(b,a),rev=d[0]<0||d[0]===0&&d[1]<0;
-      const key=[hexMod(rev?b:a,n),rev?times(d,-1):d].join('|');
+      const key=[reduce(rev?b:a,n),rev?times(d,-1):d].join('|');
       if(!edges.has(key))edges.set(key,[]);
       edges.get(key).push([i,k,Number(rev)]);
-      const corner=hexMod(a,n).join();
+      const corner=reduce(a,n).join();
       if(!corners.has(corner))corners.set(corner,[]);
       corners.get(corner).push([i,k]);
     });
@@ -1212,16 +1229,20 @@ function hexProblem(sheet,n){
   const source=hexSource(sheet),states=hexTileStates(source.tile);
   if(siteCount*(source.tile.edges.length+source.tile.faces.length)>20000)throw Error('capacity');
   const sites=hexSites(n),places=hexPlaces(n,sites);
-  const localImages=[],lookup=new Map(),baseImages=[],interiors=new Map();
-  const baseKey=image=>JSON.stringify([signature(image.edges),image.faces.map(f=>[f.color,signature(boundary(f.points))])]);
-  // Jede kleine Dreiecksfläche gehört zu genau einem der sechs Basissektoren,
-  // verschoben um eine Basisperiode. Die dreifachen Schwerpunkte sind ganzzahlig.
   const sectors=new Map(hexSites(1).map(s=>[hexMod(s.center,3).join(),s.center]));
-  const frames=new Map();
-  const ids=sites.map(site=>{
+  function frameOf(site){
     const center=sectors.get(hexMod(site.center,3).join());
     const [dx,dy]=minus(site.center,center).map(v=>v/3);
-    const frame=product(invertIso(site.op),[1,0,0,1,dx,dy]);
+    return product(invertIso(site.op),[1,0,0,1,dx,dy]);
+  }
+  return {...trianglePaint(source,states,sites,frameOf),source,states,sites,places,checks:hexMesh(n,sites),n};
+}
+// Beide Maschenmodelle setzen gleichseitige Dreiecke mit denselben Farb- und Linienregeln.
+function trianglePaint(source,states,sites,frameOf){
+  const localImages=[],lookup=new Map(),baseImages=[],interiors=new Map(),frames=new Map();
+  const baseKey=image=>JSON.stringify([signature(image.edges),image.faces.map(f=>[f.color,signature(boundary(f.points))])]);
+  const ids=sites.map(site=>{
+    const frame=frameOf(site);
     const frameKey=frame.join();
     if(!frames.has(frameKey)){
       const into=p=>affine(p,frame);
@@ -1253,7 +1274,7 @@ function hexProblem(sheet,n){
     }
     return interiors.get(id);
   }
-  return {source,states,sites,places,checks:hexMesh(n,sites),pieces,svgPieces,interior,n};
+  return {pieces,svgPieces,interior};
 }
 function rat(n,d){const g=gcd(n,d)*(d<0n?-1n:1n);return [n/g,d/g];}
 function ratMod(a,m){const w=a[1]*m;return rat(((a[0]%w)+w)%w,a[1]);}
@@ -1418,7 +1439,7 @@ function hexBoundaryCheck(problem,ops){
   function direction(a,b){
     const reversed=a[0]>b[0] || a[0]===b[0] && a[1]>b[1];
     if(reversed)[a,b]=[b,a];
-    return {key:[hexMod(a,n),minus(b,a)].join('|'),reversed,a,b};
+    return {key:[(problem.reduce||hexMod)(a,n),minus(b,a)].join('|'),reversed,a,b};
   }
   sites.forEach((site,i)=>boundary(site.verts).forEach(([a,b],k)=>{
     const d=direction(a,b);
@@ -1465,7 +1486,7 @@ function hexBoundaryCheck(problem,ops){
 }
 function hexSolve(problem,group,seed,free,all=false,scan=null){
   const {n,sites,places,states,checks}=problem,rnd=rng(seed);
-  const phases=hexGenerators(group,n,places.translations),seen=new Set();
+  const phases=problem.generators?problem.generators(group):hexGenerators(group,n,places.translations),seen=new Set();
   const shuffled=xs=>xs.map(v=>[rnd(),v]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
   let attempts=0,orbitWork=0,limited=false,hadDomains=false,hadSeams=false,rejectedPaint=false,chosen;
   for(const {ops,anchor} of phases){
@@ -1747,8 +1768,164 @@ function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
   return layer;
 }
 
+const triangleFamilies={p1:[''],pmm:hexPairs,p6:[''],p6m:['']};
+const triangleGroups=Object.entries(triangleFamilies).flatMap(([g,ds])=>ds.map(d=>d?g+'_'+d:g));
+const triangleMod=(p,m)=>p.map(x=>mod(x,m));
+function triangleProblem(sheet,size){
+  if(!Number.isSafeInteger(size)||size<1)throw Error('parameter');
+  const n=2*size;
+  if(n*n>20000)throw Error('capacity');
+  const source=hexSource(sheet),states=hexTileStates(source.tile),sites=[];
+  if(n*n*(source.tile.edges.length+source.tile.faces.length)>20000)throw Error('capacity');
+  // Erste Ecke der Supermasche bleibt ein Basisgitterpunkt; ganze Basistranslationen halten sie nahe der Mitte.
+  const origin=-2*Math.floor(size/3);
+  for(let x=0;x<n;x++)for(let y=0;y<n;y++)for(const down of [0,1]){
+    const op=down?[-1,0,0,-1,x+1,y+1]:[1,0,0,1,x,y];
+    const verts=triVerts.map(p=>act(op,p)),center=verts.reduce(plus,[0,0]);
+    sites.push({op,verts,center,upCell:x+y+down<n});
+  }
+  const places=hexPlaces(n,sites,triangleMod);
+  function frameOf(site){
+    const [x,y]=site.center.map(t=>2*Math.floor(t/6));
+    const down=(site.center[0]-3*x)+(site.center[1]-3*y)>6;
+    const base=down?[-1,0,0,-1,x+2,y+2]:[1,0,0,1,x,y];
+    return product(invertIso(site.op),base);
+  }
+  const mid=4-6*origin;
+  // Zentren in Sechsteln der Kantenlänge. (I−R)c muss ganzzahlig sein.
+  function* generators(group){
+    const flip=[-1,0,0,-1,n,n];
+    if(group==='p1'){yield {ops:[flip],anchor:[0,0]};return;}
+    const [family,axis]=group.split('_'),r=family==='pmm'?d6[6]:d6[2];
+    const mirror=family==='pmm'?d6[2*hexPairs.indexOf(axis)+1]:d6[1];
+    const anchors=[];
+    for(let i=0;i<6*n;i++)for(let j=0;j<6*n;j++){
+      const c=[i,j],around=m=>[...m.slice(0,4),...minus(c,act(m,c)).map(x=>x/6)];
+      const ops=family==='p6'?[around(r)]:[around(r),around(mirror)];
+      if(!ops.every(op=>op.every(Number.isInteger)))continue;
+      let delta;
+      for(const x of [-1,0,1])for(const y of [-1,0,1]){
+        const v=[i-mid+6*n*x,j-mid+6*n*y];
+        if(!delta||hexNorm2(v)<hexNorm2(delta))delta=v;
+      }
+      anchors.push({ops:[flip,...ops],anchor:delta});
+    }
+    anchors.sort((a,b)=>hexNorm2(a.anchor)-hexNorm2(b.anchor));
+    yield* anchors;
+  }
+  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,
+    checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod};
+}
+// Die quadratische Fundamentalraute in 60°-Koordinaten ist dreimal im Hex-Periodenparallelogramm enthalten.
+function triangleType(p,board){
+  const key=board.join(),cache=p.types??=new Map();
+  if(cache.has(key))return cache.get(key);
+  // Exakte Unterperioden der vollständigen lokalen Zeicheninhalte verkleinern den Detektor.
+  let period=p.n;
+  for(let d=1;d<p.n;d++){
+    if(p.n%d)continue;
+    if([[d,0],[0,d]].every(t=>board.every((k,i)=>{
+      const [j,r]=p.places.move(i,[1,0,0,1,...t]);
+      return p.interior(i,k,r,true)===p.interior(j,board[j],0,true);
+    }))){period=d;break;}
+  }
+  const local=p.sites.flatMap((s,i)=>s.center.every(x=>x<3*period)?
+    movedTrace(p.svgPieces(i,board[i]),s.op,[0n,0n,1n]):[]);
+  const pieces=[0,1,2].flatMap(k=>movedTrace(local,I,point(BigInt(k*period),0n)));
+  const variant=hexDetect(pieces,period);
+  cache.set(key,variant);
+  return variant;
+}
+function trianglePreferred(p,id,seed,free){
+  if(!triangleGroups.includes(id))throw Error('parameter');
+  if(p.n>12&&p.states.length>1)throw Error('limit');
+  const cache=p.ranks??=new Map(),key=[id,free].join();
+  if(!cache.has(key)){
+    let result,reason='fixed';
+    try{
+      for(const shifted of [false,true]){
+        let pool=[],rank=Infinity,count=0;
+        const pass={shifted,visit(item){
+          if(++count>128)throw Error('limit');
+          const variant=triangleType(p,item.board),g=variant.split('_')[0];
+          const value=hexRank(id,variant);
+          if(value<rank){rank=value;pool=[];}
+          if(value===rank&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,stage:(shifted?3:1)+Number(value!==0)});
+          // Die Halbwendung erzwingt p2 als kleinste Obergruppe der freien Mindestwahl.
+          return p.states.length===1 || value===0 || id==='p1'&&g==='p2';
+        }};
+        hexSolve(p,id,5,free,false,pass);
+        if(pool.length){result=pool;break;}
+        if(pass.reason==='composition'||reason==='fixed')reason=pass.reason;
+      }
+      cache.set(key,result||reason);
+    }catch(e){if(e.message!=='limit')throw e;cache.set(key,'limit');}
+  }
+  const candidates=cache.get(key);
+  if(typeof candidates==='string')throw Error(candidates);
+  let chosen=candidates[Math.floor(rng(seed)()*candidates.length)];
+  if(seed!==5 && p.states.length>1){
+    const sameAnchor=()=>[{ops:chosen.ops,anchor:chosen.anchor}];
+    try{
+      const item=hexSolve({...p,generators:sameAnchor},id,seed,free);
+      const variant=triangleType(p,item.board);
+      if(variant===chosen.variant)chosen={...chosen,board:item.board};
+    }catch(error){if(error.message!=='limit')throw error;}
+  }
+  return chosen;
+}
+function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,size)){
+  const now=performance.now(),chosen=trianglePreferred(problem,id,seed,free);
+  const {source,states,n,sites,origin}=problem,gridSpec=gridSpecForOrdnung('triangle',sheet.gridSpec.ordnung*size,sheet.gridSpec.lage);
+  const factor=sheet.shapeSizeFactor/size;
+  const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'triangle',sheet.shapeSizeFactor,factor,gridSpec,'triangle',sheet.canvasW,sheet.canvasH);
+  const first=source.pix(point(BigInt(origin),BigInt(origin)));
+  const offsetX=first.x-grid.outerCorners[0].x,offsetY=first.y-grid.outerCorners[0].y;
+  const pix=q=>{
+    const v=source.pix(psum(q,point(BigInt(origin),BigInt(origin))));
+    return {x:v.x-offsetX,y:v.y-offsetY};
+  };
+  const nBig=BigInt(n),den=BigInt(6*gridSpec.ordnung);
+  const known=new Map(buildGridNodes(gridSpec).map(g=>[point(nBig*BigInt(g.u6),nBig*BigInt(g.v6),den).join(),g.id]));
+  const regular=grid.nodes.length,faces={nodes:[],faces:[]},vertices=new Map(),edges=new Map();
+  function node(q){
+    const k=q.join();
+    if(!known.has(k)){
+      if(grid.nodes.length-regular>=SESSION_MAX_FREE_NODES)throw Error('nodes');
+      const id=grid.nodes.length+1;
+      grid.nodes.push({id,...pix(q),free:true});known.set(k,id);
+    }
+    return known.get(k);
+  }
+  for(const [i,s] of sites.entries())if(s.upCell){
+    const tile=turnTile(states[chosen.board[i]],s.op);
+    for(const e of tile.edges){
+      const ids=e.map(node).sort((a,b)=>a-b);
+      edges.set(ids.join(),ids);
+    }
+    for(const f of tile.faces){
+      const ids=f.points.map(q=>{
+        const k=q.join();
+        if(!vertices.has(k)){
+          const id=faces.nodes.length;faces.nodes.push({id,...pix(q)});vertices.set(k,id);
+        }
+        return vertices.get(k);
+      });
+      const coords=ids.map(id=>faces.nodes[id]),o=coords[0];
+      const area=Math.abs(boundary(coords).reduce((sum,[a,b])=>sum+cross([a.x-o.x,a.y-o.y],[b.x-o.x,b.y-o.y]),0))/2;
+      faces.faces.push({nodeIds:ids,color:f.color,area});
+    }
+  }
+  const side=Math.hypot(sheet.outerCorners[1].x-sheet.outerCorners[0].x,sheet.outerCorners[1].y-sheet.outerCorners[0].y)/2;
+  return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'triangle',shapeSizeFactor:factor,rotation:0,offsetX,offsetY,
+    symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,
+    quarterResult:{detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
+      offset:side*Math.sqrt(hexNorm2(chosen.anchor))/6,searchMs:performance.now()-now}};
+}
+
 function compile(sheet,id,seed,size,free=false){
   if(typeof curveType!=='undefined' && curveType.kind!=='straight')throw Error('curve');
+  if (sheet.shape === 'triangle' && size) return compileTriangle(sheet,id,seed,size,free);
   if (sheet.shape === 'hex' && size) return compileHex(sheet,id,seed,size,free);
   if (sheet.shape === 'square' && size) return compileQuarter(sheet,id,seed,size,free);
   const asset=assetOf(sheet),{shape,order:b}=asset,lage=sheet.gridSpec.lage;
@@ -1797,61 +1974,146 @@ function sourceKey(sheet){
   return JSON.stringify([sheet.gridSpec,sheet.connections,sheet.outerCorners,sheet.symmetryMode,
     sheet.shapeSizeFactor,sheet.nodes.filter(p=>p.free).map(p=>[p.id,p.x,p.y])]);
 }
+function solveJob(sheet,size,geometryKey,job,phase=()=>{}){
+  const hex=sheet.shape==='hex' && !!size;
+  const triangle=sheet.shape==='triangle' && !!size;
+  const {group,seed,free}=job;
+  if(size && (!job.problem || job.geometryKey!==geometryKey)){
+    job.problem=triangle?triangleProblem(sheet,size):hex?hexProblem(sheet,size):quarterProblem(sheet,size);job.geometryKey=geometryKey;
+  }
+  phase("catalogue");
+  if(hex && size===1){
+    // Am kleinsten Gitter alle Varianten auf Erfüllbarkeit prüfen. Die Zählabnahme
+    // durchläuft dieselben Domänen vollständig und dedupliziert über Achsenlagen.
+    for(const candidate of hexVariants)if(candidate!==group&&!job.availability[candidate]){
+      try{hexSolve(job.problem,candidate,seed,free);job.availability[candidate]='ok';}
+      catch(e){job.availability[candidate]=e.message;}
+    }
+  }
+  if(size && !hex && !triangle){
+    for(const candidate of squareGroups){
+      if(candidate===group || job.availability[candidate])continue;
+      try {
+        solveSquareMinimum(job.problem.states,candidate,size,seed,free,job.problem.composite.invariant);
+        job.availability[candidate]='ok';
+      } catch(e){job.availability[candidate]=e.message;}
+    }
+  }
+  phase("search");
+  return triangle?compileTriangle(sheet,group,seed,size,free,job.problem):hex?compileHex(sheet,group,seed,size,free,job.problem):size?compileQuarter(sheet,group,seed,size,free,job.problem):compile(sheet,group,seed);
+}
+let pending=null;
+function stopWorker(){
+  if(pending)pending.terminate();
+  pending=null;
+}
+function cancel(){
+  if(!pending)return;
+  stopWorker();
+  state.phase='cancelled';
+  document.dispatchEvent(new Event('truchet-status'));
+}
+// Vor dem synchronen Ersatzlauf muss der Hinweis mindestens einen Frame sichtbar sein.
+function scheduleFallback(owner,key){
+  stopWorker();owner.fallback=true;owner.phase='prepare';
+  let timer,frame;
+  const job={terminate(){clearTimeout(timer);if(frame!==undefined)cancelAnimationFrame(frame);}};
+  pending=job;
+  const run=()=>{
+    if(pending!==job || state!==owner || owner.attempt!==key)return;
+    pending=null;owner.attempt=null;owner.phase='';
+    sync();redraw();
+  };
+  document.dispatchEvent(new Event('truchet-status'));
+  if(document.hidden)timer=setTimeout(run,0);
+  else frame=requestAnimationFrame(()=>{timer=setTimeout(run,0);});
+  return true;
+}
+function startWorker(sheet,size,geometryKey,key){
+  const owner=state;
+  if(typeof Worker==='undefined'||location.protocol==='file:')return scheduleFallback(owner,key);
+  if(size){
+    const faces=[motifFacesOf(sheet,false)];
+    if(sheet.shape!=='square'&&showFaces&&baseAutoFill)faces.push(motifFacesOf(sheet,true));
+    sheet.faceSnapshot=faces;
+  }
+  let worker;
+  function failed(){
+    if(pending!==worker||owner!==state)return;
+    scheduleFallback(owner,key);
+  }
+  try{
+    const source=new URL(scriptUrl || 'core/truchet.js',document.baseURI);
+    const url=new URL('truchet-worker.js',source);url.search=source.search;
+    worker=new Worker(url);
+    pending=worker;
+    owner.phase='prepare';
+    worker.onerror=failed;
+    worker.onmessageerror=failed;
+    worker.onmessage=({data})=>{
+      if(pending!==worker||owner!==state||owner.attempt!==key)return;
+      if(data.phase){owner.phase=data.phase;document.dispatchEvent(new Event('truchet-status'));return;}
+      if(data.failed){failed();return;}
+      stopWorker();owner.phase='';owner.availability=data.availability;
+      if(data.error){owner.error=data.error;park();}
+      else{
+        const slot=additionalLayers.indexOf(owner.layer);
+        owner.layer=data.layer;owner.restoring=false;
+        if(slot>=0)additionalLayers.splice(slot,1,data.layer);
+        owner.applied={group:owner.group,seed:owner.seed};owner.error='';
+        if(slot<0)moveSheet(Math.min(owner.slot,additionalLayers.length),true);
+      }
+      redraw();
+    };
+    worker.postMessage({sheet,size,geometryKey,group:owner.group,seed:owner.seed,free:!!owner.free,
+      availability:{...owner.availability},globals:{showFaces,lineStyle:{visible:lineStyle.visible},baseAutoFill,
+      SESSION_MAX_FREE_NODES}});
+    return true;
+  }catch(e){return scheduleFallback(owner,key);}
+}
 function sync(){
   if(!state)return;
   const sheet=sourceSheet();
   if (sheet.shape === 'square' && state.quarterOnSquare) state.quarterSize ??= 2;
   const hex=sheet.shape==='hex' && (state.quarterOnSquare || state.hexSize);
   if(hex)state.hexSize??=1;
-  const size=hex?state.hexSize:sheet.shape==='square'?state.quarterSize:undefined;
-  const groups = hex ? hexVariants : size ? squareGroups : lists[sheet.shape];
-  if(size&&!hex)state.group=oriented(state.group);
+  const triangle=sheet.shape==='triangle' && (state.quarterOnSquare || state.triangleSize);
+  if(triangle)state.triangleSize??=1;
+  const size=triangle?state.triangleSize:hex?state.hexSize:sheet.shape==='square'?state.quarterSize:undefined;
+  const groups = triangle?triangleGroups:hex ? hexVariants : size ? squareGroups : lists[sheet.shape];
+  if(size&&!hex&&!triangle)state.group=oriented(state.group);
   if (!groups.includes(state.group)) state.group=groups[0];
-  if(spatialMorph.enabled){park();return;}
+  if(spatialMorph.enabled){if(pending){stopWorker();state.phase='';state.attempt=null;}park();return;}
   if(typeof curveType!=='undefined' && curveType.kind!=='straight'){
-    park();state.error='curve';state.attempt=null;return;
+    stopWorker();state.phase='';park();state.error='curve';state.attempt=null;return;
   }
   const baseKey=sourceKey(sheet)+'|'+state.group+'|'+state.seed;
-  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,showFaces,lineStyle.visible,hex&&baseAutoFill,[...faceAssignmentsFor('base')]]);
+  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,showFaces,lineStyle.visible,(hex||triangle)&&baseAutoFill,[...faceAssignmentsFor('base')]]);
   const key=size ? baseKey+'|'+geometryKey+'|'+!!state.free : baseKey;
   if(state.attempt!==key){
-    state.attempt=key;
+    stopWorker();state.phase='';state.attempt=key;
     const availabilityKey=geometryKey+'|'+!!state.free+'|'+state.seed;
     if(size && state.availabilityKey!==availabilityKey){state.availability={};state.availabilityKey=availabilityKey;}
     try {
-      if(size && state.geometryKey!==geometryKey){
-        state.problem=hex?hexProblem(sheet,size):quarterProblem(sheet,size);state.geometryKey=geometryKey;
+      if(state.useWorker && !state.fallback){
+        if(startWorker(sheet,size,geometryKey,key))return;
       }
-      if(hex && size===1){
-        // Am kleinsten Gitter alle Varianten auf Erfüllbarkeit prüfen. Die Zählabnahme
-        // durchläuft dieselben Domänen vollständig und dedupliziert über Achsenlagen.
-        for(const candidate of hexVariants)if(candidate!==state.group&&!state.availability[candidate]){
-          try{hexSolve(state.problem,candidate,state.seed,!!state.free);state.availability[candidate]='ok';}
-          catch(e){state.availability[candidate]=e.message;}
-        }
-      }
-      if(size && !hex){
-        for(const candidate of squareGroups){
-          if(candidate===state.group || state.availability[candidate])continue;
-          try {
-            solveSquareMinimum(state.problem.states,candidate,size,state.seed,!!state.free,state.problem.composite.invariant);
-            state.availability[candidate]='ok';
-          } catch(e){state.availability[candidate]=e.message;}
-        }
-      }
-      const layer=hex?compileHex(sheet,state.group,state.seed,size,!!state.free,state.problem):size?compileQuarter(sheet,state.group,state.seed,size,!!state.free,state.problem):compile(sheet,state.group,state.seed);
+      const layer=solveJob(sheet,size,geometryKey,state);
+      state.restoring=false;
       if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
       else state.layer=layer;
       if(size)state.availability[state.group]='ok';
       state.applied={group:state.group,seed:state.seed};state.error='';
     } catch(e){state.error=e.message;if(size)state.availability[state.group]=e.message;park();return;}
   }
-  if(!state.error && state.layer && !additionalLayers.includes(state.layer))
+  if(!state.error && !state.restoring && state.layer && !additionalLayers.includes(state.layer))
     moveSheet(Math.min(state.slot,additionalLayers.length),true);
 }
 function configure(patch){
-  if(patch.enabled===false){if(state)park();state=null;return;}
+  if(patch.enabled===false){stopWorker();if(state)park();state=null;return;}
   if(!state)state={group:currentShape==='hex'&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
+  if(patch.useWorker)state.useWorker=true;
+  if(Number.isSafeInteger(patch.triangleSize)&&patch.triangleSize>=1)state.triangleSize=patch.triangleSize;
   if (Number.isSafeInteger(patch.hexSize)&&patch.hexSize>=1)state.hexSize=patch.hexSize;
   if (patch.quarterOnSquare) state.quarterOnSquare=true;
   if (typeof patch.free==='boolean') state.free=patch.free;
@@ -1860,6 +2122,8 @@ function configure(patch){
     if(squareGroups.includes(oriented(patch.group)))state.group=oriented(patch.group);
   }else if(currentShape==='hex' && (state.hexSize || state.quarterOnSquare)){
     if(hexVariants.includes(patch.group))state.group=patch.group;
+  }else if(currentShape==='triangle'&&(state.triangleSize||state.quarterOnSquare)){
+    if(triangleGroups.includes(patch.group))state.group=patch.group;
   }else if(lists[currentShape].includes(patch.group))state.group=patch.group;
   if(Number.isSafeInteger(patch.seed))state.seed=patch.seed;
   sync();
@@ -1874,10 +2138,10 @@ function sessionView(layers,t,active){
     t=adjustTimeline(t,shift);active=shift(active);
   }
   return {additionalLayers:layers,timeline:t,activeLayer:active,
-    truchet:{group:state.group,seed:state.seed,slot,...(currentShape==='hex'&&state.hexSize?{hexSize:state.hexSize,free:!!state.free}:currentShape==='square'&&state.quarterSize?{quarterSize:state.quarterSize,free:!!state.free}:{}),applied:state.applied||null}};
+    truchet:{group:state.group,seed:state.seed,slot,...(currentShape==='triangle'&&state.triangleSize?{quarterSize:state.triangleSize,free:!!state.free}:currentShape==='hex'&&state.hexSize?{hexSize:state.hexSize,free:!!state.free}:currentShape==='square'&&state.quarterSize?{quarterSize:state.quarterSize,free:!!state.free}:{}),applied:state.applied||null}};
 }
 function validate(block,shape,layers,active,t){
-  const allowed=shape==='hex' && block?.hexSize?hexVariants.includes(block.group):shape==='square' && block?.quarterSize?squareGroups.includes(oriented(block.group)):lists[shape]?.includes(block?.group);
+  const allowed=shape==='triangle'&&block?.quarterSize?triangleGroups.includes(block.group):shape==='hex' && block?.hexSize?hexVariants.includes(block.group):shape==='square' && block?.quarterSize?squareGroups.includes(oriented(block.group)):lists[shape]?.includes(block?.group);
   if(!block||!allowed||!Number.isSafeInteger(block.seed)||
     !Number.isInteger(block.slot)||block.slot < -1||block.slot>=layers.length)throw Error('Ungültiger Truchet-Zustand');
   const {slot,group,seed}=block,a=block.applied;
@@ -1885,20 +2149,51 @@ function validate(block,shape,layers,active,t){
     throw Error('Truchet-Ebene ist gesperrt');
   if(a && ((!hexVariants.includes(a.group)&&!squareGroups.includes(a.group)&&!Object.values(lists).some(list=>list.includes(a.group)))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
   if (block.free !== undefined && typeof block.free!=='boolean') throw Error('Ungültiger Anschlussmodus');
-  if (block.quarterSize !== undefined && (!Number.isSafeInteger(block.quarterSize)||block.quarterSize<2)) throw Error('Ungültige Maschengröße');
+  if (block.quarterSize !== undefined && (!Number.isSafeInteger(block.quarterSize)||block.quarterSize<(shape==='triangle'?1:2))) throw Error('Ungültige Maschengröße');
   if(block.hexSize!==undefined && (shape!=='hex'||!Number.isSafeInteger(block.hexSize)||block.hexSize<1))throw Error('Ungültige Hex-Maschengröße');
   return {group,seed,slot,...(block.hexSize?{hexSize:block.hexSize,free:block.free===true}:{}),...(block.quarterSize ? {quarterSize:block.quarterSize,free:block.free===true} : {}),applied:a?{group:a.group,seed:a.seed}:null};
 }
 function restore(block){
-  state=null;if(!block)return;
+  stopWorker();state=null;if(!block)return;
   const layer=block.slot<0?null:additionalLayers[block.slot];
-  state={...block,layer,slot:block.slot<0?additionalLayers.length:block.slot};
+  state={...block,useWorker:typeof document!=='undefined',layer,slot:block.slot<0?additionalLayers.length:block.slot};
+  if(currentShape==='triangle' && block.quarterSize){
+    state.triangleSize=block.quarterSize;delete state.quarterSize;
+  }
   if(layer){
     layer.isTruchet=true;
     if(block.applied)state.attempt=sourceKey(sourceSheet())+'|'+block.applied.group+'|'+block.applied.seed;
   }
+  // Sitzungen speichern Verbindungen, aber keine ausgeschnittenen Füllpolygone.
+  // Beim asynchronen Wiederaufbau bleibt die unvollständige Kopie bis zur atomaren Übernahme geparkt.
+  if(layer && state.useWorker && (block.quarterSize || block.hexSize || block.triangleSize)){
+    park();
+    state.restoring=true;
+  }
   sync();
 }
-return {lists,squareGroups,compile,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,
-  get state(){return state;},rollback:s=>{state=s;}};
+// Tatsächliche Zeichenfläche in lokalen Koordinaten. Unbekannte Effekte behalten den vollen Zeichenpfad.
+function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
+  const canvas=ctx?.canvas, matrix=ctx?.getTransform?.();
+  if(!canvas || !(canvas.width>0 && canvas.height>0) || !matrix ||
+     matrix.b!==0 || matrix.c!==0 || !(matrix.a>0 && matrix.d>0) ||
+     ctx.filter!=='none' || ctx.shadowBlur!==0 || ctx.shadowOffsetX!==0 || ctx.shadowOffsetY!==0 ||
+     ctx.globalCompositeOperation!=='source-over' || !Number.isFinite(weight) ||
+     cellFaces?.faces.some(f=>f.highlight))return null;
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const list of [nodes,cellFaces?.nodes||[]])for(const p of list){
+    left=Math.min(left,p.x);right=Math.max(right,p.x);
+    top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
+  }
+  // Volle Strichbreite deckt auch quadratische Linienenden. Drei zusätzliche Gerätepixel für Kantenglättung.
+  const pad=Math.max(2,weight,ctx.lineWidth);
+  const xMin=(-matrix.e-3)/matrix.a-pad-right+center.x;
+  const xMax=(canvas.width-matrix.e+3)/matrix.a+pad-left+center.x;
+  const yMin=(-matrix.f-3)/matrix.d-pad-bottom+center.y;
+  const yMax=(canvas.height-matrix.f+3)/matrix.d+pad-top+center.y;
+  if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
+  return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
+}
+return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,
+  get state(){return state;},rollback:s=>{stopWorker();state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}}};
 })();

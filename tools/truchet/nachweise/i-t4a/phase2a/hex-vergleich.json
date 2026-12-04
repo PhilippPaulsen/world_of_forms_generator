@@ -1,0 +1,30 @@
+{
+  "identischeFaelle": 2016,
+  "gegen": "5bcc17b8",
+  "Felder": [
+    "C",
+    "anchor",
+    "basis",
+    "contribution",
+    "display",
+    "free",
+    "g",
+    "key",
+    "motif",
+    "n",
+    "offset",
+    "seed",
+    "shiftedExact",
+    "stage",
+    "status",
+    "tooltip",
+    "total"
+  ],
+  "status": {
+    "2": 822,
+    "1": 300,
+    "limit": 78,
+    "composition": 780,
+    "fixed": 36
+  }
+}

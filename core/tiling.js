@@ -614,9 +614,18 @@ function tileHex(cellFaces, layerCellFaces, override) {
     const v1 = { x: c2.x - c0.x, y: c2.y - c0.y };
     const v2 = { x: c4.x - c0.x, y: c4.y - c0.y };
     const b = latticeIJBounds(v1, v2, ctr, coveredRectCorners(), 3);
+    // Nur der unabhängige Canvas-Pass der aktuell verwalteten Hex-Truchet-Ebene.
+    const managed = override && typeof Truchet !== 'undefined' && Truchet.state?.layer;
+    const outside = managed?.isTruchet === true && managed.shape === 'hex' && override.shape === 'hex' &&
+        managed.connections === connSet && managed.nodes === nodeArr && managed.outerCorners === override.outerCorners &&
+        !additionalLayers.some(l => l !== managed && (l._morphNodes || l.nodes) === nodeArr) &&
+        !rotationDeg && symmetryModeOverride === 'none' && !activeNetWarp && curveType.kind === 'straight' &&
+        !segmentCollector && !svgPathCollector && typeof drawingContext !== 'undefined' &&
+        Truchet.hexCanvasBounds(drawingContext, centroid, nodeArr, cellFaces, lineStyle.weight);
     for (let i = b.iMin; i <= b.iMax; i++) {
         for (let j = b.jMin; j <= b.jMax; j++) {
             const tileC = { x: ctr.x + i * v1.x + j * v2.x + layerOffsetX, y: ctr.y + i * v1.y + j * v2.y + layerOffsetY };
+            if (outside && outside(tileC)) continue;
             if (cellFaces) drawFaceFillsAtTile(cellFaces, tileC, false);
             drawShapeCell(connSet, tileC, false, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
             if (!override) drawAdditionalLayers(tileC, false, layerCellFaces);
