@@ -2066,6 +2066,35 @@ function solveJob(sheet,size,geometryKey,job,phase=()=>{}){
   phase("search");
   return triangle?compileTriangle(sheet,group,seed,size,free,job.problem):hex?compileHex(sheet,group,seed,size,free,job.problem):size?compileQuarter(sheet,group,seed,size,free,job.problem):compile(sheet,group,seed);
 }
+// Ergebnis-Cache der Sitzung (nur Hauptseite, nicht persistent): Schlüssel = Versuchsschlüssel aus sync() plus Knotenlimit.
+// Gespeichert wird nur ein vollständig berechnetes Ergebnis (Ebene oder wörtlicher Fehlerstatus), nie ein Abbruch oder Laufzeitfehler.
+// Der Cache liefert nichts, was die Suche mit demselben Budget nicht schon geliefert hätte; Änderungen am Code des Budgets ändern den Stand der Sitzung nicht.
+const RESULT_CACHE_ENTRIES=12,RESULT_CACHE_BYTES=8e6,RESULT_CACHE_ENTRY_BYTES=4e6;
+const resultCache=new Map();let resultCacheBytes=0;
+const cacheStats={hit:0,miss:0,stored:0,skipped:0,cloneMs:0};
+function cacheKeyOf(key){return key+'|'+(typeof SESSION_MAX_FREE_NODES!=='undefined'?SESSION_MAX_FREE_NODES:'');}
+function cacheClear(){resultCache.clear();resultCacheBytes=0;}
+function cacheGet(key){
+  const k=cacheKeyOf(key),entry=resultCache.get(k);
+  if(!entry){cacheStats.miss++;return null;}
+  resultCache.delete(k);resultCache.set(k,entry);cacheStats.hit++;return entry;
+}
+function cachePut(key,availability,layer,error){
+  if(error!==undefined && typeof error!=='string')return;
+  let bytes=64;
+  if(layer){
+    try{bytes=JSON.stringify(layer).length*2;}catch(e){cacheStats.skipped++;return;}
+    if(bytes>RESULT_CACHE_ENTRY_BYTES){cacheStats.skipped++;return;}
+  }
+  const k=cacheKeyOf(key);
+  if(resultCache.has(k)){resultCacheBytes-=resultCache.get(k).bytes;resultCache.delete(k);}
+  const now=performance.now();
+  resultCache.set(k,{availability:{...availability},layer:layer?structuredClone(layer):null,error:error||'',bytes});
+  cacheStats.cloneMs+=performance.now()-now;cacheStats.stored++;resultCacheBytes+=bytes;
+  while(resultCache.size>RESULT_CACHE_ENTRIES||resultCacheBytes>RESULT_CACHE_BYTES){
+    const oldest=resultCache.keys().next().value;resultCacheBytes-=resultCache.get(oldest).bytes;resultCache.delete(oldest);
+  }
+}
 let pending=null;
 function stopWorker(){
   if(pending)pending.terminate();
@@ -2119,6 +2148,7 @@ function startWorker(sheet,size,geometryKey,key){
       if(data.phase){owner.phase=data.phase;document.dispatchEvent(new Event('truchet-status'));return;}
       if(data.failed){failed();return;}
       stopWorker();owner.phase='';owner.availability=data.availability;
+      if(size)cachePut(key,data.availability,data.error?null:data.layer,data.error||undefined);
       if(data.error){owner.error=data.error;park();}
       else{
         const slot=additionalLayers.indexOf(owner.layer);
@@ -2158,23 +2188,36 @@ function sync(){
     stopWorker();state.phase='';state.attempt=key;
     const availabilityKey=geometryKey+'|'+!!state.free+'|'+state.seed;
     if(size && state.availabilityKey!==availabilityKey){state.availability={};state.availabilityKey=availabilityKey;}
-    try {
+    const hit=size?cacheGet(key):null;
+    if(hit){
+      Object.assign(state.availability,hit.availability);
+      if(hit.error){state.error=hit.error;state.phase='';park();return;}
+      const layer=structuredClone(hit.layer);
+      state.restoring=false;
+      if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
+      else state.layer=layer;
+      state.applied={group:state.group,seed:state.seed};state.error='';
+    }else try {
       if(state.useWorker && !state.fallback){
         if(startWorker(sheet,size,geometryKey,key))return;
       }
       const layer=solveJob(sheet,size,geometryKey,state);
       state.restoring=false;
+      if(size){state.availability[state.group]='ok';cachePut(key,state.availability,layer);}
       if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
       else state.layer=layer;
-      if(size)state.availability[state.group]='ok';
       state.applied={group:state.group,seed:state.seed};state.error='';
-    } catch(e){state.error=e.message;if(size)state.availability[state.group]=e.message;park();return;}
+    } catch(e){
+      state.error=e.message;if(size)state.availability[state.group]=e.message;
+      if(size&&!(e instanceof ReferenceError)&&!(e instanceof TypeError))cachePut(key,state.availability,null,e.message);
+      park();return;
+    }
   }
   if(!state.error && !state.restoring && state.layer && !additionalLayers.includes(state.layer))
     moveSheet(Math.min(state.slot,additionalLayers.length),true);
 }
 function configure(patch){
-  if(patch.enabled===false){stopWorker();if(state)park();state=null;return;}
+  if(patch.enabled===false){stopWorker();if(state)park();state=null;cacheClear();return;}
   if(!state)state={group:currentShape==='hex'&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
   if(patch.useWorker)state.useWorker=true;
   if(Number.isSafeInteger(patch.triangleSize)&&patch.triangleSize>=1)state.triangleSize=patch.triangleSize;
@@ -2218,7 +2261,7 @@ function validate(block,shape,layers,active,t){
   return {group,seed,slot,...(block.hexSize?{hexSize:block.hexSize,free:block.free===true}:{}),...(block.quarterSize ? {quarterSize:block.quarterSize,free:block.free===true} : {}),applied:a?{group:a.group,seed:a.seed}:null};
 }
 function restore(block){
-  stopWorker();state=null;if(!block)return;
+  stopWorker();cacheClear();state=null;if(!block)return;
   const layer=block.slot<0?null:additionalLayers[block.slot];
   state={...block,useWorker:typeof document!=='undefined',layer,slot:block.slot<0?additionalLayers.length:block.slot};
   if(currentShape==='triangle' && block.quarterSize){
@@ -2261,5 +2304,5 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
 return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
-  get state(){return state;},rollback:s=>{stopWorker();state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}}};
+  get state(){return state;},rollback:s=>{stopWorker();state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear};
 })();
