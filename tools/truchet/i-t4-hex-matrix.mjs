@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
-import {connect,workerShim} from './i-t4-cdp.mjs';
+import {connect,workerShim,waitReady} from './i-t4-cdp.mjs';
 
 const [port,appPort,folder,motif,serie='kern']=process.argv.slice(2);
 const samples={lage1:[4,1,'43e,97e,98i,99c'],lage2:[2,2,'65a,75l,77c'],'hex-drehling':[10,1,'21a'],'hex-frei':[10,1,'21a']};
@@ -47,7 +47,7 @@ try{
  await tab.send('Network.setBypassServiceWorker',{bypass:true});await tab.send('Network.setBlockedURLs',{urls:['*://bachmann-paulsen.de/fonts/*']});
  await tab.send('Emulation.setDeviceMetricsOverride',{width:1200,height:940,deviceScaleFactor:1,mobile:false});
  await tab.send('Page.navigate',{url:'http://127.0.0.1:'+appPort+'/index.html?mode=advanced&lang=de&v=2&shape=hex&ordnung='+ord+'&lage='+lage+'&group=6%2A&lines='+lines});
- for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,60));if(await tab.evaluate('!!window.layerApi && !!document.querySelector(".lt-truchet")'))break;}
+ await waitReady(x=>tab.evaluate(x));
  await tab.evaluate(workerShim);
  if(motif.startsWith('hex-')){
    const f=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-'+motif+'.json',import.meta.url)));

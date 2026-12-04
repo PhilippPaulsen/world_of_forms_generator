@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
-import {connect,workerShim} from './i-t4-cdp.mjs';
+import {connect,workerShim,waitReady} from './i-t4-cdp.mjs';
 const [port,app,folder,sizeArg='5',series='kern']=process.argv.slice(2);
 fs.mkdirSync(folder,{recursive:true});
 const tab=await connect(new URL('http://127.0.0.1:'+port));
@@ -24,7 +24,7 @@ try{
   await tab.send('Network.enable');await tab.send('Network.setCacheDisabled',{cacheDisabled:true});
   for(const motif of !series.startsWith('kern')?['kanten']:['drehling','frei','schraeg','asymmetrisch']){
     await tab.send('Page.navigate',{url:'http://127.0.0.1:'+app+'/index.html?mode=advanced&v=2&shape=triangle&ordnung=10&lage=1'});
-    for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,60));if(await tab.evaluate('!!window.layerApi'))break;}
+    await waitReady(x=>tab.evaluate(x));
     await tab.evaluate(workerShim);
     const f=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-triangle-'+(motif==='drehling'?'drehling':'frei')+'.json',import.meta.url)));
     let edges=f.geometry.edges;

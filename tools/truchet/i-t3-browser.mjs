@@ -6,7 +6,7 @@ const debuggerUrl=new URL('http://127.0.0.1:'+Number(process.argv[2]));
 const origin='http://127.0.0.1:'+Number(process.argv[3]||18775);
 import fs from 'node:fs';
 import path from 'node:path';
-import {workerShim} from './i-t4-cdp.mjs';
+import {workerShim,waitReady} from './i-t4-cdp.mjs';
 const evidence=process.argv[4];
 if(!evidence)throw Error('Ausgabeordner für lokale Rohdaten fehlt');
 fs.mkdirSync(evidence,{recursive:true});
@@ -43,7 +43,7 @@ async function loadMotif(motif){
   await send('Page.navigate',{url:'about:blank'});await delay(60);
   const order=motif==='raute'?2:4,token=order===2?'22d':'65k';
   await send('Page.navigate',{url:origin+'/index.html?mode=advanced&lang=de&v=2&shape=square&ordnung='+order+'&lage=1&group=4%2A&lines='+token});
-  for(let i=0;i<150;i++){await delay(50);if(await evaluate('!!window.layerApi && !!document.querySelector(".lt-truchet")'))break;}
+  await waitReady(evaluate);
   await evaluate(workerShim);
   await evaluate("Truchet.configure({enabled:false});resizeBase(5);showNodes=false;showFaces=true;markerHidden=true;baseAutoFill=false;lineStyle.visible=true;");
   if(motif==='65k'){

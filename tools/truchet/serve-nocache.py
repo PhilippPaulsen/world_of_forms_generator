@@ -11,4 +11,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 os.chdir(root)
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 18775
-http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
+class Server(http.server.ThreadingHTTPServer):
+    # Standard ist 5: bei vielen gleichzeitigen Tabs (Matrixläufe) wurden Skriptanfragen mit ERR_CONNECTION_RESET abgewiesen,
+    # die Seite startete halb geladen (ReferenceError, "reading 'x'"). Mit grosser Warteschlange tritt das nicht auf.
+    request_queue_size = 256
+    daemon_threads = True
+Server(('127.0.0.1', port), Handler).serve_forever()

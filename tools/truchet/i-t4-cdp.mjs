@@ -33,3 +33,19 @@ export const workerShim=process.env.TRUCHET_WORKER==='1'?`(()=>{window.__W=true;
  Truchet.configure=function(p){return c.call(this,p&&p.enabled!==false?{...p,useWorker:true}:p)};
  window.__settle=async()=>{await new Promise(r=>setTimeout(r,0));for(let i=0;i<40000&&Truchet.state&&Truchet.state.phase&&Truchet.state.phase!=='cancelled';i++)await new Promise(r=>setTimeout(r,2));};})()`
  :`window.__settle=async()=>{}`;
+
+// Bereitschaft der Seite: alle klassischen Skripte geladen und das Gitter gebaut. `layerApi` allein genügt nicht: bei vielen
+// gleichzeitigen Tabs ist es schon da, während Funktionen anderer Skripte noch fehlen oder das Gitter noch leer ist
+// (Folge: ReferenceError und "Cannot read properties of undefined (reading 'x')" in hexSource beim ersten Versuch).
+export const readyExpression=`document.readyState==='complete'&&!!window.layerApi&&!!document.querySelector('.lt-truchet')&&!!window.symmetryUi
+ &&['resizeBase','projectGridSpec','rebuildGrid','redraw','generateSVGString','computeCellFaces','drawTessellation','validateGridSize','netWarpBaseNow','drawCurvedBezier','drawConnectionWithSymmetry'].every(n=>typeof window[n]==='function')
+ &&typeof OSTWALD_GRAY_LETTERS!=='undefined'&&Array.isArray(outerCorners)&&outerCorners.length>=3&&outerCorners.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))`;
+export async function waitReady(evaluate,limitMs=30000){
+  const start=Date.now();let good=0;
+  while(Date.now()-start<limitMs){
+    let ok=false;try{ok=await evaluate(readyExpression);}catch(e){}
+    good=ok?good+1:0;if(good>=2)return;
+    await new Promise(r=>setTimeout(r,60));
+  }
+  throw Error('Seite nicht bereit');
+}
