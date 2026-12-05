@@ -241,7 +241,7 @@ const elements = svg => svg.split('\n').filter(l => /<(polygon|path)/.test(l));
     if (!base) check('h: base 82490024 is not available here: skipped', true);
     else {
         const files = ['core/faces.js', 'core/facecolor.js', 'core/tiling.js', 'core/state.js', 'core/export.js', 'core/session.js', 'core/session-apply.js'];
-        const bad = files.filter(f => B(fs.readFileSync(path.join(ROOT, f), 'utf8'), f) !== execSync('git show ' + base + ':' + f, { cwd: ROOT, maxBuffer: 1 << 26 }).toString());
+        const bad = files.filter(f => B(require('../dev/before-truchet.js')(fs.readFileSync(path.join(ROOT, f), 'utf8'), f), f) !== execSync('git show ' + base + ':' + f, { cwd: ROOT, maxBuffer: 1 << 26 }).toString());
         check('h: before-task184.js turns every task-184 core file back into the file of 82490024, byte for byte', bad.length === 0, bad.join(', ') || files.length + ' files');
     }
 }
