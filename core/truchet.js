@@ -1017,13 +1017,37 @@ function hexSource(sheet){
         real.set(node.id,matches.values().next().value);
       }
     }
-    return source.faces.map(f=>({color:f.color,points:f.nodeIds.map(id=>real.get(id))}));
+    return source.faces.map(f=>({color:f.color,spec:f.colorSpec,points:f.nodeIds.map(id=>real.get(id))}));
   }
   const motifFaces=resolveFaces(false);
   const sourceFaces=showFaces&&baseAutoFill?resolveFaces(true):motifFaces;
   const cut=(edges,faces)=>({edges:uniqueEdges(edges.map(e=>cutLine(e,triBounds)).filter(Boolean)),
     faces:faces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,points})))});
-  return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix};
+  return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix,motifFaces};
+}
+// C0 (Entwicklungsstatus, nur lesend): der Mitte-Ort der Ausgangsmasche (Down-Teildreieck) und sein Verhältnis zum Eck-Ort.
+// Nichts in Lösung, Ausgabe, Katalog oder Session liest dieses Ergebnis.
+const triCenterBounds=[[-1n,0n,1n],[0n,-1n,1n],[1n,1n,-1n]];
+const triCenterTurn=[-1,0,0,-1,1,1];
+function centreReading(sheet=sourceSheet()){
+  if(!sheet||sheet.shape!=='triangle')return null;
+  try{
+    const source=hexSource(sheet),sides=triCenterBounds;
+    const onSide=e=>sides.some(b=>e.every(p=>sideOf(p,b)===0n));
+    const pieces=uniqueEdges(source.lines.map(e=>cutLine(e,sides)).filter(Boolean));
+    const interiorLines=pieces.filter(e=>!onSide(e)).length;
+    const faces=source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points})))
+      .filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
+    const showing=typeof showFaces!=='undefined'&&showFaces;
+    const fills=faces.map(f=>({color:f.color,standard:!f.spec||f.spec.params?.source==='maxContrastGray'}));
+    const fillBelegt=showing&&fills.some(f=>!f.standard);
+    const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
+    const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
+    const equal=orbit.has(tileKey(tileDown));
+    const unbelegt=interiorLines===0&&!fillBelegt;
+    return {status:unbelegt?'unbelegt':equal?'gleich':'belegt',unbelegt,equal,interiorLines,fills,fillBelegt,
+      linesOnSides:pieces.length-interiorLines,upEdges:up.edges.length,downEdges:pieces.length};
+  }catch(error){return {status:'fehler',error:String(error&&error.message||error)};}
 }
 function fracCmp(a,b,axis){
   const d=a[axis]*b[2]-b[axis]*a[2];return d<0n?-1:d>0n?1:0;
@@ -2445,6 +2469,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
