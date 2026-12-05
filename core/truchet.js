@@ -1025,6 +1025,17 @@ function hexSource(sheet){
     faces:faces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,points})))});
   return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix,motifFaces};
 }
+// Hinweis für die Leiste (nur Anzeige): meldet die Mitte als belegt, wird sie von der Kachelung noch nicht verwendet. Ergebnis je Quellschlüssel gemerkt.
+let centreHintMemo=null;
+function centreHint(){
+  try{
+    const sheet=sourceSheet();
+    if(!sheet||sheet.shape!=='triangle')return false;
+    const key=JSON.stringify([sourceKey(sheet),typeof showFaces!=='undefined'&&showFaces,typeof baseAutoFill!=='undefined'&&baseAutoFill,[...faceAssignmentsFor('base')]]);
+    if(centreHintMemo?.key!==key)centreHintMemo={key,belegt:centreReading(sheet)?.status==='belegt'};
+    return centreHintMemo.belegt;
+  }catch(error){return false;}
+}
 // C0 (Entwicklungsstatus, nur lesend): der Mitte-Ort der Ausgangsmasche (Down-Teildreieck) und sein Verhältnis zum Eck-Ort.
 // Nichts in Lösung, Ausgabe, Katalog oder Session liest dieses Ergebnis.
 const triCenterBounds=[[-1n,0n,1n],[0n,-1n,1n],[1n,1n,-1n]];
@@ -1039,13 +1050,18 @@ function centreReading(sheet=sourceSheet()){
     const faces=source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points})))
       .filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
     const showing=typeof showFaces!=='undefined'&&showFaces;
-    const fills=faces.map(f=>({color:f.color,standard:!f.spec||f.spec.params?.source==='maxContrastGray'}));
-    const fillBelegt=showing&&fills.some(f=>!f.standard);
+    // Standard = Standardgrau-Regel (Herkunft oder Regelname, auch nach einer Palette mit derselben Regel), nicht die bloße Herkunftsmarke.
+    // Belegt ist die Füllung, wenn eine Mitte-Fläche nicht Standard ist UND die Farbmenge der Mitte von der der Ecke abweicht
+    // (einheitlich gefärbte Motive über Ecke und Mitte zählen damit nicht als belegt). Vorläufig; die endgültige Definition entscheidet C2.
+    const fills=faces.map(f=>({color:f.color,standard:!f.spec||f.spec.rule==='max-contrast-gray'||f.spec.params?.source==='maxContrastGray'}));
+    const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
+    const fillBelegt=showing&&fills.some(f=>!f.standard)&&colours(faces)!==colours(source.tile.faces);
     const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
     const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
     const equal=orbit.has(tileKey(tileDown));
     const unbelegt=interiorLines===0&&!fillBelegt;
     return {status:unbelegt?'unbelegt':equal?'gleich':'belegt',unbelegt,equal,interiorLines,fills,fillBelegt,
+      coloursMid:colours(faces),coloursCorner:colours(source.tile.faces),
       linesOnSides:pieces.length-interiorLines,upEdges:up.edges.length,downEdges:pieces.length};
   }catch(error){return {status:'fehler',error:String(error&&error.message||error)};}
 }
@@ -1892,15 +1908,16 @@ function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
   return layer;
 }
 
-const triangleFamilies={p1:[''],p2:[''],pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,p6:[''],p6m:['']};
+// C1b: alle Hex-Familien ohne p4. p1 hat zwei Stellungen: '' = bisheriges p1 (Halbdrehung erzwungen, Ergebnis meist p2), 'u' = echtes p1 (Plätze unabhängig).
+// Die Reihenfolge der bisherigen Ids bleibt (p1, p2, pmm, pmg, pgg, cmm, p6, p6m); die neuen Familien stehen wie im Hex dazwischen.
+const triangleFamilies={p1:['','u'],p2:[''],pm:hexDirections,pg:hexDirections,cm:hexDirections,pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,p3:[''],p3m1:['A','B'],p31m:['A','B'],p6:[''],p6m:['']};
 const triangleGroups=Object.entries(triangleFamilies).flatMap(([g,ds])=>ds.map(d=>d?g+'_'+d:g));
 const triangleMod=(p,m)=>p.map(x=>mod(x,m));
-// C1a (nur Entwicklungsstand, nicht in triangleGroups, nicht in UI, Sitzung oder Katalog): flip-freie Erzeuger für die Gruppen ohne Halbdrehung
-// und das echte p1 (Id 'p1_u', Ziel-Variante p1). Erreichbar nur über Truchet.devTriangle.
+// Flip-freie Erzeuger (ohne Halbdrehung): pm, pg, cm, p3, p3m1, p31m und das echte p1 (Id 'p1_u', Ziel-Variante p1). Die bisherigen Ids laufen unverändert über den alten Erzeuger.
 const triangleFreeFamilies=new Set(['pm','pg','cm','p3','p3m1','p31m']);
 const triangleFreeIds=new Set([...hexVariants.filter(v=>triangleFreeFamilies.has(v.split('_')[0])),'p1_u']);
 const triangleRankTarget=id=>id==='p1_u'?'p1':id;
-function triangleProblem(sheet,size,dev=false){
+function triangleProblem(sheet,size){
   if(!Number.isSafeInteger(size)||size<1)throw Error('parameter');
   const n=2*size;
   if(n*n>20000)throw Error('capacity');
@@ -1921,27 +1938,41 @@ function triangleProblem(sheet,size,dev=false){
     return product(invertIso(site.op),base);
   }
   const mid=4-6*origin;
-  // Zentren in Sechsteln der Kantenlänge. (I−R)c muss ganzzahlig sein.
   // Abschluss der Erzeuger in der Ebene modulo n (Matrix + Verschiebung), sortiert als Gruppenschlüssel.
   function groupKey(ops){
     const red=op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)],seen=new Map([['1,0,0,1,0,0',[1,0,0,1,0,0]]]),queue=[[1,0,0,1,0,0]];
     while(queue.length){const g=queue.shift();for(const o of ops){const h=red(product(o,g)),k=h.join();if(!seen.has(k)){seen.set(k,h);queue.push(h);}}}
     return [...seen.keys()].sort().join('#');
   }
+  // Ankerlage (Sechstel, relativ zur Ebenenmitte wie beim alten Erzeuger). Nur p3 hat sie: der Fixpunkt der Drehung (I−A)^−1 t, gleichwertige Lagen
+  // modulo nZ², die der Mitte nächste (am Bild gemessen, Trefferquote 1,0000). Spiegel- und Gleitachsen sowie p3m1/p31m bleiben bei Anker 0 (Rückfall,
+  // C1b-Bericht Abschnitt 4): die gemessene Achslage stimmte mit der aus den Erzeugern gerechneten nicht überein.
+  function elementAnchor(group,ops){
+    if(group!=='p3')return [0,0];
+    const M=2/3-origin,[a,b,c,d,e,f]=ops[0],det=(1-a)*(1-d)-b*c;let best=null;
+    for(const x of [-1,0,1])for(const y of [-1,0,1]){
+      const delta=[6*(((1-d)*e+b*f)/det+n*x-M),6*((c*e+(1-a)*f)/det+n*y-M)];
+      if(!best||hexNorm2(delta)<hexNorm2(best))best=delta;
+    }
+    return best;
+  }
   function* freeGenerators(group){
     if(group==='p1_u'){yield {ops:[],anchor:[0,0]};return;}
-    const keys=new Set(),groups=new Set();
+    const keys=new Set(),groups=new Set(),found=[];
     for(const {ops} of hexGenerators(group,n,places.translations)){
       const key=ops.map(op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)].join()).join('|');
       if(keys.has(key))continue;keys.add(key);
       if(!ops.every(op=>sites.every((_,i)=>{const [j,t]=places.move(i,op);return j!==undefined&&t>=0;})))continue;
       const g=groupKey(ops);
       if(groups.has(g))continue;groups.add(g);
-      yield {ops,anchor:[0,0]};
+      found.push({ops,anchor:elementAnchor(group,ops)});
     }
+    // der Mitte nächste Lage zuerst (stabile Reihenfolge bei gleichem Abstand)
+    yield* found.map((g,i)=>[hexNorm2(g.anchor),i,g]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(e=>e[2]);
   }
+  // Zentren in Sechsteln der Kantenlänge. (I−R)c muss ganzzahlig sein.
   function* generators(group){
-    if(dev&&triangleFreeIds.has(group)){yield* freeGenerators(group);return;}
+    if(triangleFreeIds.has(group)){yield* freeGenerators(group);return;}
     const flip=[-1,0,0,-1,n,n];
     if(group==='p1'){yield {ops:[flip],anchor:[0,0]};return;}
     const [family,axis]=group.split('_'),sixfold=family==='p6'||family==='p6m';
@@ -1978,7 +2009,7 @@ function triangleProblem(sheet,size,dev=false){
     yield* anchors;
   }
   return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,
-    checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod,dev};
+    checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod};
 }
 // Die quadratische Fundamentalraute in 60°-Koordinaten ist dreimal im Hex-Periodenparallelogramm enthalten.
 function triangleType(p,board){
@@ -2001,7 +2032,7 @@ function triangleType(p,board){
   return variant;
 }
 function trianglePreferred(p,id,seed,free){
-  if(!triangleGroups.includes(id)&&!(p.dev&&triangleFreeIds.has(id)))throw Error('parameter');
+  if(!triangleGroups.includes(id))throw Error('parameter');
   if(p.n>12&&p.states.length>1)throw Error('limit');
   const cache=p.ranks??=new Map(),key=[id,free].join();
   if(!cache.has(key)){
@@ -2044,7 +2075,7 @@ function devTriangle(id,size=1,opts={}){
   const sheet=opts.sheet||sourceSheet(),now=performance.now();
   try{
     if(!sheet||sheet.shape!=='triangle')return {id,status:'shape'};
-    const problem=triangleProblem(sheet,size,true),chosen=trianglePreferred(problem,id,opts.seed??5,!!opts.free);
+    const problem=triangleProblem(sheet,size),chosen=trianglePreferred(problem,id,opts.seed??5,!!opts.free);
     return {id,size,n:problem.n,status:'ok',variant:chosen.variant,exact:chosen.variant===triangleRankTarget(id),stage:chosen.stage,
       witness:{board:chosen.board,ops:chosen.ops},places:problem.sites.length,ms:performance.now()-now};
   }catch(error){return {id,size,status:String(error&&error.message||error),ms:performance.now()-now};}
@@ -2180,7 +2211,7 @@ function viewAnchor(){
   // Dreieck: gemessene Regel (Drehprobe, 126/126 Fälle ≤ 1 px): Schwerpunkt der Ebene + (u·(b−a)+v·(c−a))/12 mit den Ecken der Basismasche.
   // „Ecke 0 der Ebene + Anker“ ist nur der Spezialfall für n durch 3 teilbar (dort identisch), kein allgemeines Gesetz.
   if(layer.shape==='triangle'&&result.anchor){
-    if(state.group==='p1'){
+    if(state.group==='p1'||state.group==='p1_u'){
       kind='centroid';
       dx=centroid.x-canvasW/2;dy=centroid.y-canvasH/2;
     }else{
@@ -2189,6 +2220,8 @@ function viewAnchor(){
       const [a,b,c]=outerCorners,o=layer.centroid,[u,v]=result.anchor;
       dx=o.x+((b.x-a.x)*u+(c.x-a.x)*v)/12-canvasW/2;
       dy=o.y+((b.y-a.y)*u+(c.y-a.y)*v)/12-canvasH/2;
+      // Rückfall (C1b): Spiegel-/Gleitachsen-Gruppen ohne Achsenanker zentrieren nur auf die Mitte der Ausgangsmasche.
+      if(/^(pm|pg|cm|p3m1|p31m)_/.test(state.group))kind='cell';
     }
   }else if(layer.shape==='hex'&&result.anchor){
     // Gleiche Abbildung wie hexSource().pix: Basis (Ecke 0 − Mitte, Ecke 1 − Mitte) der Ausgangsmasche, Sechstelzähler. |Vektor| = quarterResult.offset.
@@ -2455,7 +2488,7 @@ function validate(block,shape,layers,active,t){
   const {slot,group,seed}=block,a=block.applied;
   if(slot>=0 && (slot===active||layers[slot].isTimelinePlayback||t?.keyframeLayerIds.includes(slot)))
     throw Error('Truchet-Ebene ist gesperrt');
-  if(a && ((!hexVariants.includes(a.group)&&!squareGroups.includes(a.group)&&!Object.values(lists).some(list=>list.includes(a.group)))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
+  if(a && ((!hexVariants.includes(a.group)&&!triangleGroups.includes(a.group)&&!squareGroups.includes(a.group)&&!Object.values(lists).some(list=>list.includes(a.group)))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
   if (block.free !== undefined && typeof block.free!=='boolean') throw Error('Ungültiger Anschlussmodus');
   if (block.quarterSize !== undefined && (!Number.isSafeInteger(block.quarterSize)||block.quarterSize<(shape==='triangle'?1:2))) throw Error('Ungültige Maschengröße');
   if(block.hexSize!==undefined && (shape!=='hex'||!Number.isSafeInteger(block.hexSize)||block.hexSize<1))throw Error('Ungültige Hex-Maschengröße');
@@ -2504,6 +2537,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,centreHint,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
