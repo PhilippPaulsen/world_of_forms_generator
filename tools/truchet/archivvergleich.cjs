@@ -18,7 +18,8 @@ assert.equal(original, reference, 'Der Originaltest unterscheidet sich von der P
 const pin = ".every(f => same('core/' + f))";
 const parts = original.split(pin);
 assert.equal(parts.length, 2, 'Der historische Dateivergleich muss genau einmal vorkommen.');
-const filtered = parts.join(".filter(f => f !== 'truchet.js')" + pin);
+// I-T4: beide neuen Truchet-Dateien (im alten Baum nicht vorhanden) werden ausgenommen; truchet.js bleibt, truchet-worker.js kommt dazu.
+const filtered = parts.join(".filter(f => f !== 'truchet.js' && f !== 'truchet-worker.js')" + pin);
 const testModule = new Module(filename, module);
 testModule.filename = filename;
 testModule.paths = Module._nodeModulePaths(path.dirname(filename));
