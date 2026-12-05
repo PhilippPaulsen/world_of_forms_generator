@@ -58,6 +58,13 @@ def verify(folder,row,key):
         shift=-2*(row['n']//3)
         origin=(shift+m/2,shift+m/2);ops=[6]
     failures=[];checked=0
+    # I-T4 C1b: flip-freie Gruppen (pm, pg, cm, p3, p3m1, p31m, p1_u) haben keine Halbwendung. Statt der Halbdreh-Prüfung gilt
+    # „Symmetrieelement der Gruppe vorhanden“: Drehung 120° (p3, p3m1, p31m) bzw. Spiegel-/Gleitachse in der Richtung (pm, pg, cm).
+    # Keine Farbprobe am Anker (ihr Anker ist für pm/pg/cm 0, siehe C1b-Bericht Abschnitt 4). Ungeprüft: shapely fehlte beim Schreiben.
+    if family in ('pm','pg','cm','p3','p3m1','p31m'):
+        needed=2 if family in ('p3','p3m1','p31m') else 1+2*dirs.index(axis)
+        if not any(j==needed for j,q in result['ops']):failures.append('Symmetrieelement '+str(needed))
+        return {'group':result['group'],'samples':0,'errors':sorted(set(failures))}
     todo=[(k,v.sub(origin,v.mul(v.D6[k],origin)),True) for k in ops]
     if family in ('pmg','pgg'):
         mk=1+2*dirs.index(axis);lifts=[q for j,q in result['ops'] if j==mk]

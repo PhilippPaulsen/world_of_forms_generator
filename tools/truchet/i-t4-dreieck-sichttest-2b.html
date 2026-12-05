@@ -1,6 +1,6 @@
-<!doctype html><html lang="de"><meta charset="utf-8"><title>I-T4 · Sichttest Dreieck 2b</title>
+<!doctype html><html lang="de"><meta charset="utf-8"><title>I-T4 · Sichttest Dreieck 2b / C1b</title>
 <style>body{font:15px system-ui;margin:2em;max-width:60em}button{margin:.25em;padding:.4em .8em}h2{margin-top:1.2em}</style>
-<h1>Dreieck · Sichttest 2b</h1>
+<h1>Dreieck · Sichttest 2b und C1b</h1>
 <p>Je Gruppe ein kleines Zufallsmotiv, das diese Gruppe <b>exakt</b> erreicht („gewählt → erkannt“ gleich). Die Seite öffnet die Formorgel (Dreieck, Standardraster mit sechs Knoten), lädt das Motiv und schaltet Truchet mit Gruppe, Größe und Anschluss ein. Server: <code>python3 tools/truchet/serve-nocache.py</code>, dann <code>http://127.0.0.1:18775/tools/truchet/i-t4-dreieck-sichttest-2b.html</code>.</p>
 <div id="buttons"></div>
 <p role="status"></p>
@@ -8,10 +8,16 @@
 (async()=>{
 const status=document.querySelector('[role=status]'),box=document.getElementById('buttons');
 const fixture=await (await fetch('fixtures/i-t4-triangle-2b-zeugen.json')).json();
+// C1b: die 18 flip-freien Zeugen (pm, pg, cm, p1 frei) kommen aus dem zweiten Fixture; p3 nutzt das Drehling-Motiv (Größe 3).
+const c1b=await (await fetch('fixtures/i-t4-triangle-c1a-zeugen.json')).json();
+const dre=await (await fetch('fixtures/i-t4-triangle-drehling.json')).json();
+for(const [g,w] of Object.entries(c1b.groups))fixture.groups[g]={...w,c1b:true};
+fixture.groups.p3={c1b:true,drehling:true,n:3,free:false,edges:dre.geometry.edges};
+const note={p1_u:'p1 frei: Familie p1, Stellung „frei“; erkannt p1.',p3:'p3: Drehling-Motiv, Größe 3; erkannt p3.'};
 const families={p2:'p2',pmm:'pmm',pmg:'pmg',pgg:'pgg',cmm:'cmm'};
 let last='';
 for(const [g,w] of Object.entries(fixture.groups)){
-  const family=g.split('_')[0];
+  const family=g.split('_')[0];if(w.c1b&&!note[g])note[g]=g+': erkannt = gewählt (kein Zusatztext).';
   if(family!==last){const h=document.createElement('h2');h.textContent=family;box.append(h);last=family;}
   const b=document.createElement('button');b.textContent=g+' (n='+w.n+(w.free?', frei':', lückenlos')+')';
   b.onclick=async()=>{
@@ -20,18 +26,21 @@ for(const [g,w] of Object.entries(fixture.groups)){
       if(!app)throw Error('Bitte das Öffnen des App-Tabs zulassen.');
       for(let i=0;i<200&&!app.layerApi;i++)await new Promise(r=>setTimeout(r,50));
       if(!app.layerApi)throw Error('App ist noch nicht bereit.');
-      app.iT4Witness={fixture:{baseSize:fixture.baseSize},g,w};
+      app.iT4Witness={fixture:{baseSize:fixture.baseSize},g,w,dre:w.drehling?dre:null};
       // Nur der Sichttest lädt das Prüfmotiv. Die App behält ihre normale Startauswahl.
       app.eval(`(()=>{
-        const {fixture,g,w}=window.iT4Witness;delete window.iT4Witness;
-        Truchet.configure({enabled:false});resizeBase(fixture.baseSize);window.symmetryUi.setCategory('none');
+        const {fixture,g,w,dre}=window.iT4Witness;delete window.iT4Witness;
+        Truchet.configure({enabled:false});
+        if(dre){projectGridSpec(dre.meta.grid);rebuildGrid('triangle');resizeBase(5);window.symmetryUi.setCategory('drehling');}
+        else{resizeBase(fixture.baseSize);window.symmetryUi.setCategory('none');}
         showFaces=true;showNodes=false;baseAutoFill=false;lineStyle.visible=true;faceAssignmentsFor('base').clear();
-        connections=w.edges.map(e=>e.slice());symmetryMode='none';
+        connections=w.edges.map(e=>e.slice());symmetryMode=dre?'rotation3':'none';
+        if(dre)for(const a of dre.meta.faceColoring.base)setFaceAssignment(faceAssignmentsFor('base'),a.trail,a);
         window.sessionUi.shapeAndInputs();redraw();
         document.querySelector('.lt-truchet').click();
         Truchet.configure({group:g,triangleSize:w.n,free:w.free,seed:5,useWorker:true});redraw();
       })()`);
-      status.textContent=g+' ist im App-Tab geöffnet.';
+      status.textContent=g+' ist im App-Tab geöffnet. '+(note[g]||'');
     }catch(e){status.textContent=e.message;}
   };
   box.append(b);
