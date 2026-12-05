@@ -46,7 +46,13 @@ const side = fnSrc('sideOfLine');
 check('sideOfLine exists once at the top level of sketch.js, with exactly three parameters (p, q, m)', !!side && side.args.split(',').map(s => s.trim()).filter(Boolean).length === 3 && side.args === 'p, q, m' && (SKETCH.match(/function sideOfLine\(/g) || []).length === 1, side && side.args);
 const cs = calls(codeOnly(SKETCH), 'sideOfLine');
 check('sideOfLine is called exactly twice (mouseMoved and tapPress), and EVERY call has exactly three arguments', cs.length === 2 && cs.every(c => c.args === 3), cs.map(c => c.args + ' args: ' + c.text).join(' | '));
-check('...the mouse call passes { x: mouseX, y: mouseY } and the tap call the tap\'s point p', cs.length === 2 && /\{ x: mouseX, y: mouseY \}\)$/.test(cs[0].text) && /, p\)$/.test(cs[1].text), cs.map(c => c.text).join(' | '));
+// I-T4 (Truchet quarter): the two calls may pass the pointer through Truchet.viewToModel, in EXACTLY these two forms (nothing else is accepted): the mouse one through the line `const pointer = ...` directly above the assignment, the tap one inline.
+const TRU_POINTER = "const pointer = typeof Truchet !== 'undefined' ? Truchet.viewToModel({ x: mouseX, y: mouseY }) : { x: mouseX, y: mouseY };";
+const TRU_TAP = "sideOfLine(altNetPending.p, altNetPending.q, typeof Truchet !== 'undefined' ? Truchet.viewToModel(p) : p)";
+const mouseCallOk = (text, src) => /\{ x: mouseX, y: mouseY \}\)$/.test(text) || (text === 'sideOfLine(altNetPending.p, altNetPending.q, pointer)' && src.includes(TRU_POINTER + '\n        altNetPending.previewSide = ' + text + ';'));
+const tapCallOk = (text) => /, p\)$/.test(text) || text === TRU_TAP;
+check('...the mouse call passes { x: mouseX, y: mouseY } (or exactly the Truchet.viewToModel form of it) and the tap call the tap\'s point p (or exactly Truchet.viewToModel(p))', cs.length === 2 && mouseCallOk(cs[0].text, SKETCH) && tapCallOk(cs[1].text), cs.map(c => c.text).join(' | '));
+check('negative: a mouse pointer converted the wrong way (x/y swapped), a tap converted with another variable, and a third parameter that is neither form are all refused', !mouseCallOk('sideOfLine(altNetPending.p, altNetPending.q, pointer)', SKETCH.replace('Truchet.viewToModel({ x: mouseX, y: mouseY })', 'Truchet.viewToModel({ x: mouseY, y: mouseX })')) && !tapCallOk(TRU_TAP.replace('viewToModel(p)', 'viewToModel(q)')) && !tapCallOk('sideOfLine(altNetPending.p, altNetPending.q, m)') && !mouseCallOk('sideOfLine(altNetPending.p, altNetPending.q, m)', SKETCH));
 check('the scanner finds a four-argument call (what it guards against)', calls('x = sideOfLine(a, b, c, d); y = sideOfLine(a, b, { x: 1, y: 2 });', 'sideOfLine').map(c => c.args).join() === '4,3');
 
 T('side values', () => {
