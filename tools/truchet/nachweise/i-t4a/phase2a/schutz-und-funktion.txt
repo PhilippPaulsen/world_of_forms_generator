@@ -1,0 +1,851 @@
+TAP version 13
+# Subtest: square mit echtem App-Asset
+ok 1 - square mit echtem App-Asset
+  ---
+  duration_ms: 10.389041
+  type: 'test'
+  ...
+# Subtest: hex mit echtem App-Asset
+ok 2 - hex mit echtem App-Asset
+  ---
+  duration_ms: 7.061291
+  type: 'test'
+  ...
+# Subtest: triangle mit echtem App-Asset
+ok 3 - triangle mit echtem App-Asset
+  ---
+  duration_ms: 30.217334
+  type: 'test'
+  ...
+# Subtest: Beide Hex-Referenzen mit ihren Liniencodes
+ok 4 - Beide Hex-Referenzen mit ihren Liniencodes
+  ---
+  duration_ms: 39.030917
+  type: 'test'
+  ...
+# Subtest: Zielpixel, Versatz, Strichbreite und zusätzliche Flächenknoten an beiden Rändern
+ok 5 - Zielpixel, Versatz, Strichbreite und zusätzliche Flächenknoten an beiden Rändern
+  ---
+  duration_ms: 0.561333
+  type: 'test'
+  ...
+# Subtest: Unklare Zeicheneffekte und Ziele verwenden den vollen Zeichenpfad
+ok 6 - Unklare Zeicheneffekte und Ziele verwenden den vollen Zeichenpfad
+  ---
+  duration_ms: 0.067708
+  type: 'test'
+  ...
+# Subtest: Dreieck: dieselbe physische Kante bei 4n² Plätzen und unverändertem Basisgitter
+ok 7 - Dreieck: dieselbe physische Kante bei 4n² Plätzen und unverändertem Basisgitter
+  ---
+  duration_ms: 68.877208
+  type: 'test'
+  ...
+# Subtest: I-T4: exakter Rendereranschluss und freigegebene Änderungspfade
+not ok 8 - I-T4: exakter Rendereranschluss und freigegebene Änderungspfade
+  ---
+  duration_ms: 15.506167
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/i-t4-hex.test.cjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        '@@ -183 +183,3 @@ function computeLayerCellFaces() {',
+        '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {',
+    +   '@@ -610,0 +617,8 @@ function tileHex(cellFaces, layerCellFaces, override) {',
+    +   '@@ -613,0 +628 @@ function tileHex(cellFaces, layerCellFaces, override) {'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: '@@ -183 +183,3 @@ function computeLayerCellFaces() {'
+    1: '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {'
+  actual:
+    0: '@@ -183 +183,3 @@ function computeLayerCellFaces() {'
+    1: '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {'
+    2: '@@ -610,0 +617,8 @@ function tileHex(cellFaces, layerCellFaces, override) {'
+    3: '@@ -613,0 +628 @@ function tileHex(cellFaces, layerCellFaces, override) {'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/i-t4-hex.test.cjs:13:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: 6n² Plätze, zwei Seitenpartner und sechs verschiedene Plätze an jeder Ecke
+ok 9 - 6n² Plätze, zwei Seitenpartner und sechs verschiedene Plätze an jeder Ecke
+  ---
+  duration_ms: 18.993625
+  type: 'test'
+  ...
+# Subtest: Regel C: einzelnes Eckende und ungleiche Vielfachheiten über die periodische Naht
+ok 10 - Regel C: einzelnes Eckende und ungleiche Vielfachheiten über die periodische Naht
+  ---
+  duration_ms: 0.336917
+  type: 'test'
+  ...
+# Subtest: Gefärbter chiraler Inhalt hat sechs Zustände, alle Deckabbildungen erhalten den Platz
+ok 11 - Gefärbter chiraler Inhalt hat sechs Zustände, alle Deckabbildungen erhalten den Platz
+  ---
+  duration_ms: 7.380375
+  type: 'test'
+  ...
+# Subtest: Exakter periodischer Vergleich erkennt geteilte Strecken und gebrochene Verschiebungen
+ok 12 - Exakter periodischer Vergleich erkennt geteilte Strecken und gebrochene Verschiebungen
+  ---
+  duration_ms: 0.720375
+  type: 'test'
+  ...
+# Subtest: Dreizähliges Motiv mit Endpunkten genau auf der Periodennaht
+ok 13 - Dreizähliges Motiv mit Endpunkten genau auf der Periodennaht
+  ---
+  duration_ms: 0.746833
+  type: 'test'
+  ...
+# Subtest: Direkte Compileraufrufe melden Kurven und Freihandlinien vor dem Zeichnen
+ok 14 - Direkte Compileraufrufe melden Kurven und Freihandlinien vor dem Zeichnen
+  ---
+  duration_ms: 0.248375
+  type: 'test'
+  ...
+# Subtest: Hex-Lage 1: feste Kachel bei wachsender Periode
+ok 15 - Hex-Lage 1: feste Kachel bei wachsender Periode
+  ---
+  duration_ms: 13.10325
+  type: 'test'
+  ...
+# Subtest: Hex-Lage 2: feste Kachel bei wachsender Periode
+ok 16 - Hex-Lage 2: feste Kachel bei wachsender Periode
+  ---
+  duration_ms: 14.63675
+  type: 'test'
+  ...
+# Subtest: Quadrat: echte Polygonkante und Linienlänge bleiben unabhängig von der Größe
+ok 17 - Quadrat: echte Polygonkante und Linienlänge bleiben unabhängig von der Größe
+  ---
+  duration_ms: 1.687625
+  type: 'test'
+  ...
+# Subtest: Überlappende Teilstrecken auf entgegengesetzten Periodenrändern
+ok 18 - Überlappende Teilstrecken auf entgegengesetzten Periodenrändern
+  ---
+  duration_ms: 0.202792
+  type: 'test'
+  ...
+# Subtest: Schneller Randvergleich stimmt mit dem vollständigen periodischen Linienbild überein
+ok 19 - Schneller Randvergleich stimmt mit dem vollständigen periodischen Linienbild überein
+  ---
+  duration_ms: 6.964917
+  type: 'test'
+  ...
+# Subtest: Geänderte Pfade gegen die freigegebene Prüfbasis
+not ok 20 - Geänderte Pfade gegen die freigegebene Prüfbasis
+  ---
+  duration_ms: 35.895875
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/protection.test.cjs:18:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   'core/tiling.js',
+    +   'core/truchet-worker.js',
+    +   'reports/i-t2-b-vorrechnung.md',
+    +   'reports/i-t2-b.md',
+    +   'reports/i-t2-plan-b.md',
+    +   'reports/i-t2.md',
+    +   'reports/i-t3-plan.md',
+    +   'reports/i-t3-vorrechnung.md',
+    +   'reports/i-t3.md',
+    +   'reports/i-t4-2a-zeichenzeit.md',
+    +   'reports/i-t4-n1-diagnose.md',
+    +   'reports/i-t4-n1.md',
+    +   'reports/i-t4-phase1.md',
+    +   'reports/i-t4-plan.md',
+    +   'reports/i-t4a.md',
+    +   'tools/truchet/fixtures/Abgelehntes_Motiv.json',
+    +   'tools/truchet/fixtures/i-t4-hex-drehling.json',
+    +   'tools/truchet/fixtures/i-t4-hex-frei.json',
+    +   'tools/truchet/fixtures/i-t4-square-drehling.json',
+    +   'tools/truchet/fixtures/i-t4-square-frei.json',
+    +   'tools/truchet/fixtures/i-t4-triangle-drehling.json',
+    +   'tools/truchet/fixtures/i-t4-triangle-frei.json',
+    +   'tools/truchet/i-t3-browser.mjs',
+    +   'tools/truchet/i-t3-detektor.py',
+    +   'tools/truchet/i-t3-stepper.mjs',
+    +   'tools/truchet/i-t3-vorrechnung.cjs',
+    +   'tools/truchet/i-t4-canvasexport.mjs',
+    +   'tools/truchet/i-t4-canvasgrenzen.test.cjs',
+    +   'tools/truchet/i-t4-canvasvergleich.mjs',
+    +   'tools/truchet/i-t4-cdp.mjs',
+    +   'tools/truchet/i-t4-dreieck-blockzeit.mjs',
+    +   'tools/truchet/i-t4-dreieck-detektor.py',
+    +   'tools/truchet/i-t4-dreieck-groesse.test.cjs',
+    +   'tools/truchet/i-t4-dreieck-kanten.py',
+    +   'tools/truchet/i-t4-dreieck-matrix.mjs',
+    +   'tools/truchet/i-t4-dreieck-mitte.mjs',
+    +   'tools/truchet/i-t4-dreieck-sichttest.html',
+    +   'tools/truchet/i-t4-dreieck-ui.mjs',
+    +   'tools/truchet/i-t4-gleit-svg.py',
+    +   'tools/truchet/i-t4-gleit-vorrechnung.cjs',
+    +   'tools/truchet/i-t4-hex-abnahme.py',
+    +   'tools/truchet/i-t4-hex-browser.mjs',
+    +   'tools/truchet/i-t4-hex-detektor.py',
+    +   'tools/truchet/i-t4-hex-farbprobe.mjs',
+    +   'tools/truchet/i-t4-hex-matrix.mjs',
+    +   'tools/truchet/i-t4-hex.test.cjs',
+    +   'tools/truchet/i-t4-n1-matrix.mjs',
+    +   'tools/truchet/i-t4-n1-session.mjs',
+    +   'tools/truchet/i-t4-n1-size.test.cjs',
+    +   'tools/truchet/i-t4-n1-svg.mjs',
+    +   'tools/truchet/i-t4-quadrat-browser.mjs',
+    +   'tools/truchet/i-t4-sichttest.html',
+    +   'tools/truchet/i-t4-worker-abnahme.mjs',
+    +   'tools/truchet/nachweise/i-t2-b/65k-p1-frei.png',
+    +   'tools/truchet/nachweise/i-t2-b/65k-p1-lueckenlos.png',
+    +   'tools/truchet/nachweise/i-t2-b/65k-p4-frei.png',
+    +   'tools/truchet/nachweise/i-t2-b/65k-p4-lueckenlos.png',
+    +   'tools/truchet/nachweise/i-t2-b/bedienung.json',
+    +   'tools/truchet/nachweise/i-t2-b/browser.json',
+    +   'tools/truchet/nachweise/i-t2-b/budget.json',
+    +   'tools/truchet/nachweise/i-t2-b/frei-p1-lueckenlos.png',
+    +   'tools/truchet/nachweise/i-t2-b/frei-p4-lueckenlos.png',
+    +   'tools/truchet/nachweise/i-t2-b/haarlinien.json',
+    +   'tools/truchet/nachweise/i-t2-b/i-t1-schutz.txt',
+    +   'tools/truchet/nachweise/i-t2-b/orakel.json',
+    +   'tools/truchet/nachweise/i-t2-b/raute-p1-lueckenlos.png',
+    +   'tools/truchet/nachweise/i-t2-b/raute-p4-lueckenlos.png',
+    +   'tools/truchet/nachweise/i-t2-b/svg-stichprobe.json',
+    +   'tools/truchet/nachweise/i-t2-b/truchet-aus.json',
+    +   'tools/truchet/nachweise/i-t2/aus-pixelvergleich.json',
+    +   'tools/truchet/nachweise/i-t2/haarlinien.json',
+    +   'tools/truchet/nachweise/i-t2/haarlinien.png',
+    +   'tools/truchet/nachweise/i-t2/messung.json',
+    +   'tools/truchet/nachweise/i-t2/p1-2x2.png',
+    +   'tools/truchet/nachweise/i-t2/p1-4x4.png',
+    +   'tools/truchet/nachweise/i-t2/p2-2x2.png',
+    +   'tools/truchet/nachweise/i-t2/p2-4x4.png',
+    +   'tools/truchet/nachweise/i-t2/p4-2x2.png',
+    +   'tools/truchet/nachweise/i-t2/p4-4x4.png',
+    +   'tools/truchet/nachweise/i-t2/p4m-2x2.png',
+    +   'tools/truchet/nachweise/i-t2/p4m-4x4.png',
+    +   'tools/truchet/nachweise/i-t2/pmm-2x2.png',
+    +   'tools/truchet/nachweise/i-t2/pmm-4x4.png',
+    +   'tools/truchet/nachweise/i-t3/65k-cm_d1.png',
+    +   'tools/truchet/nachweise/i-t3/65k-cm_d2.png',
+    +   'tools/truchet/nachweise/i-t3/65k-cm_h.png',
+    +   'tools/truchet/nachweise/i-t3/65k-cm_v.png',
+    +   'tools/truchet/nachweise/i-t3/65k-cmm_d.png',
+    +   'tools/truchet/nachweise/i-t3/65k-cmm_s.png',
+    +   'tools/truchet/nachweise/i-t3/65k-p1.png',
+    +   'tools/truchet/nachweise/i-t3/65k-p2.png',
+    +   'tools/truchet/nachweise/i-t3/65k-p4.png',
+    +   'tools/truchet/nachweise/i-t3/65k-p4g_d.png',
+    +   'tools/truchet/nachweise/i-t3/65k-p4g_s.png',
+    +   'tools/truchet/nachweise/i-t3/65k-p4m.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pg_d1.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pg_d2.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pg_h.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pg_v.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pgg_d.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pgg_s.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pm_d1.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pm_d2.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pm_h.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pm_v.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pmg_d1.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pmg_d2.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pmg_h.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pmg_v.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pmm_d.png',
+    +   'tools/truchet/nachweise/i-t3/65k-pmm_s.png',
+    +   'tools/truchet/nachweise/i-t3/detektortabelle.csv',
+    +   'tools/truchet/nachweise/i-t3/haarlinien.json',
+    +   'tools/truchet/nachweise/i-t3/i-t1-schutz.txt',
+    +   'tools/truchet/nachweise/i-t3/raute-cm_d1.png',
+    +   'tools/truchet/nachweise/i-t3/raute-cm_d2.png',
+    +   'tools/truchet/nachweise/i-t3/raute-cm_h.png',
+    +   'tools/truchet/nachweise/i-t3/raute-cm_v.png',
+    +   'tools/truchet/nachweise/i-t3/raute-cmm_d.png',
+    +   'tools/truchet/nachweise/i-t3/raute-cmm_s.png',
+    +   'tools/truchet/nachweise/i-t3/raute-p1.png',
+    +   'tools/truchet/nachweise/i-t3/raute-p2.png',
+    +   'tools/truchet/nachweise/i-t3/raute-p4.png',
+    +   'tools/truchet/nachweise/i-t3/raute-p4g_d.png',
+    +   'tools/truchet/nachweise/i-t3/raute-p4g_s.png',
+    +   'tools/truchet/nachweise/i-t3/raute-p4m.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pg_d1.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pg_d2.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pg_h.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pg_v.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pgg_d.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pgg_s.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pm_d1.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pm_d2.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pm_h.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pm_v.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pmg_d1.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pmg_d2.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pmg_h.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pmg_v.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pmm_d.png',
+    +   'tools/truchet/nachweise/i-t3/raute-pmm_s.png',
+    +   'tools/truchet/nachweise/i-t3/truchet-aus.json',
+    +   'tools/truchet/nachweise/i-t4a/bedienung.json',
+    +   'tools/truchet/nachweise/i-t4a/haarlinien.json',
+    +   'tools/truchet/nachweise/i-t4a/hex-drehling-p1.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-drehling-p3.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-drehling-p6m.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-drehling-pm_a0.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-frei-p1.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-frei-p3.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-frei-p6m.png',
+    +   'tools/truchet/nachweise/i-t4a/hex-frei-pm_a0.png',
+    +   'tools/truchet/nachweise/i-t4a/i-t1-schutz.txt',
+    +   'tools/truchet/nachweise/i-t4a/i-t2-schutz.txt',
+    +   'tools/truchet/nachweise/i-t4a/i-t4-tests.txt',
+    +   'tools/truchet/nachweise/i-t4a/kleinste-masche.json',
+    +   'tools/truchet/nachweise/i-t4a/lage1-p1.png',
+    +   'tools/truchet/nachweise/i-t4a/lage1-p3.png',
+    +   'tools/truchet/nachweise/i-t4a/lage1-p6m.png',
+    +   'tools/truchet/nachweise/i-t4a/lage1-pm_a0.png',
+    +   'tools/truchet/nachweise/i-t4a/lage2-p1.png',
+    +   'tools/truchet/nachweise/i-t4a/lage2-p3.png',
+    +   'tools/truchet/nachweise/i-t4a/lage2-p6m.png',
+    +   'tools/truchet/nachweise/i-t4a/lage2-pm_a0.png',
+    +   'tools/truchet/nachweise/i-t4a/messung.json',
+    +   'tools/truchet/nachweise/i-t4a/n1/bestand.sha256',
+    +   'tools/truchet/nachweise/i-t4a/n1/bestandskontrollen.json',
+    +   'tools/truchet/nachweise/i-t4a/n1/drehling-n1.png',
+    +   'tools/truchet/nachweise/i-t4a/n1/drehling-n4.png',
+    +   'tools/truchet/nachweise/i-t4a/n1/hex-matrix.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/n1/hex-original.txt',
+    +   'tools/truchet/nachweise/i-t4a/n1/i-t1-schutz.txt',
+    +   'tools/truchet/nachweise/i-t4a/n1/i-t2-schutz.txt',
+    +   'tools/truchet/nachweise/i-t4a/n1/node-tests.txt',
+    +   'tools/truchet/nachweise/i-t4a/n1/red.txt',
+    +   'tools/truchet/nachweise/i-t4a/n1/session.json',
+    +   'tools/truchet/nachweise/i-t4a/n1/svg-a2.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase1/aus-png.json',
+    +   'tools/truchet/nachweise/i-t4a/phase1/aus-svg.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase1/farbe-final.json',
+    +   'tools/truchet/nachweise/i-t4a/phase1/funktionstests.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase1/guard114',
+    +   'tools/truchet/nachweise/i-t4a/phase1/guardb365',
+    +   'tools/truchet/nachweise/i-t4a/phase1/haarlinien.json',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-detektor.json.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-fehlfaelle.csv',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-matrix.jsonl.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-original.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-stufen.json',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-svg-pruefdaten.tar.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase1/hex-svg-zeugen.csv',
+    +   'tools/truchet/nachweise/i-t4a/phase1/it1-pin.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase1/it2-pin.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase1/pmg-browser.png',
+    +   'tools/truchet/nachweise/i-t4a/phase1/pmg-farbproben.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase1/pmg-mitte.png',
+    +   'tools/truchet/nachweise/i-t4a/phase1/pmg-versetzt.png',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-statuswechsel.csv',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/015adf2cb2726f1f686cc3896912e3cc29b8bc41bc398ba3bb2e87089edf304c.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/039bf8f0f9e4ef578e3010ad495ac622906cf09ec7eacdca80bd99f7795403db.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/0b211b2dae7e46e8ff00426d193722ab4213646f191c3f618efda7ea0b3de304.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/0f2fa554a052484b2ed40e56de1abd4154568c00d1c1a23b8f47e143effa85a2.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/106c26b55c2a47a85a41d416f0019299ac89609b4166a1e44a4a27343358d32c.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/184cccfe743f6e51fa1b332f74e928e90bd4cd45cc99a3368ca71c097a353920.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/1899c53c0966a237b4c82ef1bd17e9ed2672966a0a6737efbe7cdd267c39d843.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/1f2c21b7fef649e4cbd346530326d8ea7ab834e03ec4442a1df8beb68a388494.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/28b96dab54e773d12ab3742f0f3912099c409d27200a59414ef6c5e684f1f52e.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/321b9d83cb485f906accb58a8e4f3cdc48f6105786b7e117327bc35c60ed914d.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/33b83baf3b923b1b460f4b5124897436edb16f222c4a59471529c0a3640555de.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/3b44d8f881889f1ca68dc1e0fdb296503313fc6546c7603a67e407465cd9b98f.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/41d34576a36b09f71aea1d49fbfd1af832fba476280747df19e4082dd0252483.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/42087e805b851f175044068a42a5da3f623baa5fa2810c7af53929b6666719a2.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/4cc2da4f2c3b777b9360851551b4191b54d259e89d654c73e4594eeac3a8ee84.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/5a9e1416f2e0afeb4ce3c4edae0d165de9f315248bd916492dc67ff11c57fe32.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/5f7d9f522cbca58d55570dd2b0313cf93b43bff7d2f9bb53714f6ae272c91bea.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/63292eb081260c3105179dd44eba6dbfdb405f977bcbd3aa193d605dbe75161b.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/71c6c577b3779a6e01a079333027ed6e017e9bad51ee2d1f74af2042f7ed6241.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/7d96acb300742ca6a3dc276357206e875bd21b5ced24edd996d5e40290293f0b.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/7e385c23056b38bd634a831d12b5e394354c632fdc0b9201877a902c2a4af455.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/809e475d965fb5ac232d568abe39b60bdf15b6daeb6b576070e85f18927dc52e.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/82c7623db1756f79bb06e156cdc7dc1b56e22a56be8877e915226f7efd25468a.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/88502ba21dbbf0d3538bb118685f39d2077faa3db2f27cfc1b1afea922b14d3d.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/8ad34dbf36470024d377328a48eda8abf9e5b252fa3788eeee704de6819327be.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/9b463e85f625be7599ea90ffdd5c7e6e276280e4c9503537f76e036ff373d58d.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/a619e0d40f5158b8bcab4b25c5679efc1e514ca215607035705d179ed3fd80d5.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/a7050f5135feab6a2fa763de1b5a288f987596bfa502a776ad2c15c9e64545c0.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/aa29645a46b292aabc7fb20cb9d3750fda702df0153fd8f8ef7444015c68ebca.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/ac3f1f4061450fa3036a3707404253994784786ec25f6cf857b7b9a5a3c94066.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/b592038d28e417328b329dacd1ee83d14395d0ad286c40add034fb35bd3d0570.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/bff86d22b53f14f326c8b2e094a95de94cc37a810f0704f197e467710933012a.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/c1687c54833af5af480b3e950a3b2c28e0403e32693dc272060d03a9249c6880.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/c6f510808e9ce6e7718a6eee9fb25bb89b88ff3b464caae96b3a92db367a2bac.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/cdba2540d0cb415cfe59f0c38079f248c175c3066193790d977ce5ce3e3c3744.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/d1aa2bd4472011681e56d32954f524c0b4eaaefe0fa1bc149a36e7dc52a25251.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/dc09fa3d09fe5f26dee39f06835202eea461ca3f523354ee0d5567bf33a6da5e.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/df073059cff4f054f226c8131f3f7b257659d8bf7a3cca2e34272c027b3ed7a3.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/e51ab75e6b4d59c25416434b1b4bb8bcf6a88e67040c41530931af8c93d34f6b.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/f1c12d4fb6bab497844140991ce8c841de38fb7e9cf8c3cf38b83be35891112d.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/f6065388a213e10e227504bb112caa76656220a8fb7731c22970666e63706182.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/f96bb750488cc3073cf06253dd424dc49577cd855ff86455b6062d15275688c3.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/fd75fe45274c1c3d73b1a0b1ecccd213154eb4be15bef2f2512acb85723f87d4.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/fdf0504ce4ee1257cc364a0f1d327421b531fa25f10d39805fe743e27b54e881.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/fe7c1b23f2ae2eab12040f9a291b514f0313195490c838e81c0fb25b72e7b9a0.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/ffad1591c03ca46075225c67eefe9cbf745f82b46363ca16e6108814338b1235.svg',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-verteilung.csv',
+    +   'tools/truchet/nachweise/i-t4a/phase1/quadrat-vorrechnung.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase1/session-final.log',
+    +   'tools/truchet/nachweise/i-t4a/phase1/stepper.json',
+    +   'tools/truchet/nachweise/i-t4a/phase1/zentriert-lage1.json',
+    +   'tools/truchet/nachweise/i-t4a/phase1/zentriert-lage2.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/culling-final.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/culling-rand.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/drehling-p1-n2.svg.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-blockzeit-final.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-drehling.png',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-final-detektor.jsonl.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-final.jsonl.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-mitte.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-p6m.png',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-ui-final.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/dreieck-ui.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/groessen-detektor.jsonl.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/groessen.jsonl.gz',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/haarlinien.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/hex-original.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/hex-vergleich.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/kanten.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/off-svg.log',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/pngs-aus.json',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/worker-abnahme.jsonl',
+    +   'tools/truchet/nachweise/i-t4a/quadrat.json',
+    +   'tools/truchet/nachweise/i-t4a/truchet-aus.json',
+    +   'tools/truchet/plan-table.py',
+    +   'tools/truchet/quarter-b-browser.mjs',
+    +   'tools/truchet/quarter-b.test.cjs',
+    +   'tools/truchet/quarter-protection.test.cjs',
+    +   'tools/truchet/seed-browser.mjs',
+    +   'reports/i-t4-git-pruefung.md',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/guard-114a100a.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/guard-b3651870.txt',
+    +   'tools/truchet/nachweise/i-t4a/phase2a/schutz-und-funktion.txt'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'core/tiling.js'
+    1: 'core/truchet-worker.js'
+    2: 'reports/i-t2-b-vorrechnung.md'
+    3: 'reports/i-t2-b.md'
+    4: 'reports/i-t2-plan-b.md'
+    5: 'reports/i-t2.md'
+    6: 'reports/i-t3-plan.md'
+    7: 'reports/i-t3-vorrechnung.md'
+    8: 'reports/i-t3.md'
+    9: 'reports/i-t4-2a-zeichenzeit.md'
+    10: 'reports/i-t4-n1-diagnose.md'
+    11: 'reports/i-t4-n1.md'
+    12: 'reports/i-t4-phase1.md'
+    13: 'reports/i-t4-plan.md'
+    14: 'reports/i-t4a.md'
+    15: 'tools/truchet/fixtures/Abgelehntes_Motiv.json'
+    16: 'tools/truchet/fixtures/i-t4-hex-drehling.json'
+    17: 'tools/truchet/fixtures/i-t4-hex-frei.json'
+    18: 'tools/truchet/fixtures/i-t4-square-drehling.json'
+    19: 'tools/truchet/fixtures/i-t4-square-frei.json'
+    20: 'tools/truchet/fixtures/i-t4-triangle-drehling.json'
+    21: 'tools/truchet/fixtures/i-t4-triangle-frei.json'
+    22: 'tools/truchet/i-t3-browser.mjs'
+    23: 'tools/truchet/i-t3-detektor.py'
+    24: 'tools/truchet/i-t3-stepper.mjs'
+    25: 'tools/truchet/i-t3-vorrechnung.cjs'
+    26: 'tools/truchet/i-t4-canvasexport.mjs'
+    27: 'tools/truchet/i-t4-canvasgrenzen.test.cjs'
+    28: 'tools/truchet/i-t4-canvasvergleich.mjs'
+    29: 'tools/truchet/i-t4-cdp.mjs'
+    30: 'tools/truchet/i-t4-dreieck-blockzeit.mjs'
+    31: 'tools/truchet/i-t4-dreieck-detektor.py'
+    32: 'tools/truchet/i-t4-dreieck-groesse.test.cjs'
+    33: 'tools/truchet/i-t4-dreieck-kanten.py'
+    34: 'tools/truchet/i-t4-dreieck-matrix.mjs'
+    35: 'tools/truchet/i-t4-dreieck-mitte.mjs'
+    36: 'tools/truchet/i-t4-dreieck-sichttest.html'
+    37: 'tools/truchet/i-t4-dreieck-ui.mjs'
+    38: 'tools/truchet/i-t4-gleit-svg.py'
+    39: 'tools/truchet/i-t4-gleit-vorrechnung.cjs'
+    40: 'tools/truchet/i-t4-hex-abnahme.py'
+    41: 'tools/truchet/i-t4-hex-browser.mjs'
+    42: 'tools/truchet/i-t4-hex-detektor.py'
+    43: 'tools/truchet/i-t4-hex-farbprobe.mjs'
+    44: 'tools/truchet/i-t4-hex-matrix.mjs'
+    45: 'tools/truchet/i-t4-hex.test.cjs'
+    46: 'tools/truchet/i-t4-n1-matrix.mjs'
+    47: 'tools/truchet/i-t4-n1-session.mjs'
+    48: 'tools/truchet/i-t4-n1-size.test.cjs'
+    49: 'tools/truchet/i-t4-n1-svg.mjs'
+    50: 'tools/truchet/i-t4-quadrat-browser.mjs'
+    51: 'tools/truchet/i-t4-sichttest.html'
+    52: 'tools/truchet/i-t4-worker-abnahme.mjs'
+    53: 'tools/truchet/nachweise/i-t2-b/65k-p1-frei.png'
+    54: 'tools/truchet/nachweise/i-t2-b/65k-p1-lueckenlos.png'
+    55: 'tools/truchet/nachweise/i-t2-b/65k-p4-frei.png'
+    56: 'tools/truchet/nachweise/i-t2-b/65k-p4-lueckenlos.png'
+    57: 'tools/truchet/nachweise/i-t2-b/bedienung.json'
+    58: 'tools/truchet/nachweise/i-t2-b/browser.json'
+    59: 'tools/truchet/nachweise/i-t2-b/budget.json'
+    60: 'tools/truchet/nachweise/i-t2-b/frei-p1-lueckenlos.png'
+    61: 'tools/truchet/nachweise/i-t2-b/frei-p4-lueckenlos.png'
+    62: 'tools/truchet/nachweise/i-t2-b/haarlinien.json'
+    63: 'tools/truchet/nachweise/i-t2-b/i-t1-schutz.txt'
+    64: 'tools/truchet/nachweise/i-t2-b/orakel.json'
+    65: 'tools/truchet/nachweise/i-t2-b/raute-p1-lueckenlos.png'
+    66: 'tools/truchet/nachweise/i-t2-b/raute-p4-lueckenlos.png'
+    67: 'tools/truchet/nachweise/i-t2-b/svg-stichprobe.json'
+    68: 'tools/truchet/nachweise/i-t2-b/truchet-aus.json'
+    69: 'tools/truchet/nachweise/i-t2/aus-pixelvergleich.json'
+    70: 'tools/truchet/nachweise/i-t2/haarlinien.json'
+    71: 'tools/truchet/nachweise/i-t2/haarlinien.png'
+    72: 'tools/truchet/nachweise/i-t2/messung.json'
+    73: 'tools/truchet/nachweise/i-t2/p1-2x2.png'
+    74: 'tools/truchet/nachweise/i-t2/p1-4x4.png'
+    75: 'tools/truchet/nachweise/i-t2/p2-2x2.png'
+    76: 'tools/truchet/nachweise/i-t2/p2-4x4.png'
+    77: 'tools/truchet/nachweise/i-t2/p4-2x2.png'
+    78: 'tools/truchet/nachweise/i-t2/p4-4x4.png'
+    79: 'tools/truchet/nachweise/i-t2/p4m-2x2.png'
+    80: 'tools/truchet/nachweise/i-t2/p4m-4x4.png'
+    81: 'tools/truchet/nachweise/i-t2/pmm-2x2.png'
+    82: 'tools/truchet/nachweise/i-t2/pmm-4x4.png'
+    83: 'tools/truchet/nachweise/i-t3/65k-cm_d1.png'
+    84: 'tools/truchet/nachweise/i-t3/65k-cm_d2.png'
+    85: 'tools/truchet/nachweise/i-t3/65k-cm_h.png'
+    86: 'tools/truchet/nachweise/i-t3/65k-cm_v.png'
+    87: 'tools/truchet/nachweise/i-t3/65k-cmm_d.png'
+    88: 'tools/truchet/nachweise/i-t3/65k-cmm_s.png'
+    89: 'tools/truchet/nachweise/i-t3/65k-p1.png'
+    90: 'tools/truchet/nachweise/i-t3/65k-p2.png'
+    91: 'tools/truchet/nachweise/i-t3/65k-p4.png'
+    92: 'tools/truchet/nachweise/i-t3/65k-p4g_d.png'
+    93: 'tools/truchet/nachweise/i-t3/65k-p4g_s.png'
+    94: 'tools/truchet/nachweise/i-t3/65k-p4m.png'
+    95: 'tools/truchet/nachweise/i-t3/65k-pg_d1.png'
+    96: 'tools/truchet/nachweise/i-t3/65k-pg_d2.png'
+    97: 'tools/truchet/nachweise/i-t3/65k-pg_h.png'
+    98: 'tools/truchet/nachweise/i-t3/65k-pg_v.png'
+    99: 'tools/truchet/nachweise/i-t3/65k-pgg_d.png'
+    100: 'tools/truchet/nachweise/i-t3/65k-pgg_s.png'
+    101: 'tools/truchet/nachweise/i-t3/65k-pm_d1.png'
+    102: 'tools/truchet/nachweise/i-t3/65k-pm_d2.png'
+    103: 'tools/truchet/nachweise/i-t3/65k-pm_h.png'
+    104: 'tools/truchet/nachweise/i-t3/65k-pm_v.png'
+    105: 'tools/truchet/nachweise/i-t3/65k-pmg_d1.png'
+    106: 'tools/truchet/nachweise/i-t3/65k-pmg_d2.png'
+    107: 'tools/truchet/nachweise/i-t3/65k-pmg_h.png'
+    108: 'tools/truchet/nachweise/i-t3/65k-pmg_v.png'
+    109: 'tools/truchet/nachweise/i-t3/65k-pmm_d.png'
+    110: 'tools/truchet/nachweise/i-t3/65k-pmm_s.png'
+    111: 'tools/truchet/nachweise/i-t3/detektortabelle.csv'
+    112: 'tools/truchet/nachweise/i-t3/haarlinien.json'
+    113: 'tools/truchet/nachweise/i-t3/i-t1-schutz.txt'
+    114: 'tools/truchet/nachweise/i-t3/raute-cm_d1.png'
+    115: 'tools/truchet/nachweise/i-t3/raute-cm_d2.png'
+    116: 'tools/truchet/nachweise/i-t3/raute-cm_h.png'
+    117: 'tools/truchet/nachweise/i-t3/raute-cm_v.png'
+    118: 'tools/truchet/nachweise/i-t3/raute-cmm_d.png'
+    119: 'tools/truchet/nachweise/i-t3/raute-cmm_s.png'
+    120: 'tools/truchet/nachweise/i-t3/raute-p1.png'
+    121: 'tools/truchet/nachweise/i-t3/raute-p2.png'
+    122: 'tools/truchet/nachweise/i-t3/raute-p4.png'
+    123: 'tools/truchet/nachweise/i-t3/raute-p4g_d.png'
+    124: 'tools/truchet/nachweise/i-t3/raute-p4g_s.png'
+    125: 'tools/truchet/nachweise/i-t3/raute-p4m.png'
+    126: 'tools/truchet/nachweise/i-t3/raute-pg_d1.png'
+    127: 'tools/truchet/nachweise/i-t3/raute-pg_d2.png'
+    128: 'tools/truchet/nachweise/i-t3/raute-pg_h.png'
+    129: 'tools/truchet/nachweise/i-t3/raute-pg_v.png'
+    130: 'tools/truchet/nachweise/i-t3/raute-pgg_d.png'
+    131: 'tools/truchet/nachweise/i-t3/raute-pgg_s.png'
+    132: 'tools/truchet/nachweise/i-t3/raute-pm_d1.png'
+    133: 'tools/truchet/nachweise/i-t3/raute-pm_d2.png'
+    134: 'tools/truchet/nachweise/i-t3/raute-pm_h.png'
+    135: 'tools/truchet/nachweise/i-t3/raute-pm_v.png'
+    136: 'tools/truchet/nachweise/i-t3/raute-pmg_d1.png'
+    137: 'tools/truchet/nachweise/i-t3/raute-pmg_d2.png'
+    138: 'tools/truchet/nachweise/i-t3/raute-pmg_h.png'
+    139: 'tools/truchet/nachweise/i-t3/raute-pmg_v.png'
+    140: 'tools/truchet/nachweise/i-t3/raute-pmm_d.png'
+    141: 'tools/truchet/nachweise/i-t3/raute-pmm_s.png'
+    142: 'tools/truchet/nachweise/i-t3/truchet-aus.json'
+    143: 'tools/truchet/nachweise/i-t4a/bedienung.json'
+    144: 'tools/truchet/nachweise/i-t4a/haarlinien.json'
+    145: 'tools/truchet/nachweise/i-t4a/hex-drehling-p1.png'
+    146: 'tools/truchet/nachweise/i-t4a/hex-drehling-p3.png'
+    147: 'tools/truchet/nachweise/i-t4a/hex-drehling-p6m.png'
+    148: 'tools/truchet/nachweise/i-t4a/hex-drehling-pm_a0.png'
+    149: 'tools/truchet/nachweise/i-t4a/hex-frei-p1.png'
+    150: 'tools/truchet/nachweise/i-t4a/hex-frei-p3.png'
+    151: 'tools/truchet/nachweise/i-t4a/hex-frei-p6m.png'
+    152: 'tools/truchet/nachweise/i-t4a/hex-frei-pm_a0.png'
+    153: 'tools/truchet/nachweise/i-t4a/i-t1-schutz.txt'
+    154: 'tools/truchet/nachweise/i-t4a/i-t2-schutz.txt'
+    155: 'tools/truchet/nachweise/i-t4a/i-t4-tests.txt'
+    156: 'tools/truchet/nachweise/i-t4a/kleinste-masche.json'
+    157: 'tools/truchet/nachweise/i-t4a/lage1-p1.png'
+    158: 'tools/truchet/nachweise/i-t4a/lage1-p3.png'
+    159: 'tools/truchet/nachweise/i-t4a/lage1-p6m.png'
+    160: 'tools/truchet/nachweise/i-t4a/lage1-pm_a0.png'
+    161: 'tools/truchet/nachweise/i-t4a/lage2-p1.png'
+    162: 'tools/truchet/nachweise/i-t4a/lage2-p3.png'
+    163: 'tools/truchet/nachweise/i-t4a/lage2-p6m.png'
+    164: 'tools/truchet/nachweise/i-t4a/lage2-pm_a0.png'
+    165: 'tools/truchet/nachweise/i-t4a/messung.json'
+    166: 'tools/truchet/nachweise/i-t4a/n1/bestand.sha256'
+    167: 'tools/truchet/nachweise/i-t4a/n1/bestandskontrollen.json'
+    168: 'tools/truchet/nachweise/i-t4a/n1/drehling-n1.png'
+    169: 'tools/truchet/nachweise/i-t4a/n1/drehling-n4.png'
+    170: 'tools/truchet/nachweise/i-t4a/n1/hex-matrix.jsonl'
+    171: 'tools/truchet/nachweise/i-t4a/n1/hex-original.txt'
+    172: 'tools/truchet/nachweise/i-t4a/n1/i-t1-schutz.txt'
+    173: 'tools/truchet/nachweise/i-t4a/n1/i-t2-schutz.txt'
+    174: 'tools/truchet/nachweise/i-t4a/n1/node-tests.txt'
+    175: 'tools/truchet/nachweise/i-t4a/n1/red.txt'
+    176: 'tools/truchet/nachweise/i-t4a/n1/session.json'
+    177: 'tools/truchet/nachweise/i-t4a/n1/svg-a2.jsonl'
+    178: 'tools/truchet/nachweise/i-t4a/phase1/aus-png.json'
+    179: 'tools/truchet/nachweise/i-t4a/phase1/aus-svg.txt'
+    180: 'tools/truchet/nachweise/i-t4a/phase1/farbe-final.json'
+    181: 'tools/truchet/nachweise/i-t4a/phase1/funktionstests.txt'
+    182: 'tools/truchet/nachweise/i-t4a/phase1/guard114'
+    183: 'tools/truchet/nachweise/i-t4a/phase1/guardb365'
+    184: 'tools/truchet/nachweise/i-t4a/phase1/haarlinien.json'
+    185: 'tools/truchet/nachweise/i-t4a/phase1/hex-detektor.json.gz'
+    186: 'tools/truchet/nachweise/i-t4a/phase1/hex-fehlfaelle.csv'
+    187: 'tools/truchet/nachweise/i-t4a/phase1/hex-matrix.jsonl.gz'
+    188: 'tools/truchet/nachweise/i-t4a/phase1/hex-original.txt'
+    189: 'tools/truchet/nachweise/i-t4a/phase1/hex-stufen.json'
+    190: 'tools/truchet/nachweise/i-t4a/phase1/hex-svg-pruefdaten.tar.gz'
+    191: 'tools/truchet/nachweise/i-t4a/phase1/hex-svg-zeugen.csv'
+    192: 'tools/truchet/nachweise/i-t4a/phase1/it1-pin.txt'
+    193: 'tools/truchet/nachweise/i-t4a/phase1/it2-pin.txt'
+    194: 'tools/truchet/nachweise/i-t4a/phase1/pmg-browser.png'
+    195: 'tools/truchet/nachweise/i-t4a/phase1/pmg-farbproben.jsonl'
+    196: 'tools/truchet/nachweise/i-t4a/phase1/pmg-mitte.png'
+    197: 'tools/truchet/nachweise/i-t4a/phase1/pmg-versetzt.png'
+    198: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-statuswechsel.csv'
+    199: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/015adf2cb2726f1f686cc3896912e3cc29b8bc41bc398ba3bb2e87089edf304c.svg'
+    200: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/039bf8f0f9e4ef578e3010ad495ac622906cf09ec7eacdca80bd99f7795403db.svg'
+    201: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/0b211b2dae7e46e8ff00426d193722ab4213646f191c3f618efda7ea0b3de304.svg'
+    202: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/0f2fa554a052484b2ed40e56de1abd4154568c00d1c1a23b8f47e143effa85a2.svg'
+    203: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/106c26b55c2a47a85a41d416f0019299ac89609b4166a1e44a4a27343358d32c.svg'
+    204: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/184cccfe743f6e51fa1b332f74e928e90bd4cd45cc99a3368ca71c097a353920.svg'
+    205: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/1899c53c0966a237b4c82ef1bd17e9ed2672966a0a6737efbe7cdd267c39d843.svg'
+    206: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/1f2c21b7fef649e4cbd346530326d8ea7ab834e03ec4442a1df8beb68a388494.svg'
+    207: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/28b96dab54e773d12ab3742f0f3912099c409d27200a59414ef6c5e684f1f52e.svg'
+    208: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/321b9d83cb485f906accb58a8e4f3cdc48f6105786b7e117327bc35c60ed914d.svg'
+    209: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/33b83baf3b923b1b460f4b5124897436edb16f222c4a59471529c0a3640555de.svg'
+    210: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/3b44d8f881889f1ca68dc1e0fdb296503313fc6546c7603a67e407465cd9b98f.svg'
+    211: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/41d34576a36b09f71aea1d49fbfd1af832fba476280747df19e4082dd0252483.svg'
+    212: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/42087e805b851f175044068a42a5da3f623baa5fa2810c7af53929b6666719a2.svg'
+    213: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/4cc2da4f2c3b777b9360851551b4191b54d259e89d654c73e4594eeac3a8ee84.svg'
+    214: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/5a9e1416f2e0afeb4ce3c4edae0d165de9f315248bd916492dc67ff11c57fe32.svg'
+    215: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/5f7d9f522cbca58d55570dd2b0313cf93b43bff7d2f9bb53714f6ae272c91bea.svg'
+    216: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/63292eb081260c3105179dd44eba6dbfdb405f977bcbd3aa193d605dbe75161b.svg'
+    217: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/71c6c577b3779a6e01a079333027ed6e017e9bad51ee2d1f74af2042f7ed6241.svg'
+    218: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/7d96acb300742ca6a3dc276357206e875bd21b5ced24edd996d5e40290293f0b.svg'
+    219: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/7e385c23056b38bd634a831d12b5e394354c632fdc0b9201877a902c2a4af455.svg'
+    220: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/809e475d965fb5ac232d568abe39b60bdf15b6daeb6b576070e85f18927dc52e.svg'
+    221: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/82c7623db1756f79bb06e156cdc7dc1b56e22a56be8877e915226f7efd25468a.svg'
+    222: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/88502ba21dbbf0d3538bb118685f39d2077faa3db2f27cfc1b1afea922b14d3d.svg'
+    223: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/8ad34dbf36470024d377328a48eda8abf9e5b252fa3788eeee704de6819327be.svg'
+    224: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/9b463e85f625be7599ea90ffdd5c7e6e276280e4c9503537f76e036ff373d58d.svg'
+    225: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/a619e0d40f5158b8bcab4b25c5679efc1e514ca215607035705d179ed3fd80d5.svg'
+    226: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/a7050f5135feab6a2fa763de1b5a288f987596bfa502a776ad2c15c9e64545c0.svg'
+    227: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/aa29645a46b292aabc7fb20cb9d3750fda702df0153fd8f8ef7444015c68ebca.svg'
+    228: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/ac3f1f4061450fa3036a3707404253994784786ec25f6cf857b7b9a5a3c94066.svg'
+    229: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/b592038d28e417328b329dacd1ee83d14395d0ad286c40add034fb35bd3d0570.svg'
+    230: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/bff86d22b53f14f326c8b2e094a95de94cc37a810f0704f197e467710933012a.svg'
+    231: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/c1687c54833af5af480b3e950a3b2c28e0403e32693dc272060d03a9249c6880.svg'
+    232: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/c6f510808e9ce6e7718a6eee9fb25bb89b88ff3b464caae96b3a92db367a2bac.svg'
+    233: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/cdba2540d0cb415cfe59f0c38079f248c175c3066193790d977ce5ce3e3c3744.svg'
+    234: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/d1aa2bd4472011681e56d32954f524c0b4eaaefe0fa1bc149a36e7dc52a25251.svg'
+    235: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/dc09fa3d09fe5f26dee39f06835202eea461ca3f523354ee0d5567bf33a6da5e.svg'
+    236: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/df073059cff4f054f226c8131f3f7b257659d8bf7a3cca2e34272c027b3ed7a3.svg'
+    237: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/e51ab75e6b4d59c25416434b1b4bb8bcf6a88e67040c41530931af8c93d34f6b.svg'
+    238: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/f1c12d4fb6bab497844140991ce8c841de38fb7e9cf8c3cf38b83be35891112d.svg'
+    239: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/f6065388a213e10e227504bb112caa76656220a8fb7731c22970666e63706182.svg'
+    240: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/f96bb750488cc3073cf06253dd424dc49577cd855ff86455b6062d15275688c3.svg'
+    241: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/fd75fe45274c1c3d73b1a0b1ecccd213154eb4be15bef2f2512acb85723f87d4.svg'
+    242: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/fdf0504ce4ee1257cc364a0f1d327421b531fa25f10d39805fe743e27b54e881.svg'
+    243: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/fe7c1b23f2ae2eab12040f9a291b514f0313195490c838e81c0fb25b72e7b9a0.svg'
+    244: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-svg/ffad1591c03ca46075225c67eefe9cbf745f82b46363ca16e6108814338b1235.svg'
+    245: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-verteilung.csv'
+    246: 'tools/truchet/nachweise/i-t4a/phase1/quadrat-vorrechnung.jsonl'
+    247: 'tools/truchet/nachweise/i-t4a/phase1/session-final.log'
+    248: 'tools/truchet/nachweise/i-t4a/phase1/stepper.json'
+    249: 'tools/truchet/nachweise/i-t4a/phase1/zentriert-lage1.json'
+    250: 'tools/truchet/nachweise/i-t4a/phase1/zentriert-lage2.json'
+    251: 'tools/truchet/nachweise/i-t4a/phase2a/culling-final.jsonl'
+    252: 'tools/truchet/nachweise/i-t4a/phase2a/culling-rand.jsonl'
+    253: 'tools/truchet/nachweise/i-t4a/phase2a/drehling-p1-n2.svg.gz'
+    254: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-blockzeit-final.json'
+    255: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-drehling.png'
+    256: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-final-detektor.jsonl.gz'
+    257: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-final.jsonl.gz'
+    258: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-mitte.jsonl'
+    259: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-p6m.png'
+    260: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-ui-final.json'
+    261: 'tools/truchet/nachweise/i-t4a/phase2a/dreieck-ui.json'
+    262: 'tools/truchet/nachweise/i-t4a/phase2a/groessen-detektor.jsonl.gz'
+    263: 'tools/truchet/nachweise/i-t4a/phase2a/groessen.jsonl.gz'
+    264: 'tools/truchet/nachweise/i-t4a/phase2a/haarlinien.json'
+    265: 'tools/truchet/nachweise/i-t4a/phase2a/hex-original.txt'
+    266: 'tools/truchet/nachweise/i-t4a/phase2a/hex-vergleich.json'
+    267: 'tools/truchet/nachweise/i-t4a/phase2a/kanten.jsonl'
+    268: 'tools/truchet/nachweise/i-t4a/phase2a/off-svg.log'
+    269: 'tools/truchet/nachweise/i-t4a/phase2a/pngs-aus.json'
+    270: 'tools/truchet/nachweise/i-t4a/phase2a/worker-abnahme.jsonl'
+    271: 'tools/truchet/nachweise/i-t4a/quadrat.json'
+    272: 'tools/truchet/nachweise/i-t4a/truchet-aus.json'
+    273: 'tools/truchet/plan-table.py'
+    274: 'tools/truchet/quarter-b-browser.mjs'
+    275: 'tools/truchet/quarter-b.test.cjs'
+    276: 'tools/truchet/quarter-protection.test.cjs'
+    277: 'tools/truchet/seed-browser.mjs'
+    278: 'reports/i-t4-git-pruefung.md'
+    279: 'tools/truchet/nachweise/i-t4a/phase2a/guard-114a100a.txt'
+    280: 'tools/truchet/nachweise/i-t4a/phase2a/guard-b3651870.txt'
+    281: 'tools/truchet/nachweise/i-t4a/phase2a/schutz-und-funktion.txt'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/protection.test.cjs:21:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: Renderer, Goldens und sketch.js sind byteidentisch zur Prüfbasis
+not ok 21 - Renderer, Goldens und sketch.js sind byteidentisch zur Prüfbasis
+  ---
+  duration_ms: 11.882708
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/protection.test.cjs:24:1'
+  failureType: 'testCodeFailure'
+  error: 'core/tiling.js'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/protection.test.cjs:27:16)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Regel C auf dem 2×2-Torus und Gruppentypen aller 128 lückenlosen Rautenbelegungen
+ok 22 - Regel C auf dem 2×2-Torus und Gruppentypen aller 128 lückenlosen Rautenbelegungen
+  ---
+  duration_ms: 7.135708
+  type: 'test'
+  ...
+# Subtest: Seiteninneres zählt mehrfache Linienenden an derselben Stelle paarweise
+ok 23 - Seiteninneres zählt mehrfache Linienenden an derselben Stelle paarweise
+  ---
+  duration_ms: 0.7305
+  type: 'test'
+  ...
+# Subtest: Konkaver Ausschnitt liefert zwei getrennte Teilpolygone ohne Schnittbrücke
+ok 24 - Konkaver Ausschnitt liefert zwei getrennte Teilpolygone ohne Schnittbrücke
+  ---
+  duration_ms: 0.572292
+  type: 'test'
+  ...
+# Subtest: Pflichtverbindung 1→24 mit allen acht Quellbildern und exakten freien Schnittpunkten
+ok 25 - Pflichtverbindung 1→24 mit allen acht Quellbildern und exakten freien Schnittpunkten
+  ---
+  duration_ms: 21.708667
+  type: 'test'
+  ...
+# Subtest: I-T2: Rendereränderung nur im freigegebenen Anschluss von computeLayerCellFaces
+not ok 26 - I-T2: Rendereränderung nur im freigegebenen Anschluss von computeLayerCellFaces
+  ---
+  duration_ms: 15.235959
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/quarter-protection.test.cjs:11:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        '@@ -183 +183,3 @@ function computeLayerCellFaces() {',
+        '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {',
+    +   '@@ -610,0 +617,8 @@ function tileHex(cellFaces, layerCellFaces, override) {',
+    +   '@@ -613,0 +628 @@ function tileHex(cellFaces, layerCellFaces, override) {'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: '@@ -183 +183,3 @@ function computeLayerCellFaces() {'
+    1: '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {'
+  actual:
+    0: '@@ -183 +183,3 @@ function computeLayerCellFaces() {'
+    1: '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {'
+    2: '@@ -610,0 +617,8 @@ function tileHex(cellFaces, layerCellFaces, override) {'
+    3: '@@ -613,0 +628 @@ function tileHex(cellFaces, layerCellFaces, override) {'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/quarter-protection.test.cjs:14:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: I-T2: übriger Core, sketch.js, Guard, Galerie, bestehende Tests und Goldens bytegleich
+ok 27 - I-T2: übriger Core, sketch.js, Guard, Galerie, bestehende Tests und Goldens bytegleich
+  ---
+  duration_ms: 40.422125
+  type: 'test'
+  ...
+# Subtest: Die 19 Gruppen verwenden dieselben Rotationen und Spiegelungen wie vor der Korrektur
+ok 28 - Die 19 Gruppen verwenden dieselben Rotationen und Spiegelungen wie vor der Korrektur
+  ---
+  duration_ms: 10.51325
+  type: 'test'
+  ...
+# Subtest: Morph-Pause behält Ergebnis, Ebenenposition, Auswahl und ausstehende Einstellungen
+ok 29 - Morph-Pause behält Ergebnis, Ebenenposition, Auswahl und ausstehende Einstellungen
+  ---
+  duration_ms: 18.76975
+  type: 'test'
+  ...
+# Subtest: Alte Session schaltet Truchet aus und ein fehlgeschlagener Restore bleibt atomar
+ok 30 - Alte Session schaltet Truchet aus und ein fehlgeschlagener Restore bleibt atomar
+  ---
+  duration_ms: 4.99375
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 26
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 158.174583

@@ -1,0 +1,49 @@
+not ok 5 - I-T4: exakter Rendereranschluss und freigegebene Änderungspfade
+  ---
+  duration_ms: 45.5505
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/i-t4-hex.test.cjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^(reports\/i-t4[^/]*\.md|tools\/truchet\/(i-t4[^/]+|fixtures\/i-t4[^/]+|nachweise\/i-t4a\/.+))$/. Input:
+    
+    'core/truchet-worker.js'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'core/truchet-worker.js'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/i-t4-hex.test.cjs:21:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+
+not ok 26 - I-T2: übriger Core, sketch.js, Guard, Galerie, bestehende Tests und Goldens bytegleich
+  ---
+  duration_ms: 42.39325
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/quarter-protection.test.cjs:23:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    23 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 23
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/quarter-protection.test.cjs:30:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...

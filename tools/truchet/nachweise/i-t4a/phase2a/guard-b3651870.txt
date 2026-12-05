@@ -1,0 +1,6 @@
+guard: changes against b3651870: FAIL
+  changed:   core/session-apply.js
+  changed:   core/session.js
+  changed:   core/tiling.js
+  changed:   core/truchet-worker.js
+  changed:   core/truchet.js

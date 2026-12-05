@@ -1,0 +1,42 @@
+TAP version 13
+# Subtest: I-T2: Rendereränderung nur im freigegebenen Anschluss von computeLayerCellFaces
+not ok 1 - I-T2: Rendereränderung nur im freigegebenen Anschluss von computeLayerCellFaces
+  ---
+  duration_ms: 12.438583
+  type: 'test'
+  location: '/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/quarter-protection.test.cjs:11:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'e1f5f8c150031371548bda715112c0cde63cef63f7d7ee403f5f9b6f9491d9b6'
+    - '4fe0ea33058bf4e2156821e837cf55304da55c0db2671ac767de715073afe9d1'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '4fe0ea33058bf4e2156821e837cf55304da55c0db2671ac767de715073afe9d1'
+  actual: 'e1f5f8c150031371548bda715112c0cde63cef63f7d7ee403f5f9b6f9491d9b6'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/flipmac/.codex/.chatgpt-projects/g-p-692fe1f47d94819197ccc474d619a3ae/truchet-quarter-worktree/tools/truchet/quarter-protection.test.cjs:19:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: I-T2: übriger Core, sketch.js, Guard, Galerie, bestehende Tests und Goldens bytegleich
+ok 2 - I-T2: übriger Core, sketch.js, Guard, Galerie, bestehende Tests und Goldens bytegleich
+  ---
+  duration_ms: 28.887375
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 101.20125

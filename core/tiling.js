@@ -180,10 +180,16 @@ function computeLayerCellFaces() {
     // there is deliberately no shape/mode guard here any more.
     // On a Field warp only a layer whose grid IS the base's is eligible (re-read per call: a live-animated layer can leave it)
     const fieldOnly = !!(activeNetWarp && activeNetWarp.field);
-    const active = additionalLayers.filter(l => l.enabled && layerShowsFaces(l) && l.shapeSizeFactor === shapeSizeFactor && (l.rotation || 0) === 0 && (!fieldOnly || layerGridMatchesBase(l)));
+    const quarter = l => l.isTruchet === true && l.shape === currentShape && ['square', 'hex', 'triangle'].includes(l.shape) && l.quarterFaces &&
+        typeof Truchet !== 'undefined' && Truchet.state?.layer === l;
+    const active = additionalLayers.filter(l => l.enabled && layerShowsFaces(l) && (quarter(l) || l.shapeSizeFactor === shapeSizeFactor && (l.rotation || 0) === 0 && (!fieldOnly || layerGridMatchesBase(l))));
     if (active.length === 0) return null;
     const map = new Map();
     additionalLayers.forEach((layer, i) => {
+        if (layer.enabled && layerShowsFaces(layer) && quarter(layer)) {
+            map.set(i, layer.quarterFaces);
+            return;
+        }
         // Roadmap 1.12 stage 1 (node-resolution fix): layer.nodes passed
         // through explicitly - computeCellFaces() no longer silently
         // resolves this layer's connections against the global nodes
@@ -529,7 +535,8 @@ function latticeIJBoundsCovering(v1, v2, origin, rectCorners) {
 function coveredRectCorners() {
     if (closedNetActive()) return closedNetRectCorners();
     const m = maxLayerOffset();
-    const x0 = -m.x, y0 = -m.y, x1 = width + m.x, y1 = height + m.y;
+    const shift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
+    const x0 = -m.x - (shift?.x || 0), y0 = -m.y - (shift?.y || 0), x1 = width + m.x - (shift?.x || 0), y1 = height + m.y - (shift?.y || 0);
     return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 }
 
@@ -608,9 +615,18 @@ function tileHex(cellFaces, layerCellFaces, override) {
     const v1 = { x: c2.x - c0.x, y: c2.y - c0.y };
     const v2 = { x: c4.x - c0.x, y: c4.y - c0.y };
     const b = latticeIJBounds(v1, v2, ctr, coveredRectCorners(), 3);
+    // Nur der unabhängige Canvas-Pass der aktuell verwalteten Hex-Truchet-Ebene.
+    const managed = override && typeof Truchet !== 'undefined' && Truchet.state?.layer;
+    const outside = managed?.isTruchet === true && managed.shape === 'hex' && override.shape === 'hex' &&
+        managed.connections === connSet && managed.nodes === nodeArr && managed.outerCorners === override.outerCorners &&
+        !additionalLayers.some(l => l !== managed && (l._morphNodes || l.nodes) === nodeArr) &&
+        !rotationDeg && symmetryModeOverride === 'none' && !activeNetWarp && curveType.kind === 'straight' &&
+        !segmentCollector && !svgPathCollector && typeof drawingContext !== 'undefined' &&
+        Truchet.hexCanvasBounds(drawingContext, centroid, nodeArr, cellFaces, lineStyle.weight);
     for (let i = b.iMin; i <= b.iMax; i++) {
         for (let j = b.jMin; j <= b.jMax; j++) {
             const tileC = { x: ctr.x + i * v1.x + j * v2.x + layerOffsetX, y: ctr.y + i * v1.y + j * v2.y + layerOffsetY };
+            if (outside && outside(tileC)) continue;
             if (cellFaces) drawFaceFillsAtTile(cellFaces, tileC, false);
             drawShapeCell(connSet, tileC, false, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
             if (!override) drawAdditionalLayers(tileC, false, layerCellFaces);

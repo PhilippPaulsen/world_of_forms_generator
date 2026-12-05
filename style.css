@@ -1523,6 +1523,27 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   outline-offset: 2px;
 }
 
+#truchet-bar:not([hidden]), .truchet-settings:not([hidden]) {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--rail-gap, 6px);
+}
+#truchet-bar:not([hidden]) {
+  grid-column: 2; grid-row: 2; box-sizing: border-box; width: var(--canvas-w);
+  max-width: 100%; margin: 4px auto; flex: 0 0 100%;
+}
+@media (min-width: 768px) {
+  #truchet-bar:not([hidden]) ~ #timeline-strip { grid-row: 3; }
+}
+#truchet-prev, #truchet-next { min-width: 44px; min-height: 44px; }
+#truchet-group { min-width: 4ch; text-align: center; }
+#truchet-seed { width: 14ch; font: inherit; font-variant-numeric: tabular-nums; }
+#truchet-status { font-size: .83em; }
+#truchet-status.budget-warning { font-weight: bold; }
+.lt-truchet { position: relative; }
+.lt-truchet svg { width: 20px; height: 20px; }
+.lt-truchet.is-paused svg { opacity: .55; }
+.layer-table .lt-foot .lt-truchet { grid-column: 4; }
+.layer-table [data-row="truchet"] .lt-chip { grid-column: 1 / -1; width: auto; }
+
 /* === Phone layout (phone layout, commits 1a to 3; ui-phone.js builds it, ui-phone-config.js says what goes where) =====================================================
    Every rule here sits inside @media (max-width: 767px) AND starts with `html.ph`: the class is set only by ui-phone.js, only while a covered tab (Form, Farbe, Netz: all of them since commit 3) is applied below
    768px, and removed by release(). Without the script and at 768px and up nothing below matches, so those keep the layout they had. Nothing above this block was changed.
@@ -1572,6 +1593,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
      frame is drawn by the sketch inside the bitmap */
   html.ph .canvas-row { display: flex; flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start; gap: 0; padding: var(--sp-2) var(--sp-3) 0; }
   html.ph .canvas-row #canvas-container { flex: none; width: var(--canvas-w); height: var(--canvas-h); margin: 0; }
+  html.ph .canvas-row:has(> #truchet-bar:not([hidden])) { flex-wrap: wrap; }
+  html.ph #truchet-bar .icon-btn, html.ph #truchet-seed { box-sizing: border-box; min-width: var(--target); min-height: var(--target); }
+  html.ph #truchet-bar .truchet-settings { flex: 1 1 auto; }
+  html.ph #truchet-bar label { display: inline-flex; align-items: center; gap: var(--sp-1); }
+  html.ph #truchet-seed { width: 11ch; }
   html.ph .ph-stack { align-self: stretch; width: 100%; }
 
   /* the tool row: 64px = 8 + 48 + 8, its hairline drawn inside (a shadow takes no room); 48px icons, 4px inside a group, a hairline between groups; the groups scroll sideways when they do not fit and More

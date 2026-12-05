@@ -206,7 +206,7 @@ function buildSessionSnapshot(s, now) {
             netTransform: s.baseNetTransform ? JSON.parse(JSON.stringify(s.baseNetTransform)) : null,
             uiMode: _uiModeNormalize(s.uiMode),
             grayTones: _grayTonesNormalize(s.grayTones),
-        }, _snapMorph(s.spatialMorph), _snapLines(s.lineStyle), _snapExportName(s.exportName), s.baseAutoFill === true ? { autoFill: true } : {}),   // task 184: settings.autoFill, only when true
+        }, s.truchet ? {truchet:s.truchet} : {}, _snapMorph(s.spatialMorph), _snapLines(s.lineStyle), _snapExportName(s.exportName), s.baseAutoFill === true ? { autoFill: true } : {}),   // task 184: settings.autoFill, only when true
         base,
         layers,
         activeLayer: s.activeLayer,
@@ -482,6 +482,7 @@ function validateSession(input, opts) {
             const netStates = ns.map((n, i) => (n === null ? null : _vNetSpec(n, `timeline.netStates[${i}]`)));
             timeline = { keyframeLayerIds: kf.slice(), playbackLayerIndex: t.playbackLayerIndex, segmentDurationsMs, segmentPairings, segmentFlips, segmentMembers, netStates };
         }
+        if (st.truchet !== undefined && typeof Truchet !== 'undefined') settings.truchet = Truchet.validate(st.truchet, st.shape, layers, activeLayer, timeline);
         return { ok: true, snapshot: { schema: SESSION_SCHEMA_VERSION, trailKeys: SESSION_TRAIL_KEY_VERSION, savedAt: raw.savedAt, settings, base, layers, activeLayer, timeline } };
     } catch (e) {
         return { ok: false, code: 'invalid', detail: typeof e === 'string' ? e : 'unexpected shape (' + (e && e.message) + ')' };

@@ -1,0 +1,11 @@
+{
+  "basisgroesse": 9,
+  "size": 16,
+  "warning": true,
+  "msg": "Erfüllbar · Polygone pro Frame = 1536 × 9 = 13824",
+  "error": "",
+  "group": "p4m",
+  "ms": 0.30000007152557373,
+  "edges": 1536,
+  "faces": 1536
+}

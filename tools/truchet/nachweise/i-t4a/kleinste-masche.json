@@ -1,0 +1,408 @@
+[
+  {
+    "name": "lage1",
+    "states": 3,
+    "rows": [
+      {
+        "id": "p1",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_a0",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_b30",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_a60",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_b90",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_a120",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_b150",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "p3",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "p6m",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "p1",
+        "free": true,
+        "count": 729
+      },
+      {
+        "id": "pm_a0",
+        "free": true,
+        "count": 27
+      },
+      {
+        "id": "pm_b30",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "pm_a60",
+        "free": true,
+        "count": 27
+      },
+      {
+        "id": "pm_b90",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "pm_a120",
+        "free": true,
+        "count": 27
+      },
+      {
+        "id": "pm_b150",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "p3",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "p6m",
+        "free": true,
+        "count": 1
+      }
+    ]
+  },
+  {
+    "name": "lage2",
+    "states": 3,
+    "rows": [
+      {
+        "id": "p1",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_a0",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_b30",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_a60",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_b90",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_a120",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "pm_b150",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "p3",
+        "free": false,
+        "count": 3
+      },
+      {
+        "id": "p6m",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "p1",
+        "free": true,
+        "count": 729
+      },
+      {
+        "id": "pm_a0",
+        "free": true,
+        "count": 27
+      },
+      {
+        "id": "pm_b30",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "pm_a60",
+        "free": true,
+        "count": 27
+      },
+      {
+        "id": "pm_b90",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "pm_a120",
+        "free": true,
+        "count": 27
+      },
+      {
+        "id": "pm_b150",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "p3",
+        "free": true,
+        "count": 9
+      },
+      {
+        "id": "p6m",
+        "free": true,
+        "count": 1
+      }
+    ]
+  },
+  {
+    "name": "hex-drehling",
+    "states": 6,
+    "rows": [
+      {
+        "id": "p1",
+        "free": false,
+        "count": 46656
+      },
+      {
+        "id": "pm_a0",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_b30",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a60",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_b90",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a120",
+        "free": false,
+        "count": 1
+      },
+      {
+        "id": "pm_b150",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "p3",
+        "free": false,
+        "count": 36
+      },
+      {
+        "id": "p6m",
+        "free": false,
+        "count": 0,
+        "reason": "fixed"
+      },
+      {
+        "id": "p1",
+        "free": true,
+        "count": 46656
+      },
+      {
+        "id": "pm_a0",
+        "free": true,
+        "count": 1
+      },
+      {
+        "id": "pm_b30",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a60",
+        "free": true,
+        "count": 1
+      },
+      {
+        "id": "pm_b90",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a120",
+        "free": true,
+        "count": 1
+      },
+      {
+        "id": "pm_b150",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "p3",
+        "free": true,
+        "count": 36
+      },
+      {
+        "id": "p6m",
+        "free": true,
+        "count": 0,
+        "reason": "fixed"
+      }
+    ]
+  },
+  {
+    "name": "hex-frei",
+    "states": 6,
+    "rows": [
+      {
+        "id": "p1",
+        "free": false,
+        "count": 46656
+      },
+      {
+        "id": "pm_a0",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_b30",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a60",
+        "free": false,
+        "count": 12
+      },
+      {
+        "id": "pm_b90",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a120",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_b150",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "p3",
+        "free": false,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "p6m",
+        "free": false,
+        "count": 0,
+        "reason": "fixed"
+      },
+      {
+        "id": "p1",
+        "free": true,
+        "count": 46656
+      },
+      {
+        "id": "pm_a0",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_b30",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a60",
+        "free": true,
+        "count": 12
+      },
+      {
+        "id": "pm_b90",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_a120",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "pm_b150",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "p3",
+        "free": true,
+        "count": 0,
+        "reason": "composition"
+      },
+      {
+        "id": "p6m",
+        "free": true,
+        "count": 0,
+        "reason": "fixed"
+      }
+    ]
+  }
+]

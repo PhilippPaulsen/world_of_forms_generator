@@ -1,0 +1,4 @@
+{"id":"lage1-mitte","halbwendung":{"d":0,"z":[0,0],"zero":[0,5879]},"spiegel60":{"d":0,"z":[0,0],"zero":[0,5869]},"spiegel150":{"d":0,"z":[0,0],"zero":[0,5870]}}
+{"id":"lage1-versetzt","halbwendung":{"d":60,"z":[51.96,30],"zero":[1082,5780]},"spiegel60":{"d":0,"z":[0,0],"zero":[0,5882]},"spiegel150":{"d":null,"zero":[1078,5770]}}
+{"id":"lage2-mitte","halbwendung":{"d":0,"z":[0,0],"zero":[0,5971]},"spiegel60":{"d":0,"z":[0,0],"zero":[0,5962]},"spiegel150":{"d":0,"z":[0,0],"zero":[0,5962]}}
+{"id":"lage2-versetzt","halbwendung":{"d":60,"z":[51.96,30],"zero":[1199,5887]},"spiegel60":{"d":0,"z":[0,0],"zero":[0,5963]},"spiegel150":{"d":null,"zero":[1199,5883]}}

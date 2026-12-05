@@ -1,0 +1,40 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>I-T4 · Sichttest Dreieck 2b</title>
+<style>body{font:15px system-ui;margin:2em;max-width:60em}button{margin:.25em;padding:.4em .8em}h2{margin-top:1.2em}</style>
+<h1>Dreieck · Sichttest 2b</h1>
+<p>Je Gruppe ein kleines Zufallsmotiv, das diese Gruppe <b>exakt</b> erreicht („gewählt → erkannt“ gleich). Die Seite öffnet die Formorgel (Dreieck, Standardraster mit sechs Knoten), lädt das Motiv und schaltet Truchet mit Gruppe, Größe und Anschluss ein. Server: <code>python3 tools/truchet/serve-nocache.py</code>, dann <code>http://127.0.0.1:18775/tools/truchet/i-t4-dreieck-sichttest-2b.html</code>.</p>
+<div id="buttons"></div>
+<p role="status"></p>
+<script>
+(async()=>{
+const status=document.querySelector('[role=status]'),box=document.getElementById('buttons');
+const fixture=await (await fetch('fixtures/i-t4-triangle-2b-zeugen.json')).json();
+const families={p2:'p2',pmm:'pmm',pmg:'pmg',pgg:'pgg',cmm:'cmm'};
+let last='';
+for(const [g,w] of Object.entries(fixture.groups)){
+  const family=g.split('_')[0];
+  if(family!==last){const h=document.createElement('h2');h.textContent=family;box.append(h);last=family;}
+  const b=document.createElement('button');b.textContent=g+' (n='+w.n+(w.free?', frei':', lückenlos')+')';
+  b.onclick=async()=>{
+    const app=window.open('../../index.html?mode=advanced&lang=de&v=2&shape=triangle','_blank');
+    try{
+      if(!app)throw Error('Bitte das Öffnen des App-Tabs zulassen.');
+      for(let i=0;i<200&&!app.layerApi;i++)await new Promise(r=>setTimeout(r,50));
+      if(!app.layerApi)throw Error('App ist noch nicht bereit.');
+      app.iT4Witness={fixture:{baseSize:fixture.baseSize},g,w};
+      // Nur der Sichttest lädt das Prüfmotiv. Die App behält ihre normale Startauswahl.
+      app.eval(`(()=>{
+        const {fixture,g,w}=window.iT4Witness;delete window.iT4Witness;
+        Truchet.configure({enabled:false});resizeBase(fixture.baseSize);window.symmetryUi.setCategory('none');
+        showFaces=true;showNodes=false;baseAutoFill=false;lineStyle.visible=true;faceAssignmentsFor('base').clear();
+        connections=w.edges.map(e=>e.slice());symmetryMode='none';
+        window.sessionUi.shapeAndInputs();redraw();
+        document.querySelector('.lt-truchet').click();
+        Truchet.configure({group:g,triangleSize:w.n,free:w.free,seed:5,useWorker:true});redraw();
+      })()`);
+      status.textContent=g+' ist im App-Tab geöffnet.';
+    }catch(e){status.textContent=e.message;}
+  };
+  box.append(b);
+}
+})();
+</script></html>

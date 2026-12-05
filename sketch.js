@@ -2400,6 +2400,9 @@ function draw() {
     }
     if (window.syncLayerMore) window.syncLayerMore();   // the dot of the layer "Mehr" toggle follows edits made through the (closed) controls and the base's values; writes only on a change
 
+    const viewShift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
+    if (viewShift) translate(viewShift.x, viewShift.y);
+    try {
     drawTessellation();
 
     // Roadmap 1.10b-ii-c: cross-layer face fills - additive to (not a
@@ -2514,6 +2517,10 @@ function draw() {
         pop();
     }
 
+    } finally {
+        if (viewShift) translate(-viewShift.x, -viewShift.y);
+    }
+
     // Draw Canvas Border (Frame)
     push();
     noFill();
@@ -2620,7 +2627,8 @@ function handleAltNetClick(x, y) {
 
 function mouseMoved() {
     if (altNetActive && altNetPending && altNetPending.q !== undefined) {
-        altNetPending.previewSide = sideOfLine(altNetPending.p, altNetPending.q, { x: mouseX, y: mouseY });
+        const pointer = typeof Truchet !== 'undefined' ? Truchet.viewToModel({ x: mouseX, y: mouseY }) : { x: mouseX, y: mouseY };
+        altNetPending.previewSide = sideOfLine(altNetPending.p, altNetPending.q, pointer);
     }
     if (showNodes || (altNetActive && altNetPending)) redraw();
 }
@@ -5392,6 +5400,8 @@ function mousePressed(e) {
 // mouse; that loop is gone (B4c). pointerType is not read here.
 function pressAt(x, y, pointerType, hit) {
     if (x < 0 || x > width || y < 0 || y > height) return;
+    // Truchet view shift: hit and bounds are in canvas (screen) units; everything below works in model units (one conversion point).
+    if (typeof Truchet !== 'undefined') { const m = Truchet.viewToModel({ x, y }); x = m.x; y = m.y; }
     if (altNetActive) { handleAltNetClick(x, y); return; }
     // Roadmap 1.12 stage 1 (node-resolution fix): activeNodes() instead
     // of the bare global `nodes` - both the hit-test below and 1.3(a)'s
@@ -5487,7 +5497,7 @@ function clientToSketch(clientX, clientY) {
 // value (+1 after the second click); the tap then writes the side from its own position and the polygon is built on that side.
 function tapPress(tap) {
     const p = clientToSketch(tap.x, tap.y);
-    if (altNetActive && altNetPending && altNetPending.q !== undefined) altNetPending.previewSide = sideOfLine(altNetPending.p, altNetPending.q, p);
+    if (altNetActive && altNetPending && altNetPending.q !== undefined) altNetPending.previewSide = sideOfLine(altNetPending.p, altNetPending.q, typeof Truchet !== 'undefined' ? Truchet.viewToModel(p) : p);
     pressAt(p.x, p.y, tap.pointerType, nodeHit(p.x, p.y, tap.pointerType));
 }
 
@@ -5500,7 +5510,8 @@ let hoverOn = true, markerHidden = false;   // task 182: hoverOn follows the las
 const HOVER_RADIUS = 10;   // sketch units: the red hover dot (draw()), unchanged since before B4c
 function drawnHitNodes() {
     const arr = activeNodes(), netWarp = netWarpBaseNow(), hitLayer = activeLayer === 'base' ? null : additionalLayers[activeLayer];
-    return arr.map(nd => { const q = hitLayer ? layerNodeDrawnPosition(hitLayer, nd) : nd; const p = netWarp ? applyNetWarp(netWarp, q) : q; return { id: nd.id, x: p.x, y: p.y }; });
+    const shift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
+    return arr.map(nd => { const q = hitLayer ? layerNodeDrawnPosition(hitLayer, nd) : nd; const p = netWarp ? applyNetWarp(netWarp, q) : q; return { id: nd.id, x: p.x + (shift?.x || 0), y: p.y + (shift?.y || 0) }; });
 }
 function nodeHit(x, y, pointerType) {
     const cv = document.querySelector('#canvas-container canvas');

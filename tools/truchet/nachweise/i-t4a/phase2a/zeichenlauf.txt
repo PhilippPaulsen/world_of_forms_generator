@@ -1,0 +1,26 @@
+{
+  drawMs: 38.39999997615814,
+  status: 'limit',
+  fallback: false,
+  ms: 7991.899999976158,
+  lag: 31.699999928474426,
+  frames: 494
+}
+{
+  drawMs: 107,
+  status: 'ok',
+  fallback: false,
+  ms: 1132.9000000953674,
+  lag: 103.90000009536743,
+  frames: 56,
+  detected: 'pg_a0'
+}
+{
+  drawMs: 12.699999928474426,
+  status: 'ok',
+  fallback: false,
+  ms: 205.89999997615814,
+  lag: 9.699999928474426,
+  frames: 12,
+  detected: 'p4'
+}

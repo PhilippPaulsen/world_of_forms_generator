@@ -1,0 +1,160 @@
+{
+  "disabled": [
+    [
+      "p1",
+      false,
+      "Erfüllbar"
+    ],
+    [
+      "p2",
+      false,
+      "Erfüllbar"
+    ],
+    [
+      "pmm",
+      false,
+      "Erfüllbar"
+    ],
+    [
+      "p4",
+      false,
+      "Erfüllbar"
+    ],
+    [
+      "p4m",
+      true,
+      "Geometrisch nicht erfüllbar: Ein festgehaltener Platz hat keine invariante Lage."
+    ]
+  ],
+  "capacity": {
+    "msg": "Nicht nachgewiesen: Rechenbudget von 1 024 Plätzen oder 20 000 Motivelementen pro Masche überschritten.",
+    "error": "capacity",
+    "aktiveErgebnisebene": false
+  },
+  "session": {
+    "apply": {
+      "ok": true
+    },
+    "sameSvg": true,
+    "block": {
+      "group": "p1",
+      "seed": 91,
+      "slot": 0,
+      "quarterSize": 2,
+      "free": true,
+      "applied": {
+        "group": "p1",
+        "seed": 91
+      }
+    }
+  },
+  "extra": [
+    {
+      "name": "achsensymmetrisches Dreieck",
+      "geo": [
+        [
+          13,
+          31
+        ],
+        [
+          31,
+          20
+        ],
+        [
+          20,
+          13
+        ]
+      ],
+      "result": {
+        "msg": "Erfüllbar · Polygone pro Frame = 4 × 25 = 100",
+        "error": "",
+        "group": "p1",
+        "ms": 0,
+        "edges": 12,
+        "faces": 4
+      }
+    },
+    {
+      "name": "Gitter-Achteck",
+      "geo": [
+        [
+          19,
+          55
+        ],
+        [
+          55,
+          75
+        ],
+        [
+          75,
+          79
+        ],
+        [
+          79,
+          63
+        ],
+        [
+          63,
+          27
+        ],
+        [
+          27,
+          7
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          3,
+          19
+        ]
+      ],
+      "result": {
+        "msg": "Erfüllbar · Polygone pro Frame = 4 × 25 = 100",
+        "error": "",
+        "group": "pm",
+        "ms": 0.10000002384185791,
+        "edges": 11,
+        "faces": 4
+      }
+    },
+    {
+      "name": "Rechteck mit Kreuzung",
+      "geo": [
+        [
+          1,
+          37
+        ],
+        [
+          37,
+          41
+        ],
+        [
+          41,
+          5
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          1,
+          41
+        ],
+        [
+          37,
+          5
+        ]
+      ],
+      "result": {
+        "msg": "Erfüllbar · Polygone pro Frame = 16 × 25 = 400",
+        "error": "",
+        "group": "p1",
+        "ms": 0.10000002384185791,
+        "edges": 20,
+        "faces": 16
+      }
+    }
+  ]
+}

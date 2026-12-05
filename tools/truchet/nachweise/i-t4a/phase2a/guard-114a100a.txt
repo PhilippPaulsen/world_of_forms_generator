@@ -1,0 +1,4 @@
+guard: changes against 114a100a: FAIL
+  changed:   core/tiling.js
+  changed:   core/truchet-worker.js
+  changed:   core/truchet.js

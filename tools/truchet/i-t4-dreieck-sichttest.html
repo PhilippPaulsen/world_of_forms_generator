@@ -1,0 +1,41 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>I-T4 · Sichttest</title>
+<h1>Dreieck · Sichttest 2a</h1>
+<p>Öffnet die Formorgel in einem eigenen Tab und lädt das aus der App exportierte Motiv samt seinen beiden Farben.</p>
+<button data-motiv="triangle-drehling">Drehling öffnen</button>
+<button data-motiv="triangle-frei">Asymmetrisches Motiv öffnen</button>
+<button data-motiv="kanten">Kontrollmotiv mit sichtbaren Achsen öffnen</button>
+<p role="status"></p>
+<script>
+for(const button of document.querySelectorAll('button'))button.onclick=async()=>{
+  const app=window.open('../../index.html?mode=advanced&lang=de&v=2&shape=triangle&ordnung=10&lage=1','_blank');
+  const status=document.querySelector('[role=status]');
+  try{
+    if(!app)throw Error('Bitte das Öffnen des App-Tabs zulassen.');
+    const response=await fetch('fixtures/i-t4-'+(button.dataset.motiv==='kanten'?'triangle-frei':button.dataset.motiv)+'.json');
+    if(!response.ok)throw Error('Fixture fehlt.');
+    const fixture=await response.json();
+    for(let i=0;i<200&&!app.layerApi;i++)await new Promise(r=>setTimeout(r,50));
+    if(!app.layerApi)throw Error('App ist noch nicht bereit.');
+    app.iT4Fixture=fixture;
+    // Nur der Sichttest lädt Prüfdaten. Die eigentliche App behält ihre normale Startauswahl.
+    app.eval(`(()=>{
+      const f=window.iT4Fixture;delete window.iT4Fixture;
+      Truchet.configure({enabled:false});projectGridSpec(f.meta.grid);rebuildGrid('triangle');resizeBase(f.meta.shapeSizeFactor);
+      window.symmetryUi.setCategory(f.meta.symmetryMode==='none'?'none':'drehling');
+      if(f.meta.symmetryMode==='rotation3')window.symmetryUi.setFold(3);
+      connections=f.geometry.edges.map(e=>e.slice());
+      const store=faceAssignmentsFor('base');store.clear();
+      for(const a of f.meta.faceColoring.base)setFaceAssignment(store,a.trail,a);
+      showFaces=true;showNodes=false;baseAutoFill=false;lineStyle.visible=true;
+      window.sessionUi.shapeAndInputs();redraw();
+    })()`);
+    if(button.dataset.motiv==='kanten')app.eval(`(()=>{
+      const [a,b,c]=outerCorners,mid=(p,q)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2});
+      const ids=[a,b,c,mid(a,b),mid(b,c),mid(c,a)].map(p=>nodes.find(q=>Math.hypot(p.x-q.x,p.y-q.y)<1e-6).id);
+      connections=[[0,1],[1,2],[2,0],[3,4],[4,5],[5,3]].map(e=>e.map(i=>ids[i]));
+      faceAssignmentsFor('base').clear();symmetryMode='none';redraw();
+    })()`);
+    status.textContent='Motiv ist im App-Tab geöffnet.';
+  }catch(e){status.textContent=e.message;}
+};
+</script></html>
