@@ -1895,7 +1895,12 @@ function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
 const triangleFamilies={p1:[''],p2:[''],pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,p6:[''],p6m:['']};
 const triangleGroups=Object.entries(triangleFamilies).flatMap(([g,ds])=>ds.map(d=>d?g+'_'+d:g));
 const triangleMod=(p,m)=>p.map(x=>mod(x,m));
-function triangleProblem(sheet,size){
+// C1a (nur Entwicklungsstand, nicht in triangleGroups, nicht in UI, Sitzung oder Katalog): flip-freie Erzeuger für die Gruppen ohne Halbdrehung
+// und das echte p1 (Id 'p1_u', Ziel-Variante p1). Erreichbar nur über Truchet.devTriangle.
+const triangleFreeFamilies=new Set(['pm','pg','cm','p3','p3m1','p31m']);
+const triangleFreeIds=new Set([...hexVariants.filter(v=>triangleFreeFamilies.has(v.split('_')[0])),'p1_u']);
+const triangleRankTarget=id=>id==='p1_u'?'p1':id;
+function triangleProblem(sheet,size,dev=false){
   if(!Number.isSafeInteger(size)||size<1)throw Error('parameter');
   const n=2*size;
   if(n*n>20000)throw Error('capacity');
@@ -1917,7 +1922,26 @@ function triangleProblem(sheet,size){
   }
   const mid=4-6*origin;
   // Zentren in Sechsteln der Kantenlänge. (I−R)c muss ganzzahlig sein.
+  // Abschluss der Erzeuger in der Ebene modulo n (Matrix + Verschiebung), sortiert als Gruppenschlüssel.
+  function groupKey(ops){
+    const red=op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)],seen=new Map([['1,0,0,1,0,0',[1,0,0,1,0,0]]]),queue=[[1,0,0,1,0,0]];
+    while(queue.length){const g=queue.shift();for(const o of ops){const h=red(product(o,g)),k=h.join();if(!seen.has(k)){seen.set(k,h);queue.push(h);}}}
+    return [...seen.keys()].sort().join('#');
+  }
+  function* freeGenerators(group){
+    if(group==='p1_u'){yield {ops:[],anchor:[0,0]};return;}
+    const keys=new Set(),groups=new Set();
+    for(const {ops} of hexGenerators(group,n,places.translations)){
+      const key=ops.map(op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)].join()).join('|');
+      if(keys.has(key))continue;keys.add(key);
+      if(!ops.every(op=>sites.every((_,i)=>{const [j,t]=places.move(i,op);return j!==undefined&&t>=0;})))continue;
+      const g=groupKey(ops);
+      if(groups.has(g))continue;groups.add(g);
+      yield {ops,anchor:[0,0]};
+    }
+  }
   function* generators(group){
+    if(dev&&triangleFreeIds.has(group)){yield* freeGenerators(group);return;}
     const flip=[-1,0,0,-1,n,n];
     if(group==='p1'){yield {ops:[flip],anchor:[0,0]};return;}
     const [family,axis]=group.split('_'),sixfold=family==='p6'||family==='p6m';
@@ -1954,7 +1978,7 @@ function triangleProblem(sheet,size){
     yield* anchors;
   }
   return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,
-    checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod};
+    checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod,dev};
 }
 // Die quadratische Fundamentalraute in 60°-Koordinaten ist dreimal im Hex-Periodenparallelogramm enthalten.
 function triangleType(p,board){
@@ -1977,7 +2001,7 @@ function triangleType(p,board){
   return variant;
 }
 function trianglePreferred(p,id,seed,free){
-  if(!triangleGroups.includes(id))throw Error('parameter');
+  if(!triangleGroups.includes(id)&&!(p.dev&&triangleFreeIds.has(id)))throw Error('parameter');
   if(p.n>12&&p.states.length>1)throw Error('limit');
   const cache=p.ranks??=new Map(),key=[id,free].join();
   if(!cache.has(key)){
@@ -1988,7 +2012,7 @@ function trianglePreferred(p,id,seed,free){
         const pass={shifted,visit(item){
           if(++count>128)throw Error('limit');
           const variant=triangleType(p,item.board),g=variant.split('_')[0];
-          const value=hexRank(id,variant);
+          const value=hexRank(triangleRankTarget(id),variant);
           if(value<rank){rank=value;pool=[];}
           if(value===rank&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,stage:(shifted?3:1)+Number(value!==0)});
           // Die Halbwendung erzwingt p2 als kleinste Obergruppe der freien Mindestwahl.
@@ -2013,6 +2037,17 @@ function trianglePreferred(p,id,seed,free){
     }catch(error){if(error.message!=='limit')throw error;}
   }
   return chosen;
+}
+// Entwicklungsaufruf: Truchet.devTriangle('pm_b30',size,{seed,free,sheet}) rechnet auf der Quelle (Zustand, Ebenen, Sitzung unberührt)
+// und liefert Zeuge (Belegung, Erzeuger) und erkannte Gruppe. Nur aus Testwerkzeug oder Konsole.
+function devTriangle(id,size=1,opts={}){
+  const sheet=opts.sheet||sourceSheet(),now=performance.now();
+  try{
+    if(!sheet||sheet.shape!=='triangle')return {id,status:'shape'};
+    const problem=triangleProblem(sheet,size,true),chosen=trianglePreferred(problem,id,opts.seed??5,!!opts.free);
+    return {id,size,n:problem.n,status:'ok',variant:chosen.variant,exact:chosen.variant===triangleRankTarget(id),stage:chosen.stage,
+      witness:{board:chosen.board,ops:chosen.ops},places:problem.sites.length,ms:performance.now()-now};
+  }catch(error){return {id,size,status:String(error&&error.message||error),ms:performance.now()-now};}
 }
 function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,size)){
   const now=performance.now(),chosen=trianglePreferred(problem,id,seed,free);
@@ -2469,6 +2504,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,centreReading,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
