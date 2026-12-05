@@ -56,7 +56,15 @@ T('markup', () => {
         'rail-group-reset': ['btn-face-colors-reset'],
     };
     for (const id of Object.keys(want)) check(`${id}: ${want[id].join(', ')}`, byId(id) && JSON.stringify(byId(id).ids) === JSON.stringify(want[id]), byId(id) && byId(id).ids.join(', '));
-    const all = [...rail.matchAll(/<(?:button|a)\b[^>]*\bid="([^"]+)"/g)].map(x => x[1]);
+    // I-T4: the Truchet bar (#truchet-bar) is a canvas-row child of its own, not part of the rail: it is cut out depth-aware before the rail controls are counted,
+    // and its own buttons are pinned separately (only truchet-* ids, none of them inside a rail group)
+    const tb = rail.indexOf('<div id="truchet-bar"');
+    let tbEnd = tb;
+    if (tb >= 0) { let d = 0; const re = /<(\/?)div\b/g; re.lastIndex = tb; let m; while ((m = re.exec(rail))) { d += m[1] ? -1 : 1; if (d === 0) { tbEnd = rail.indexOf('>', m.index) + 1; break; } } }
+    const barMarkup = tb >= 0 ? rail.slice(tb, tbEnd) : '', railOnly = tb >= 0 ? rail.slice(0, tb) + rail.slice(tbEnd) : rail;
+    const barIds = [...barMarkup.matchAll(/<(?:button|a)\b[^>]*\bid="([^"]+)"/g)].map(x => x[1]);
+    check('the Truchet bar sits in the canvas row outside every rail group and holds only truchet-* controls', tb >= 0 && tbEnd > tb && barIds.length > 0 && barIds.every(id => /^truchet-/.test(id)) && G.every(g => g.ids.every(id => !barIds.includes(id))), barIds.join(', '));
+    const all = [...railOnly.matchAll(/<(?:button|a)\b[^>]*\bid="([^"]+)"/g)].map(x => x[1]);
     check('every rail button / link is in a group, once (no stray rail button)', all.length === new Set(all).size && all.length === G.reduce((n, g) => n + g.ids.length, 0), all.length + ' controls');
     // the wrappers: .rail-top = A + B + More (B and More inside .rail-bm), .rail-bottom = C + D + E + the Farbe groups
     const top = rail.slice(rail.indexOf('class="rail-top"'), rail.indexOf('class="rail-bottom"')), bottom = rail.slice(rail.indexOf('class="rail-bottom"'));

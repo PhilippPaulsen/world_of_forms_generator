@@ -112,6 +112,8 @@ const INVENTORY = {
     'farbe-anchor-hue-input': ['integer (inputmode none)', 'ui.js UI.stepper (ui-farbe.js)', 'parseInt'],
     'export-anim-frames': ['integer (inputmode numeric), the frame count of the animation export, 2 or more', 'sketch.js animExportRefresh / animExportStart', 'Number(E.frames.value), whole numbers only'],   // task 116
     'export-name': ['text, the optional name of the Download files (maxlength 80), free text', 'ui-export.js -> exportName (core/state.js), cleaned by core/export.js exportFileBase()', 'no parser: the raw text is stored, the file name is cleaned when used'],   // task 144
+    'truchet-seed': ['integer (type number, step 1)', 'ui-truchet.js applySeed (change handler)', 'valueAsNumber, Number.isSafeInteger; anything else resets the field to Truchet.state.seed'],   // I-T4: the Truchet bar
+    'truchet-size': ['integer, minimum 2 (square) or 1 (hex, triangle)', 'ui-truchet.js (change handler of element size)', 'valueAsNumber, Number.isSafeInteger and the minimum; anything else resets the field to Truchet.state[key]'],   // I-T4: the Truchet bar
     'morph-angle-input': ['text, readonly display of the morph angle ("135\u00B0"), no typing, inputmode none', 'ui-morph.js UI.stepper with a compute() (45 degree grid, wrap)', 'parseFloat(input.value)'],   // stage e2a
 };
 T('inventory', () => {
