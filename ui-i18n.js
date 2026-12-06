@@ -598,7 +598,7 @@
     'truchet.p1Half': { de: 'p1 · Halbdrehung', en: 'p1 · half-turn' },
     'truchet.p1Free': { de: 'p1 · frei', en: 'p1 · free' },
     'truchet.triangleSubgroup': { de: 'Auf dem Dreiecks-Torus entsteht diese Gruppe nur mit zusätzlicher Verschiebung. Die Anzeige nennt die erkannte Gruppe.', en: 'On the triangular torus this group only arises with an additional translation. The readout shows the detected group.' },
-    'truchet.centreUnused': { de: 'Das mittlere Teildreieck der Ausgangsmasche wird noch nicht verwendet.', en: 'The middle sub-triangle of the source cell is not used yet.' },
+    'truchet.centreNotUsed': { de: 'Das mittlere Teildreieck konnte in dieser Belegung nicht eingebunden werden.', en: 'The middle sub-triangle could not be included in this arrangement.' },
     'truchet.triangleSource': { de: 'Basis + Truchet · erstes Eckdreieck', en: 'Base + Truchet · first corner triangle' },
     'truchet.cancel': { de: 'Abbrechen', en: 'Cancel' },
     'truchet.prepare': { de: 'Motiv wird vorbereitet …', en: 'Preparing motif …' },

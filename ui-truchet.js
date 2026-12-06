@@ -288,8 +288,8 @@
         countedEdges = layer.connections;
       }
       message = (quarter ? UI.t('truchet.feasible')+' · ' : '') + UI.t('truchet.budget', {value:budget});
-      // Mitte der Ausgangsmasche belegt, aber (noch) nicht Teil der Kachelung: nie stilles Verschwinden.
-      if (triangle && Truchet.centreHint()) message += ' · ' + UI.t('truchet.centreUnused');
+      // Mitte der Ausgangsmasche belegt, aber nicht Teil dieser Kachelung: nie stilles Verschwinden. Eingebunden oder unbelegt: kein Text.
+      if (triangle && layer.quarterResult?.centre?.belegt && !layer.quarterResult.centre.used) message += ' · ' + UI.t('truchet.centreNotUsed');
     }
     group.title=quarter?message:'';
     const display=detected==='continuous-line'?UI.t('truchet.continuousLine'):detected==='continuous-plane'?UI.t('truchet.continuousPlane'):detected;

@@ -1025,45 +1025,39 @@ function hexSource(sheet){
     faces:faces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,points})))});
   return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix,motifFaces};
 }
-// Hinweis für die Leiste (nur Anzeige): meldet die Mitte als belegt, wird sie von der Kachelung noch nicht verwendet. Ergebnis je Quellschlüssel gemerkt.
-let centreHintMemo=null;
-function centreHint(){
-  try{
-    const sheet=sourceSheet();
-    if(!sheet||sheet.shape!=='triangle')return false;
-    const key=JSON.stringify([sourceKey(sheet),typeof showFaces!=='undefined'&&showFaces,typeof baseAutoFill!=='undefined'&&baseAutoFill,[...faceAssignmentsFor('base')]]);
-    if(centreHintMemo?.key!==key)centreHintMemo={key,belegt:centreReading(sheet)?.status==='belegt'};
-    return centreHintMemo.belegt;
-  }catch(error){return false;}
-}
-// C0 (Entwicklungsstatus, nur lesend): der Mitte-Ort der Ausgangsmasche (Down-Teildreieck) und sein Verhältnis zum Eck-Ort.
-// Nichts in Lösung, Ausgabe, Katalog oder Session liest dieses Ergebnis.
+// C2: Mitte der Ausgangsmasche (Down-Teildreieck) und ihr Verhältnis zur Eck-Kachel. Ergebnis je Aufruf; die Lösung liest status und tile.
+// belegt = Linie im offenen Innern der Mitte, oder (bei sichtbaren Flächen) Mitte-Farbmenge ≠ Eck-Farbmenge bei mindestens einer aktiv gefärbten Fläche
+// (von Hand oder Palette mit Slot-Override). Die Standardfüllung (max-contrast-gray ohne Override) zählt nicht als Absicht.
+// gleich = Bild der Mitte liegt in der Bahn des Eck-Bildes; sonst unbelegt.
 const triCenterBounds=[[-1n,0n,1n],[0n,-1n,1n],[1n,1n,-1n]];
 const triCenterTurn=[-1,0,0,-1,1,1];
 function centreReading(sheet=sourceSheet()){
   if(!sheet||sheet.shape!=='triangle')return null;
-  try{
-    const source=hexSource(sheet),sides=triCenterBounds;
-    const onSide=e=>sides.some(b=>e.every(p=>sideOf(p,b)===0n));
-    const pieces=uniqueEdges(source.lines.map(e=>cutLine(e,sides)).filter(Boolean));
-    const interiorLines=pieces.filter(e=>!onSide(e)).length;
-    const faces=source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points})))
-      .filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
-    const showing=typeof showFaces!=='undefined'&&showFaces;
-    // Standard = Standardgrau-Regel (Herkunft oder Regelname, auch nach einer Palette mit derselben Regel), nicht die bloße Herkunftsmarke.
-    // Belegt ist die Füllung, wenn eine Mitte-Fläche nicht Standard ist UND die Farbmenge der Mitte von der der Ecke abweicht
-    // (einheitlich gefärbte Motive über Ecke und Mitte zählen damit nicht als belegt). Vorläufig; die endgültige Definition entscheidet C2.
-    const fills=faces.map(f=>({color:f.color,standard:!f.spec||f.spec.rule==='max-contrast-gray'||f.spec.params?.source==='maxContrastGray'}));
-    const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
-    const fillBelegt=showing&&fills.some(f=>!f.standard)&&colours(faces)!==colours(source.tile.faces);
-    const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
-    const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
-    const equal=orbit.has(tileKey(tileDown));
-    const unbelegt=interiorLines===0&&!fillBelegt;
-    return {status:unbelegt?'unbelegt':equal?'gleich':'belegt',unbelegt,equal,interiorLines,fills,fillBelegt,
-      coloursMid:colours(faces),coloursCorner:colours(source.tile.faces),
-      linesOnSides:pieces.length-interiorLines,upEdges:up.edges.length,downEdges:pieces.length};
-  }catch(error){return {status:'fehler',error:String(error&&error.message||error)};}
+  try{return centreOf(sheet,hexSource(sheet));}
+  catch(error){return {status:'fehler',error:String(error&&error.message||error)};}
+}
+function centreOf(sheet,source){
+  const sides=triCenterBounds;
+  const onSide=e=>sides.some(b=>e.every(p=>sideOf(p,b)===0n));
+  const pieces=uniqueEdges(source.lines.map(e=>cutLine(e,sides)).filter(Boolean));
+  const interiorLines=pieces.filter(e=>!onSide(e)).length;
+  const sized=list=>list.filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
+  const faces=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points}))));
+  const corner=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,spec:f.spec,points}))));
+  const showing=typeof showFaces!=='undefined'&&showFaces;
+  const overrides=new Set(sheet.paletteOverrides||(typeof facePaletteFor==='function'?[...facePaletteFor('base').overrides.keys()]:[]));
+  const standard=spec=>(spec.rule==='max-contrast-gray'||spec.params?.source==='maxContrastGray')&&!overrides.has(spec.trail);
+  const active=f=>!!f.spec&&!standard(f.spec);
+  const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
+  // Eine Mitte ohne gefüllte Fläche (und ohne Linie im Innern) ist leer, nicht belegt: es gibt nichts, was verschwinden könnte.
+  const fillBelegt=showing&&faces.some(f=>!!f.color)&&[...faces,...corner].some(active)&&colours(faces)!==colours(source.tile.faces);
+  const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
+  const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
+  const equal=orbit.has(tileKey(tileDown));
+  const unbelegt=interiorLines===0&&!fillBelegt;
+  return {tile:tileDown,status:unbelegt?'unbelegt':equal?'gleich':'belegt',unbelegt,equal,interiorLines,fillBelegt,
+    coloursMid:colours(faces),coloursCorner:colours(source.tile.faces),
+    linesOnSides:pieces.length-interiorLines,upEdges:up.edges.length,downEdges:pieces.length};
 }
 function fracCmp(a,b,axis){
   const d=a[axis]*b[2]-b[axis]*a[2];return d<0n?-1:d>0n?1:0;
@@ -1160,11 +1154,15 @@ function* hexGenerators(group,n,translations){
     }
   }
 }
-function hexTileStates(tile){
+// more: die Mitte-Kachel (nur Dreieck, nur bei belegter Mitte). origin: 1 = Bild der Eck-Bahn, 2 = der Mitte-Bahn, 3 = beide gleich (Duplikat über tileKey).
+function hexTileStates(tile,more){
   const states=[],lookup=new Map();
-  for(const op of triMaps){
-    const image=turnTile(tile,op),key=tileKey(image);
-    if(!lookup.has(key)){lookup.set(key,states.length);states.push(image);}
+  for(const [bit,t] of [[1,tile],[2,more]]){
+    if(!t)continue;
+    for(const op of triMaps){
+      const image=turnTile(t,op),key=tileKey(image);
+      if(!lookup.has(key)){lookup.set(key,states.length);image.origin=bit;states.push(image);}else states[lookup.get(key)].origin|=bit;
+    }
   }
   for(const s of states){
     s.turns=triMaps.map(op=>lookup.get(tileKey(turnTile(s,op))));
@@ -1921,7 +1919,7 @@ function triangleProblem(sheet,size){
   if(!Number.isSafeInteger(size)||size<1)throw Error('parameter');
   const n=2*size;
   if(n*n>20000)throw Error('capacity');
-  const source=hexSource(sheet),states=hexTileStates(source.tile),sites=[];
+  const source=hexSource(sheet),reading=(()=>{try{return centreOf(sheet,source);}catch(error){return null;}})(),more=reading&&reading.status==='belegt'?reading.tile:null,states=hexTileStates(source.tile,more),sites=[];
   if(n*n*(source.tile.edges.length+source.tile.faces.length)>20000)throw Error('capacity');
   // Erste Ecke der Supermasche bleibt ein Basisgitterpunkt; ganze Basistranslationen halten sie nahe der Mitte.
   const origin=-2*Math.floor(size/3);
@@ -2008,7 +2006,7 @@ function triangleProblem(sheet,size){
     anchors.sort((a,b)=>hexNorm2(a.anchor)-hexNorm2(b.anchor));
     yield* anchors;
   }
-  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,
+  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,centre:!!more,
     checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod};
 }
 // Die quadratische Fundamentalraute in 60°-Koordinaten ist dreimal im Hex-Periodenparallelogramm enthalten.
@@ -2031,30 +2029,42 @@ function triangleType(p,board){
   cache.set(key,variant);
   return variant;
 }
+// Herkunft der Zustände einer Belegung: 3 = Eck- und Mitte-Bild, 2 = nur Mitte, 1 = nur Eck (nur bei belegter Mitte gebraucht).
+function centreCategory(p,board){
+  let bits=0;
+  for(const k of board)if(k>=0)bits|=p.states[k].origin;
+  return bits===3?3:bits;
+}
 function trianglePreferred(p,id,seed,free){
   if(!triangleGroups.includes(id))throw Error('parameter');
   if(p.n>12&&p.states.length>1)throw Error('limit');
   const cache=p.ranks??=new Map(),key=[id,free].join();
+  // Belegte Mitte: Rang (erkannte Gruppe = gewählte Id) zuerst, darin beide > nur Mitte > nur Eck. Der Laufzeitdeckel und das Behalten des besten Kandidaten
+  // bei der Grenze gelten nur in diesem Pfad; ohne belegte Mitte läuft die Suche wie bisher (128 Besuche, dann 'limit').
+  const centre=!!p.centre,cap=centre?Math.max(16,Math.floor(128/(p.n/2))):128;
   if(!cache.has(key)){
-    let result,reason='fixed';
+    let result,reason='fixed',pool=[];
     try{
       for(const shifted of [false,true]){
-        let pool=[],rank=Infinity,count=0;
+        let rank=Infinity,top=0,count=0;pool=[];
         const pass={shifted,visit(item){
-          if(++count>128)throw Error('limit');
+          if(++count>cap)throw Error('limit');
           const variant=triangleType(p,item.board),g=variant.split('_')[0];
-          const value=hexRank(triangleRankTarget(id),variant);
-          if(value<rank){rank=value;pool=[];}
-          if(value===rank&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,stage:(shifted?3:1)+Number(value!==0)});
+          const value=hexRank(triangleRankTarget(id),variant),cat=centre?centreCategory(p,item.board):0;
+          if(value<rank||centre&&value===rank&&cat>top){rank=value;top=cat;pool=[];}
+          if(value===rank&&(!centre||cat===top)&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,...(centre?{cat}:{}),stage:(shifted?3:1)+Number(value!==0)});
           // Die Halbwendung erzwingt p2 als kleinste Obergruppe der freien Mindestwahl.
-          return p.states.length===1 || value===0 || id==='p1'&&g==='p2';
+          return p.states.length===1 || (value===0 || id==='p1'&&g==='p2') && (!centre||cat===3);
         }};
         hexSolve(p,id,5,free,false,pass);
         if(pool.length){result=pool;break;}
         if(pass.reason==='composition'||reason==='fixed')reason=pass.reason;
       }
       cache.set(key,result||reason);
-    }catch(e){if(e.message!=='limit')throw e;cache.set(key,'limit');}
+    }catch(e){
+      if(e.message!=='limit')throw e;
+      cache.set(key,centre&&pool.length?pool:'limit');
+    }
   }
   const candidates=cache.get(key);
   if(typeof candidates==='string')throw Error(candidates);
@@ -2064,7 +2074,7 @@ function trianglePreferred(p,id,seed,free){
     try{
       const item=hexSolve({...p,generators:sameAnchor},id,seed,free);
       const variant=triangleType(p,item.board);
-      if(variant===chosen.variant)chosen={...chosen,board:item.board};
+      if(variant===chosen.variant&&(!centre||centreCategory(p,item.board)===chosen.cat))chosen={...chosen,board:item.board};
     }catch(error){if(error.message!=='limit')throw error;}
   }
   return chosen;
@@ -2126,7 +2136,7 @@ function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,s
   const side=Math.hypot(sheet.outerCorners[1].x-sheet.outerCorners[0].x,sheet.outerCorners[1].y-sheet.outerCorners[0].y)/2;
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'triangle',shapeSizeFactor:factor,rotation:0,offsetX,offsetY,
     symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,
-    quarterResult:{...(fullCell?{fullCell}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
+    quarterResult:{...(fullCell?{fullCell}:{}),...(problem.centre?{centre:{belegt:true,used:chosen.cat>=2,source:chosen.cat}}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
       offset:side*Math.sqrt(hexNorm2(chosen.anchor))/6,searchMs:performance.now()-now}};
 }
 
@@ -2352,6 +2362,7 @@ function startWorker(sheet,size,geometryKey,key){
     const faces=[motifFacesOf(sheet,false)];
     if(sheet.shape!=='square'&&showFaces&&baseAutoFill)faces.push(motifFacesOf(sheet,true));
     sheet.faceSnapshot=faces;
+    if(sheet.shape==='triangle'&&typeof facePaletteFor==='function')sheet.paletteOverrides=[...facePaletteFor('base').overrides.keys()];
   }
   function failed(worker){
     const ctx=persist&&persist.worker===worker?persist.ctx:null,busy=pending===worker;
@@ -2538,6 +2549,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,centreReading,centreHint,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
