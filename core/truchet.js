@@ -2039,9 +2039,9 @@ function trianglePreferred(p,id,seed,free){
   if(!triangleGroups.includes(id))throw Error('parameter');
   if(p.n>12&&p.states.length>1)throw Error('limit');
   const cache=p.ranks??=new Map(),key=[id,free].join();
-  // Belegte Mitte: Rang (erkannte Gruppe = gewählte Id) zuerst, darin beide > nur Mitte > nur Eck. Der Laufzeitdeckel und das Behalten des besten Kandidaten
+  // Belegte Mitte: Rang (erkannte Gruppe = gewählte Id) zuerst, darin beide > nur Mitte > nur Eck. Der Laufzeitdeckel (Größe 1 und 2: max(16, 128/Größe); ab Größe 3 fest 8 Besuche) und das Behalten des besten Kandidaten
   // bei der Grenze gelten nur in diesem Pfad; ohne belegte Mitte läuft die Suche wie bisher (128 Besuche, dann 'limit').
-  const centre=!!p.centre,cap=centre?Math.max(16,Math.floor(128/(p.n/2))):128;
+  const centre=!!p.centre,cap=centre?(p.n<=4?Math.max(16,Math.floor(128/(p.n/2))):8):128;
   if(!cache.has(key)){
     let result,reason='fixed',pool=[];
     try{
