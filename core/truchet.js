@@ -2011,7 +2011,7 @@ function triangleProblem(sheet,size,single=false){
     anchors.sort((a,b)=>(b.free-a.free)||hexNorm2(a.anchor)-hexNorm2(b.anchor));
     yield* anchors;
   }
-  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,centre:!!more,
+  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,centre:!!more,centreTile:more,
     checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod};
 }
 // Die quadratische Fundamentalraute in 60°-Koordinaten ist dreimal im Hex-Periodenparallelogramm enthalten.
@@ -2040,6 +2040,45 @@ function centreCategory(p,board){
   for(const k of board)if(k>=0)bits|=p.states[k].origin;
   return bits===3?3:bits;
 }
+// Farbanteil bei belegter Mitte: Farbflächen-Vektor je Kachel (Anteil je Farbe an der gezeichneten Fläche). t = Projektion des mittleren Bildvektors auf die
+// Strecke Eck → Mitte (0 = reine Eck-Kachel, 1 = reine Mitte-Kachel; bei einfarbigen Zuständen der Anteil der Mitte-Farbe). Kandidaten mit t im Band
+// [0,3; 0,7] sind bevorzugt; ohne Band (Vektoren von Eck und Mitte um weniger als 0,05 verschieden, keine Mitte) bleibt alles wie bisher.
+const triangleBand=[0.3,0.7];
+function triangleMix(p){
+  if(p.mix!==undefined)return p.mix;
+  p.mix=null;
+  if(!p.centre||!p.centreTile)return null;
+  const area=t=>{
+    const m=new Map();let sum=0;
+    for(const f of t.faces){
+      if(!f.color)continue;
+      const q=f.points.map(unit);let a=0;
+      for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}
+      a=Math.abs(a)/2;m.set(f.color,(m.get(f.color)||0)+a);sum+=a;
+    }
+    return {m,sum};
+  };
+  const eck=area(p.source.tile),mid=area(p.centreTile);
+  if(!(eck.sum>0)||!(mid.sum>0))return null;
+  const colours=[...new Set([...eck.m.keys(),...mid.m.keys()])],vE=colours.map(c=>(eck.m.get(c)||0)/eck.sum),vM=colours.map(c=>(mid.m.get(c)||0)/mid.sum);
+  const gap=vE.reduce((s,x,i)=>s+Math.abs(x-vM[i]),0)/2,den=vE.reduce((s,x,i)=>s+(vM[i]-x)**2,0);
+  if(gap<0.05)return null;
+  return p.mix={colours,vE,vM,den,states:p.states.map(area)};
+}
+// Abstand des Bildanteils t einer Belegung zum Band (0 = im Band). null, wenn es kein Band gibt.
+function triangleBandGap(p,board,id){
+  const X=triangleMix(p);
+  if(!X)return null;
+  const full=triangleFreeIds.has(id),acc=new Map();let tot=0;
+  for(const [i,s] of p.sites.entries())if(s.upCell||full){
+    const k=board[i];if(k<0)continue;
+    const st=X.states[k];tot+=st.sum;
+    for(const [c,a] of st.m)acc.set(c,(acc.get(c)||0)+a);
+  }
+  if(!(tot>0))return 0;
+  const t=X.colours.reduce((s,c,i)=>s+((acc.get(c)||0)/tot-X.vE[i])*(X.vM[i]-X.vE[i]),0)/X.den;
+  return Math.max(0,triangleBand[0]-t,t-triangleBand[1]);
+}
 function trianglePreferred(p,id,seed,free){
   if(!triangleGroups.includes(id))throw Error('parameter');
   if(p.n>12&&p.states.length>1)throw Error('limit');
@@ -2060,10 +2099,12 @@ function trianglePreferred(p,id,seed,free){
           if(++count>cap)throw Error('limit');
           const variant=triangleType(p,item.board),g=variant.split('_')[0];
           const value=hexRank(triangleRankTarget(id),variant),cat=centre?centreCategory(p,item.board):0;
-          if(value<rank||centre&&value===rank&&cat>top){rank=value;top=cat;pool=[];}
-          if(value===rank&&(!centre||cat===top)&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,...(centre?{cat}:{}),stage:(item.anchor.some(Boolean)?3:1)+Number(value!==0)});
+          // Rangfolge: Gruppe, Kategorie, dann (nur mit Band) der Abstand des Farbanteils zum Band.
+          const gap=centre?triangleBandGap(p,item.board,id):null,score=cat*1000+(gap===null?0:999-Math.round(998*Math.min(gap,1)));
+          if(value<rank||centre&&value===rank&&score>top){rank=value;top=score;pool=[];}
+          if(value===rank&&(!centre||score===top)&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,...(centre?{cat}:{}),stage:(item.anchor.some(Boolean)?3:1)+Number(value!==0)});
           // Die Halbwendung erzwingt p2 als kleinste Obergruppe der freien Mindestwahl.
-          return p.states.length===1 || (value===0 || id==='p1'&&g==='p2') && (!centre||cat===3);
+          return p.states.length===1 || (value===0 || id==='p1'&&g==='p2') && (!centre||cat===3&&!gap);
         }};
         let hit;
         // Halbwendungsfamilien: Die Grenze eines Durchgangs beendet nur ihn (ein späterer Durchgang kann das exakte Bild finden), das bisher beste Ergebnis bleibt.
@@ -2083,13 +2124,21 @@ function trianglePreferred(p,id,seed,free){
   if(seed!==5 && p.states.length>1){
     const sameAnchor=()=>[{ops:chosen.ops,anchor:chosen.anchor}];
     // Bis zu 8 Versuche auf demselben Anker (Versuch 0 mit dem Seed selbst), Übernahme beim ersten Treffer mit gleicher Variante und Kategorie.
-    for(let k=0;k<8;k++){
+    // Mit Farbband (belegte Mitte, verschiedene Eck- und Mitte-Farben) bis zu 16 Versuche: der erste Treffer im Band, sonst der mit dem kleinsten Abstand zum Band.
+    const banded=centre&&triangleMix(p)!==null;let best=null,bestGap=Infinity;
+    for(let k=0;k<(banded?16:8);k++){
       try{
         const item=hexSolve({...p,generators:sameAnchor},id,k?seed*8191+k:seed,free);
         const variant=triangleType(p,item.board);
-        if(variant===chosen.variant&&(!centre||centreCategory(p,item.board)===chosen.cat)){chosen={...chosen,board:item.board};break;}
+        if(variant===chosen.variant&&(!centre||centreCategory(p,item.board)===chosen.cat)){
+          if(!banded){chosen={...chosen,board:item.board};break;}
+          const gap=triangleBandGap(p,item.board,id);
+          if(gap<bestGap){best=item;bestGap=gap;}
+          if(!gap)break;
+        }
       }catch(error){if(error.message!=='limit')throw error;break;}
     }
+    if(banded&&best)chosen={...chosen,board:best.board};
   }
   return chosen;
 }
