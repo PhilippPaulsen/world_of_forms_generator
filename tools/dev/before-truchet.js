@@ -25,6 +25,15 @@ const HUNKS = {
         // tileHex: the skip of tiles outside the canvas (P1)
         { a: "            const tileC = { x: ctr.x + i * v1.x + j * v2.x + layerOffsetX, y: ctr.y + i * v1.y + j * v2.y + layerOffsetY };\n            if (outside && outside(tileC)) continue;",
           b: "            const tileC = { x: ctr.x + i * v1.x + j * v2.x + layerOffsetX, y: ctr.y + i * v1.y + j * v2.y + layerOffsetY };" },
+        // drawAdditionalLayers: a managed triangle layer holding the whole cell draws no turned down triangle (R)
+        { a: "        if (flip180 && layer.isTruchet === true && layer.shape === 'triangle' && layer.quarterResult && layer.quarterResult.fullCell === true) return;   // content = the whole cell: no turned down triangle\n        const layerTileC = layerTileCentroid(tileCentroid, layer);",
+          b: "        const layerTileC = layerTileCentroid(tileCentroid, layer);" },
+        // tileTriangle: the managed layer with the whole cell as content (R)
+        { a: "    // Managed Truchet layer whose content is the whole cell (up and down triangle): no turned down triangle (see the loop below).\n    const managed = override && typeof Truchet !== 'undefined' && Truchet.state?.layer;\n    const fullCell = !!(managed && managed.isTruchet === true && managed.shape === 'triangle' && managed.outerCorners === override.outerCorners &&\n        managed.quarterResult && managed.quarterResult.fullCell === true);\n    const A = oc[0], B = oc[1], C = oc[2];",
+          b: "    const A = oc[0], B = oc[1], C = oc[2];" },
+        // tileTriangle: its loop skips the down triangle for such a layer (R)
+        { a: "            if (fullCell) continue;\n            const centerDown",
+          b: "            const centerDown" },
     ],
     "core/export.js": [
         // generateSVGString: the view shift group opens (N3)
