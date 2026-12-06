@@ -1,0 +1,72 @@
+{
+ "_note": "Synthetische Fixture (I-T4 C2, Abschnitt 12): reproduziert den Fall 'Regel max-contrast-gray, 2 Spuren (rotation_reflection6), Mitte schwarz, Ecken weiss'. Nicht Philipps Datei.",
+ "meta": {
+  "grid": {
+   "shape": "triangle",
+   "ordnung": 4,
+   "lage": 1
+  },
+  "symmetryMode": "rotation_reflection6",
+  "autoFill": true,
+  "faceColoring": {
+   "base": [
+    {
+     "trail": "24000,35196;30000,24804;36000,35196",
+     "hue": 0,
+     "w": 1,
+     "s": 0,
+     "rule": "max-contrast-gray",
+     "params": {
+      "source": "maxContrastGray",
+      "memberIndex": 0,
+      "cardinality": 1,
+      "strategy": "cyclic"
+     },
+     "displayColor": null
+    },
+    {
+     "trail": "24000,35196;27000,30000;30000,35196",
+     "hue": 0,
+     "w": 1,
+     "s": 0,
+     "rule": "max-contrast-gray",
+     "params": {
+      "idx": [
+       0
+      ],
+      "slot": 0,
+      "slots": 2
+     },
+     "displayColor": null
+    },
+    {
+     "trail": "27000,30000;30000,35196;33000,30000",
+     "hue": 0,
+     "w": 0,
+     "s": 1,
+     "rule": "max-contrast-gray",
+     "params": {
+      "idx": [
+       0
+      ],
+      "slot": 1,
+      "slots": 2
+     },
+     "displayColor": null
+    }
+   ]
+  }
+ },
+ "geometry": {
+  "edges": [
+   [
+    11,
+    15
+   ],
+   [
+    13,
+    6
+   ]
+  ]
+ }
+}

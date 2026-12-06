@@ -4,6 +4,7 @@
 //   bild  F1 (Mitte schwarz, Ecken weiß) und F2 (Linie nur in der Mitte: Fixture "frei") je Id, Größe 1 und 2, frei und lückenlos:
 //         Status, Mitte eingebunden?, erkannte Gruppe, Ebenendaten und SVG tragen schwarze UND weiße Flächen bzw. Linien, exakter Segmenttest (analyse).
 //   (bild: Größen über SIZES=1,2,3,4, Ausgabe-Datei über OUT)
+//   std   Standardfüllung: Statussatz-Häufigkeit und Laufzeit (kanten und Philipps Motiv ohne Datei-Färbung; SIZES, OUT)
 //   f4    sucht ein Motiv, dessen Mitte "gleich" (Bahn des Eck-Bildes) ist, und prüft: unveränderter Pfad, kein Sondertext.
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +14,7 @@ const [port,app,mode='defs',idsArg]=process.argv.slice(2);
 const tab=await connect(new URL('http://127.0.0.1:'+port));
 const U6='http://127.0.0.1:'+app+'/index.html?mode=advanced&v=2&shape=triangle&ordnung=3&lage=1';
 const frei=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-triangle-frei.json',import.meta.url)));
+const pfall=JSON.parse(fs.readFileSync(new URL('./fixtures/i-t4-triangle-philipp-fall.json',import.meta.url)));
 let bad=0;const say=(ok,t)=>{if(!ok)bad++;console.log((ok?'ok   ':'FAIL ')+t);};
 const load=async(big)=>{await tab.send('Page.navigate',{url:big?U6.replace('ordnung=3','ordnung=10'):U6});await waitReady(x=>tab.evaluate(x));await tab.evaluate(workerShim);};
 // Seite: Aufbau "kanten" (Außen- und Mittendreieck), Flächen je Spur, Mitte = Fläche mit dem Schwerpunkt der Masche am nächsten.
@@ -32,13 +34,14 @@ const PAGE=`(()=>{
   H.read=()=>{const r=Truchet.centreReading();return r&&{status:r.status,il:r.interiorLines,fb:r.fillBelegt,cm:r.coloursMid,cc:r.coloursCorner};};
   window.__H=H;return true;})()`;
 const q=(s)=>tab.evaluate(s);
+// GRAB steht weiter unten; defs ruft es erst zur Laufzeit auf (Funktionsdeklaration, Konstante ist dann initialisiert).
 async function defs(){
   await load();await q(PAGE);
   const rd=()=>q('__H.read()');
   const expect=async(name,want,setup)=>{await q('('+setup+')()');const r=await rd();say(r&&r.status===want,name+': '+(r&&r.status)+' (erwartet '+want+') '+JSON.stringify(r));};
-  await expect('Standard, ohne Zuordnung','unbelegt',`()=>{__H.setup('kanten',false);}`);
-  await expect('Standard, Auto-Füllung','unbelegt',`()=>{__H.setup('kanten',true);}`);
-  await expect('Palette max-contrast-gray (gleiche Regel, keine Overrides)','unbelegt',`()=>{__H.setup('kanten',false);const fr=computeCellFaces(connections,nodes,baseFaceAssignments,null,null,{autoFill:false});const trails=computeFaceTrails(fr,sheetGroupElements(nodes));const pal=facePaletteFor('base');pal.ruleId='max-contrast-gray';pal.idx=[0];applyPaletteToTrails(baseFaceAssignments,trails,pal);redraw();}`);
+  await expect('Standard, ohne Zuordnung (Standardgrau)','belegt',`()=>{__H.setup('kanten',false);}`);
+  await expect('Standard, Auto-Füllung (#545454/#a0a0a0)','belegt',`()=>{__H.setup('kanten',true);}`);
+  await expect('Palette max-contrast-gray (gleiche Regel, keine Overrides)','belegt',`()=>{__H.setup('kanten',false);const fr=computeCellFaces(connections,nodes,baseFaceAssignments,null,null,{autoFill:false});const trails=computeFaceTrails(fr,sheetGroupElements(nodes));const pal=facePaletteFor('base');pal.ruleId='max-contrast-gray';pal.idx=[0];applyPaletteToTrails(baseFaceAssignments,trails,pal);redraw();}`);
   await expect('alle Flächen von Hand weiß','unbelegt',`()=>{__H.setup('kanten',false);__H.paint(0,__H.white,__H.white);}`);
   await expect('alle Flächen von Hand schwarz','unbelegt',`()=>{__H.setup('kanten',false);__H.paint(0,__H.black,__H.black);}`);
   await expect('nur Außendreieck, Fläche von Hand schwarz','unbelegt',`()=>{__H.setup('aussen',false);__H.paint(0,__H.black,__H.black);}`);
@@ -50,6 +53,16 @@ async function defs(){
   // Linie im offenen Innern: Fixture "frei" auf dem 10-Knoten-Raster
   await q(`(()=>{projectGridSpec(${JSON.stringify(frei.meta.grid)});rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("none");symmetryMode="none";showFaces=true;baseAutoFill=false;connections=${JSON.stringify(frei.geometry.edges)};faceAssignmentsFor("base").clear();redraw();})()`);
   const r=await rd();say(r&&r.status==='belegt'&&r.il>0,'Linie im Innern der Mitte (Fixture frei, 10 Knoten): '+JSON.stringify(r));
+  // Rückfall (Ergänzung): Standardfüllung, Größe 8 (Deckel bei belegter Mitte erreicht) -> Ein-Kachel-Ergebnis, centre {belegt:true, used:false}, Satz, kein Fehler
+  for(const g of ['p1','p6m']){
+    await load();await q(PAGE);await q(`()=>{__H.setup('kanten',true);}`.replace(/^\(\)=>/,'(()=>')+')()');
+    const d=await q(GRAB(g,8,true));
+    say(!d.error&&d.centre&&d.centre.belegt===true&&d.centre.used===false&&d.mitte==='belegt','Rückfall Größe 8 '+g+': '+(d.error||JSON.stringify(d.centre))+' (Satz: '+/Teildreieck/.test(d.status||'')+')');
+  }
+  await load();await q(PAGE);
+  // Philipps Fall (synthetische Fixture): 2 Spuren, Regel max-contrast-gray, Mitte schwarz, Ecken weiß, Auto-Füllung an
+  await q(`(()=>{Truchet.configure({enabled:false});projectGridSpec(${JSON.stringify(pfall.meta.grid)});rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("none");symmetryMode=${JSON.stringify(pfall.meta.symmetryMode)};connections=${JSON.stringify(pfall.geometry.edges)};faceAssignmentsFor("base").clear();for(const a of ${JSON.stringify(pfall.meta.faceColoring.base)})setFaceAssignment(faceAssignmentsFor("base"),a.trail,a);showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=true;redraw();})()`);
+  {const r2=await rd();say(r2&&r2.status==='belegt'&&r2.cm==='#000000'&&r2.cc==='#ffffff','Philipps Fall (Fixture philipp-fall): '+JSON.stringify(r2));}
 }
 // Setup-Quelltexte für F1 und F2 (Seite wird je Fall neu geladen)
 const SETUP={
@@ -85,6 +98,20 @@ async function bild(){
   }
   if(process.env.OUT)fs.writeFileSync(process.env.OUT,JSON.stringify(rows,null,1));
 }
+// std: Standardfüllung ohne Zutun (kanten, Auto-Füllung; Philipps Motiv ohne Datei-Färbung), zehn Gruppen, Größe 1 bis 4, frei und lückenlos:
+//      Mitte-Lesart, eingebunden?, Statussatz "nicht eingebunden", Laufzeit (Median, Maximum, Fälle über 2 s).
+async function std(){
+  const ids=(idsArg||'p1,p2,pmm_a0,pmm_b30,pmg_a0,pgg_a0,cmm_a0,p6,p6m,cm_a0').split(',');const rows=[];
+  const motifs={S:`()=>{__H.setup('kanten',true);}`};
+  if(SETUP.P)motifs.PS=SETUP.P.replace(/for\(const a of \[.*?\]\)setFaceAssignment\(faceAssignmentsFor\("base"\),a.trail,a\);/s,'');
+  for(const [M,setup] of Object.entries(motifs))for(const g of ids)for(const n of (process.env.SIZES||'1,2,3,4').split(',').map(Number))for(const free of [true,false]){
+    await load();await q(PAGE);await q('('+setup+')()');
+    const d=await q(GRAB(g,n,free));
+    const row={M,g,n,free,ms:Math.round(d.ms),error:d.error||null,mitte:d.mitte||null,used:d.centre?d.centre.used:null,variant:d.variant||null,notUsedText:/Teildreieck|sub-triangle/.test(d.status||''),status:d.status||''};
+    rows.push(row);console.log(M+' '+g+' Größe '+n+(free?' frei':' lückenlos')+' '+JSON.stringify({mitte:row.mitte,used:row.used,satz:row.notUsedText,ms:row.ms,err:row.error}));
+  }
+  if(process.env.OUT)fs.writeFileSync(process.env.OUT,JSON.stringify(rows,null,1));
+}
 async function f4(){
   await load();await q(PAGE);
   const hit=await q(`(()=>{resizeBase(5);symmetryMode='none';let seed=11;const rnd=m=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed%m;};
@@ -102,6 +129,6 @@ async function f4(){
 }
 try{
   await tab.send('Network.enable');await tab.send('Network.setCacheDisabled',{cacheDisabled:true});
-  if(mode==='defs')await defs();else if(mode==='bild')await bild();else if(mode==='f4')await f4();
+  if(mode==='defs')await defs();else if(mode==='bild')await bild();else if(mode==='f4')await f4();else if(mode==='std')await std();
 }finally{await tab.close();}
 console.log(bad?bad+' Abweichung(en)':'fertig');process.exit(bad?1:0);
