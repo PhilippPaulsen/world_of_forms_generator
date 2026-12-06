@@ -2103,7 +2103,8 @@ function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,s
     }
     return known.get(k);
   }
-  for(const [i,s] of sites.entries())if(s.upCell){
+  const fullCell=triangleFreeIds.has(id);
+  for(const [i,s] of sites.entries())if(s.upCell||fullCell){
     const tile=turnTile(states[chosen.board[i]],s.op);
     for(const e of tile.edges){
       const ids=e.map(node).sort((a,b)=>a-b);
@@ -2125,7 +2126,7 @@ function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,s
   const side=Math.hypot(sheet.outerCorners[1].x-sheet.outerCorners[0].x,sheet.outerCorners[1].y-sheet.outerCorners[0].y)/2;
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'triangle',shapeSizeFactor:factor,rotation:0,offsetX,offsetY,
     symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,
-    quarterResult:{detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
+    quarterResult:{...(fullCell?{fullCell}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
       offset:side*Math.sqrt(hexNorm2(chosen.anchor))/6,searchMs:performance.now()-now}};
 }
 

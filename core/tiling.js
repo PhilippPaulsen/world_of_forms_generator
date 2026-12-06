@@ -381,6 +381,7 @@ function drawAdditionalLayers(tileCentroid, flip180 = false, layerCellFaces = nu
         // complement of drawTessellation()'s own updated condition, see
         // there.
         if (layer.shapeSizeFactor !== shapeSizeFactor || (layer.rotation || 0) !== 0 || layer.shape !== currentShape || _autoFillAny()) return;   // task 184: the own pass (see _drawTessellationCore) draws every layer when any sheet has auto-fill
+        if (flip180 && layer.isTruchet === true && layer.shape === 'triangle' && layer.quarterResult && layer.quarterResult.fullCell === true) return;   // content = the whole cell: no turned down triangle
         const layerTileC = layerTileCentroid(tileCentroid, layer);
         if (layerCellFaces && layerCellFaces.has(i)) drawFaceFillsAtTile(layerCellFaces.get(i), layerTileC, flip180);
         // Roadmap 1.12 stage 1 (node-resolution fix): this layer's own
@@ -745,6 +746,10 @@ function tileTriangle(cellFaces, layerCellFaces, override) {
         : outerCorners;
     const mirrorAxisOverride = override ? mirrorAxisDir(oc, override.centroid, shapeOverride) : undefined;
 
+    // Managed Truchet layer whose content is the whole cell (up and down triangle): no turned down triangle (see the loop below).
+    const managed = override && typeof Truchet !== 'undefined' && Truchet.state?.layer;
+    const fullCell = !!(managed && managed.isTruchet === true && managed.shape === 'triangle' && managed.outerCorners === override.outerCorners &&
+        managed.quarterResult && managed.quarterResult.fullCell === true);
     const A = oc[0], B = oc[1], C = oc[2];
     const v1 = { x: (C.x - B.x) * (1 + horizontalAdjust), y: (C.y - B.y) * (1 + horizontalAdjust) };
     const v2 = { x: (C.x - A.x) * (1 + verticalAdjust), y: (C.y - A.y) * (1 + verticalAdjust) };
@@ -783,6 +788,7 @@ function tileTriangle(cellFaces, layerCellFaces, override) {
             if (!override) drawAdditionalLayers(centerUp, false, layerCellFaces);
 
             // Umgedrehtes Dreieck
+            if (fullCell) continue;
             const centerDown = { x: anchor.x + downOffset.x + layerOffsetX, y: anchor.y + downOffset.y + layerOffsetY };
             if (cellFaces) drawFaceFillsAtTile(cellFaces, centerDown, true);
             drawShapeCell(connSet, centerDown, true, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
