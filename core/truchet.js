@@ -1617,8 +1617,9 @@ function hexSolve(problem,group,seed,free,all=false,scan=null){
   const phases=problem.generators?problem.generators(group):hexGenerators(group,n,places.translations),seen=new Set();
   const shuffled=xs=>xs.map(v=>[rnd(),v]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
   let attempts=0,orbitWork=0,limited=false,hadDomains=false,hadSeams=false,rejectedPaint=false,chosen;
-  for(const {ops,anchor} of phases){
-    if(scan && scan.shifted!==anchor.some(Boolean))continue;
+  for(const phase of phases){
+    const {ops,anchor}=phase;
+    if(scan && (scan.accept?!scan.accept(phase):scan.shifted!==anchor.some(Boolean)))continue;
     if(n>1&&orbitWork>25000){limited=true;break;}
     const used=new Set(),domains=[];
     for(let i=0;i<sites.length;i++)if(!used.has(i)){
@@ -1965,6 +1966,12 @@ function triangleProblem(sheet,size,single=false){
     // der Mitte nächste Lage zuerst (stabile Reihenfolge bei gleichem Abstand)
     yield* found.map((g,i)=>[hexNorm2(g.anchor),i,g]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(e=>e[2]);
   }
+  // Periodenkollaps: Die Halbwendung um die Ebenenmitte (flip) und die Drehung um c ergeben die Verschiebung 2(c−c0); nur wenn sie modulo n verschwindet
+  // (c in {0, 3n}² Sechstel), behält die Gruppe auf dem Torus ihre volle Orbitzahl. Sonst fallen die Orbits auf wenige zusammen (p6: 2 statt 6/12/22).
+  function collapseFree(turn){
+    const half=[...turn.slice(0,4)].every((x,i)=>x===[-1,0,0,-1][i])?turn:product(product(turn,turn),turn);
+    return triangleMod(product([-1,0,0,-1,n,n],half).slice(4),n).every(x=>x===0);
+  }
   // Zentren in Sechsteln der Kantenlänge. (I−R)c muss ganzzahlig sein.
   function* generators(group){
     if(triangleFreeIds.has(group)){yield* freeGenerators(group);return;}
@@ -1997,10 +2004,11 @@ function triangleProblem(sheet,size,single=false){
         if(!ops.every(op=>op.every(Number.isInteger)))continue;
         const key=ops.map(op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)].join()).join('|');
         if(lifts.length){if(seen.has(key))continue;seen.add(key);}
-        anchors.push({ops:[flip,...ops],anchor:delta});
+        anchors.push({ops:[flip,...ops],anchor:delta,free:collapseFree(turn)});
       }
     }
-    anchors.sort((a,b)=>hexNorm2(a.anchor)-hexNorm2(b.anchor));
+    // Kollapsfreie Anker zuerst (stabil nach Abstand), die übrigen dahinter als Rückfall.
+    anchors.sort((a,b)=>(b.free-a.free)||hexNorm2(a.anchor)-hexNorm2(b.anchor));
     yield* anchors;
   }
   return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,centre:!!more,
@@ -2040,27 +2048,33 @@ function trianglePreferred(p,id,seed,free){
   // bei der Grenze gelten nur in diesem Pfad; ohne belegte Mitte läuft die Suche wie bisher (128 Besuche, dann 'limit').
   const centre=!!p.centre,cap=centre?(p.n<=4?Math.max(16,Math.floor(128/(p.n/2))):8):128;
   if(!cache.has(key)){
-    let result,reason='fixed',pool=[];
+    let result,reason='fixed',pool=[],rank=Infinity,top=0,limited=false;
+    // Halbwendungsfamilien: kollapsfreie Anker vor den beiden bisherigen Durchgängen (Anker 0, verschobene); das beste Ergebnis über alle Durchgänge gilt,
+    // die Suche endet früh bei einem Treffer (Rang 0 beziehungsweise bei einer Mitte beide Bilder).
+    const half=['p2','pmm','cmm','pmg','pgg','p6','p6m'].includes(id.split('_')[0]);
+    const passes=half?[{accept:ph=>ph.free===true},{accept:ph=>!ph.free&&!ph.anchor.some(Boolean)},{accept:ph=>!ph.free&&ph.anchor.some(Boolean)}]:[{shifted:false},{shifted:true}];
     try{
-      for(const shifted of [false,true]){
-        let rank=Infinity,top=0,count=0;pool=[];
-        const pass={shifted,visit(item){
+      for(const part of passes){
+        let count=0;
+        const pass={...part,visit(item){
           if(++count>cap)throw Error('limit');
           const variant=triangleType(p,item.board),g=variant.split('_')[0];
           const value=hexRank(triangleRankTarget(id),variant),cat=centre?centreCategory(p,item.board):0;
           if(value<rank||centre&&value===rank&&cat>top){rank=value;top=cat;pool=[];}
-          if(value===rank&&(!centre||cat===top)&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,...(centre?{cat}:{}),stage:(shifted?3:1)+Number(value!==0)});
+          if(value===rank&&(!centre||cat===top)&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,...(centre?{cat}:{}),stage:(item.anchor.some(Boolean)?3:1)+Number(value!==0)});
           // Die Halbwendung erzwingt p2 als kleinste Obergruppe der freien Mindestwahl.
           return p.states.length===1 || (value===0 || id==='p1'&&g==='p2') && (!centre||cat===3);
         }};
-        hexSolve(p,id,5,free,false,pass);
-        if(pool.length){result=pool;break;}
+        let hit;
+        // Halbwendungsfamilien: Die Grenze eines Durchgangs beendet nur ihn (ein späterer Durchgang kann das exakte Bild finden), das bisher beste Ergebnis bleibt.
+        try{hit=hexSolve(p,id,5,free,false,pass);}catch(e){if(e.message!=='limit'||!half)throw e;limited=true;continue;}
+        if(hit||pool.length&&!half){result=pool;break;}
         if(pass.reason==='composition'||reason==='fixed')reason=pass.reason;
       }
-      cache.set(key,result||reason);
+      cache.set(key,result||(pool.length?pool:limited?'limit':reason));
     }catch(e){
       if(e.message!=='limit')throw e;
-      cache.set(key,centre&&pool.length?pool:'limit');
+      cache.set(key,(centre||half)&&pool.length?pool:'limit');
     }
   }
   const candidates=cache.get(key);
@@ -2068,11 +2082,14 @@ function trianglePreferred(p,id,seed,free){
   let chosen=candidates[Math.floor(rng(seed)()*candidates.length)];
   if(seed!==5 && p.states.length>1){
     const sameAnchor=()=>[{ops:chosen.ops,anchor:chosen.anchor}];
-    try{
-      const item=hexSolve({...p,generators:sameAnchor},id,seed,free);
-      const variant=triangleType(p,item.board);
-      if(variant===chosen.variant&&(!centre||centreCategory(p,item.board)===chosen.cat))chosen={...chosen,board:item.board};
-    }catch(error){if(error.message!=='limit')throw error;}
+    // Bis zu 8 Versuche auf demselben Anker (Versuch 0 mit dem Seed selbst), Übernahme beim ersten Treffer mit gleicher Variante und Kategorie.
+    for(let k=0;k<8;k++){
+      try{
+        const item=hexSolve({...p,generators:sameAnchor},id,k?seed*8191+k:seed,free);
+        const variant=triangleType(p,item.board);
+        if(variant===chosen.variant&&(!centre||centreCategory(p,item.board)===chosen.cat)){chosen={...chosen,board:item.board};break;}
+      }catch(error){if(error.message!=='limit')throw error;break;}
+    }
   }
   return chosen;
 }
