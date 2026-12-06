@@ -1045,12 +1045,9 @@ function centreOf(sheet,source){
   const faces=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points}))));
   const corner=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,spec:f.spec,points}))));
   const showing=typeof showFaces!=='undefined'&&showFaces;
-  const overrides=new Set(sheet.paletteOverrides||(typeof facePaletteFor==='function'?[...facePaletteFor('base').overrides.keys()]:[]));
-  const standard=spec=>(spec.rule==='max-contrast-gray'||spec.params?.source==='maxContrastGray')&&!overrides.has(spec.trail);
-  const active=f=>!!f.spec&&!standard(f.spec);
   const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
   // Eine Mitte ohne gefüllte Fläche (und ohne Linie im Innern) ist leer, nicht belegt: es gibt nichts, was verschwinden könnte.
-  const fillBelegt=showing&&faces.some(f=>!!f.color)&&[...faces,...corner].some(active)&&colours(faces)!==colours(source.tile.faces);
+  const fillBelegt=showing&&faces.some(f=>!!f.color)&&colours(faces)!==colours(source.tile.faces);
   const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
   const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
   const equal=orbit.has(tileKey(tileDown));
@@ -1915,11 +1912,11 @@ const triangleMod=(p,m)=>p.map(x=>mod(x,m));
 const triangleFreeFamilies=new Set(['pm','pg','cm','p3','p3m1','p31m']);
 const triangleFreeIds=new Set([...hexVariants.filter(v=>triangleFreeFamilies.has(v.split('_')[0])),'p1_u']);
 const triangleRankTarget=id=>id==='p1_u'?'p1':id;
-function triangleProblem(sheet,size){
+function triangleProblem(sheet,size,single=false){
   if(!Number.isSafeInteger(size)||size<1)throw Error('parameter');
   const n=2*size;
   if(n*n>20000)throw Error('capacity');
-  const source=hexSource(sheet),reading=(()=>{try{return centreOf(sheet,source);}catch(error){return null;}})(),more=reading&&reading.status==='belegt'?reading.tile:null,states=hexTileStates(source.tile,more),sites=[];
+  const source=hexSource(sheet),reading=(()=>{try{return centreOf(sheet,source);}catch(error){return null;}})(),more=!single&&reading&&reading.status==='belegt'?reading.tile:null,states=hexTileStates(source.tile,more),sites=[];
   if(n*n*(source.tile.edges.length+source.tile.faces.length)>20000)throw Error('capacity');
   // Erste Ecke der Supermasche bleibt ein Basisgitterpunkt; ganze Basistranslationen halten sie nahe der Mitte.
   const origin=-2*Math.floor(size/3);
@@ -2090,8 +2087,16 @@ function devTriangle(id,size=1,opts={}){
       witness:{board:chosen.board,ops:chosen.ops},places:problem.sites.length,ms:performance.now()-now};
   }catch(error){return {id,size,status:String(error&&error.message||error),ms:performance.now()-now};}
 }
-function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,size)){
-  const now=performance.now(),chosen=trianglePreferred(problem,id,seed,free);
+function compileTriangle(sheet,id,seed,size,free,problem0=triangleProblem(sheet,size)){
+  const now=performance.now();
+  let problem=problem0,chosen,fallback=false;
+  // Rückfall: Findet die Suche mit beiden Kacheln nichts (Deckel oder anderer Fehler), läuft die Ein-Kachel-Suche wie vor M2. Die Mitte kann das Ergebnis verbessern, aber nie verhindern.
+  try{chosen=trianglePreferred(problem,id,seed,free);}
+  catch(error){
+    if(!problem.centre)throw error;
+    problem=problem0.single??=triangleProblem(sheet,size,true);fallback=true;
+    chosen=trianglePreferred(problem,id,seed,free);
+  }
   const {source,states,n,sites,origin}=problem,gridSpec=gridSpecForOrdnung('triangle',sheet.gridSpec.ordnung*size,sheet.gridSpec.lage);
   const factor=sheet.shapeSizeFactor/size;
   const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'triangle',sheet.shapeSizeFactor,factor,gridSpec,'triangle',sheet.canvasW,sheet.canvasH);
@@ -2136,7 +2141,7 @@ function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,s
   const side=Math.hypot(sheet.outerCorners[1].x-sheet.outerCorners[0].x,sheet.outerCorners[1].y-sheet.outerCorners[0].y)/2;
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'triangle',shapeSizeFactor:factor,rotation:0,offsetX,offsetY,
     symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,
-    quarterResult:{...(fullCell?{fullCell}:{}),...(problem.centre?{centre:{belegt:true,used:chosen.cat>=2,source:chosen.cat}}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
+    quarterResult:{...(fullCell?{fullCell}:{}),...(problem.centre||fallback?{centre:{belegt:true,used:!fallback&&chosen.cat>=2,source:fallback?0:chosen.cat}}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
       offset:side*Math.sqrt(hexNorm2(chosen.anchor))/6,searchMs:performance.now()-now}};
 }
 
