@@ -41,7 +41,7 @@
   function step(direction,axis=false){
     const current=Truchet.state;
     if(!current)return;
-    const square=currentShape==='square'||currentShape==='hex'&&current.hexSize||currentShape==='triangle'&&current.triangleSize, [family,orientation]=current.group.split('_');
+    const square=currentShape==='square'||currentShape==='hex'&&current.hexSize||currentShape==='triangle'&&current.triangleSize, [family,orientation='']=current.group.split('_');
     const choices=axis?families()[family]:square?Object.keys(families()):Truchet.lists[currentShape];
     const value=axis?orientation:family;
     const allowed=choices.filter(v=>!square||v===value||!isImpossible(reason(axis?makeId(family,v):best(v,lastAxis))));
@@ -65,12 +65,13 @@
       const s=Truchet.state, result=s.group===id && !s.error && s.layer?.quarterResult;
       // Mit Ergebnis nennen die Zeilen unten den tatsächlich verwendeten Anker; ohne Ergebnis gilt die allgemeine Regel.
       if(currentShape==='triangle'&&!result)text.push(UI.t('truchet.triangleAnchor'));
+      if(currentShape==='triangle'&&['pm_a0','pm_b30','pm_a60','pm_b90','pm_a120','pm_b150','p3m1_A','p31m_B'].includes(id))text.push(UI.t('truchet.triangleSubgroup'));
       if(['pm','pg','pmm','pmg','pgg'].includes(g))text.push(UI.t('truchet.hexSubgroup'));
       if(result){
         text.push(id+' → '+result.variant);
         if(result.offset>0)text.push(UI.t('truchet.hexOffset',{value:+result.offset.toFixed(2)}));
         const anchor=Truchet.viewAnchor();
-        if(anchor)text.push(UI.t(anchor.kind==='centroid'?'truchet.viewCentroid':'truchet.viewElement',{value:anchor.shift?Math.round(anchor.shift.x*100)/100+' / '+Math.round(anchor.shift.y*100)/100:'0 / 0'}));
+        if(anchor)text.push(UI.t(anchor.kind==='centroid'?'truchet.viewCentroid':anchor.kind==='cell'?'truchet.viewCell':'truchet.viewElement',{value:anchor.shift?Math.round(anchor.shift.x*100)/100+' / '+Math.round(anchor.shift.y*100)/100:'0 / 0'}));
         if(result.shiftedExact>0)text.push(UI.t('truchet.hexShiftedExact',{value:+result.shiftedExact.toFixed(2)}));
       }
       return text.join(' · ');
@@ -110,10 +111,11 @@
     return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="2" width="20" height="20"/>'+
       axesFor(g,a).map(([d,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="'+paths[d]+'"/>').join('')+'</svg>';
   }
-  function updateOptions(select,values,current,idFor,availableId=idFor){
-    if(select.length!==values.length||select.options[0]?.value!==values[0])select.replaceChildren(...values.map(v=>new Option(v,v)));
+  function updateOptions(select,values,current,idFor,availableId=idFor,labelFor=v=>v){
+    if(select.length!==values.length||select.options[0]?.value!==values[0])select.replaceChildren(...values.map(v=>new Option(labelFor(v),v)));
     for(const o of select.options){
       const id=idFor(o.value);
+      o.textContent=labelFor(o.value);
       o.disabled=isImpossible(reason(availableId(o.value)));o.title=description(id);
     }
     select.value=current;select.title=select.selectedOptions[0]?.title||'';
@@ -246,7 +248,8 @@
       if(!orientation.hidden){
         const picker=element('axis');
         UI.name(picker,UI.t('truchet.orientation'));
-        updateOptions(picker,families()[family],axis,d=>makeId(family,d));
+        // p1 im Dreieck: '' = bisheriges p1 (Halbdrehung erzwungen), 'u' = echtes p1 (frei).
+        updateOptions(picker,families()[family],axis||'',d=>makeId(family,d),undefined,d=>currentShape==='triangle'&&family==='p1'?UI.t(d==='u'?'truchet.p1Free':'truchet.p1Half'):d);
         element('axis-icon').innerHTML=drawAxes(family,axis);
         for(const side of ['prev','next']){
           const button=element('axis-'+side);
@@ -285,6 +288,8 @@
         countedEdges = layer.connections;
       }
       message = (quarter ? UI.t('truchet.feasible')+' · ' : '') + UI.t('truchet.budget', {value:budget});
+      // Mitte der Ausgangsmasche belegt, aber nicht Teil dieser Kachelung: nie stilles Verschwinden. Eingebunden oder unbelegt: kein Text.
+      if (triangle && layer.quarterResult?.centre?.belegt && !layer.quarterResult.centre.used) message += ' · ' + UI.t('truchet.centreNotUsed');
     }
     group.title=quarter?message:'';
     const display=detected==='continuous-line'?UI.t('truchet.continuousLine'):detected==='continuous-plane'?UI.t('truchet.continuousPlane'):detected;

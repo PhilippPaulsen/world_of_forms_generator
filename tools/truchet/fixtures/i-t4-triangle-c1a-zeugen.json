@@ -1,0 +1,291 @@
+{
+ "hinweis": "C1a: Zufallsmotive (Zeugensuche des M4-Plans, Ordnung 3 Lage 1, Basisgr\u00f6\u00dfe 5, Seed 5), je Id ein Motiv, das sie im Entwicklungsaufruf Truchet.devTriangle exakt erreicht. p1_u steht f\u00fcr das echte p1 (Ziel p1). p3: Drehling-Fixture, Gr\u00f6\u00dfe 3.",
+ "ordnung": 3,
+ "lage": 1,
+ "baseSize": 5,
+ "seed": 5,
+ "groups": {
+  "pg_a0": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "pg_b30": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "pg_a120": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "cm_a0": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 1,
+   "free": false
+  },
+  "cm_a60": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 1,
+   "free": false
+  },
+  "cm_a120": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 1,
+   "free": false
+  },
+  "cm_b150": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 1,
+   "free": false
+  },
+  "pg_a60": {
+   "edges": [
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "cm_b30": {
+   "edges": [
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "cm_b90": {
+   "edges": [
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "pm_a120": {
+   "edges": [
+    [
+     5,
+     2
+    ],
+    [
+     3,
+     5
+    ],
+    [
+     1,
+     5
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "pm_a0": {
+   "edges": [
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "sym": "none",
+   "n": 1,
+   "free": false
+  },
+  "pg_b90": {
+   "edges": [
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 2,
+   "free": false
+  },
+  "pm_b30": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "rotation3",
+   "n": 2,
+   "free": false
+  },
+  "pm_b90": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "rotation3",
+   "n": 2,
+   "free": false
+  },
+  "pm_a60": {
+   "edges": [
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "sym": "rotation3",
+   "n": 2,
+   "free": false
+  },
+  "pg_b150": {
+   "edges": [
+    [
+     2,
+     6
+    ],
+    [
+     6,
+     2
+    ]
+   ],
+   "sym": "rotation3",
+   "n": 2,
+   "free": false
+  },
+  "p1_u": {
+   "edges": [
+    [
+     5,
+     4
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "sym": "none",
+   "n": 1,
+   "free": false
+  }
+ }
+}

@@ -1017,13 +1017,44 @@ function hexSource(sheet){
         real.set(node.id,matches.values().next().value);
       }
     }
-    return source.faces.map(f=>({color:f.color,points:f.nodeIds.map(id=>real.get(id))}));
+    return source.faces.map(f=>({color:f.color,spec:f.colorSpec,points:f.nodeIds.map(id=>real.get(id))}));
   }
   const motifFaces=resolveFaces(false);
   const sourceFaces=showFaces&&baseAutoFill?resolveFaces(true):motifFaces;
   const cut=(edges,faces)=>({edges:uniqueEdges(edges.map(e=>cutLine(e,triBounds)).filter(Boolean)),
     faces:faces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,points})))});
-  return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix};
+  return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix,motifFaces};
+}
+// C2: Mitte der Ausgangsmasche (Down-Teildreieck) und ihr Verhältnis zur Eck-Kachel. Ergebnis je Aufruf; die Lösung liest status und tile.
+// belegt = Linie im offenen Innern der Mitte, oder (bei sichtbaren Flächen) Mitte-Farbmenge ≠ Eck-Farbmenge bei mindestens einer aktiv gefärbten Fläche
+// (von Hand oder Palette mit Slot-Override). Die Standardfüllung (max-contrast-gray ohne Override) zählt nicht als Absicht.
+// gleich = Bild der Mitte liegt in der Bahn des Eck-Bildes; sonst unbelegt.
+const triCenterBounds=[[-1n,0n,1n],[0n,-1n,1n],[1n,1n,-1n]];
+const triCenterTurn=[-1,0,0,-1,1,1];
+function centreReading(sheet=sourceSheet()){
+  if(!sheet||sheet.shape!=='triangle')return null;
+  try{return centreOf(sheet,hexSource(sheet));}
+  catch(error){return {status:'fehler',error:String(error&&error.message||error)};}
+}
+function centreOf(sheet,source){
+  const sides=triCenterBounds;
+  const onSide=e=>sides.some(b=>e.every(p=>sideOf(p,b)===0n));
+  const pieces=uniqueEdges(source.lines.map(e=>cutLine(e,sides)).filter(Boolean));
+  const interiorLines=pieces.filter(e=>!onSide(e)).length;
+  const sized=list=>list.filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
+  const faces=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points}))));
+  const corner=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,spec:f.spec,points}))));
+  const showing=typeof showFaces!=='undefined'&&showFaces;
+  const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
+  // Eine Mitte ohne gefüllte Fläche (und ohne Linie im Innern) ist leer, nicht belegt: es gibt nichts, was verschwinden könnte.
+  const fillBelegt=showing&&faces.some(f=>!!f.color)&&colours(faces)!==colours(source.tile.faces);
+  const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
+  const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
+  const equal=orbit.has(tileKey(tileDown));
+  const unbelegt=interiorLines===0&&!fillBelegt;
+  return {tile:tileDown,status:unbelegt?'unbelegt':equal?'gleich':'belegt',unbelegt,equal,interiorLines,fillBelegt,
+    coloursMid:colours(faces),coloursCorner:colours(source.tile.faces),
+    linesOnSides:pieces.length-interiorLines,upEdges:up.edges.length,downEdges:pieces.length};
 }
 function fracCmp(a,b,axis){
   const d=a[axis]*b[2]-b[axis]*a[2];return d<0n?-1:d>0n?1:0;
@@ -1120,11 +1151,15 @@ function* hexGenerators(group,n,translations){
     }
   }
 }
-function hexTileStates(tile){
+// more: die Mitte-Kachel (nur Dreieck, nur bei belegter Mitte). origin: 1 = Bild der Eck-Bahn, 2 = der Mitte-Bahn, 3 = beide gleich (Duplikat über tileKey).
+function hexTileStates(tile,more){
   const states=[],lookup=new Map();
-  for(const op of triMaps){
-    const image=turnTile(tile,op),key=tileKey(image);
-    if(!lookup.has(key)){lookup.set(key,states.length);states.push(image);}
+  for(const [bit,t] of [[1,tile],[2,more]]){
+    if(!t)continue;
+    for(const op of triMaps){
+      const image=turnTile(t,op),key=tileKey(image);
+      if(!lookup.has(key)){lookup.set(key,states.length);image.origin=bit;states.push(image);}else states[lookup.get(key)].origin|=bit;
+    }
   }
   for(const s of states){
     s.turns=triMaps.map(op=>lookup.get(tileKey(turnTile(s,op))));
@@ -1582,8 +1617,9 @@ function hexSolve(problem,group,seed,free,all=false,scan=null){
   const phases=problem.generators?problem.generators(group):hexGenerators(group,n,places.translations),seen=new Set();
   const shuffled=xs=>xs.map(v=>[rnd(),v]).sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
   let attempts=0,orbitWork=0,limited=false,hadDomains=false,hadSeams=false,rejectedPaint=false,chosen;
-  for(const {ops,anchor} of phases){
-    if(scan && scan.shifted!==anchor.some(Boolean))continue;
+  for(const phase of phases){
+    const {ops,anchor}=phase;
+    if(scan && (scan.accept?!scan.accept(phase):scan.shifted!==anchor.some(Boolean)))continue;
     if(n>1&&orbitWork>25000){limited=true;break;}
     const used=new Set(),domains=[];
     for(let i=0;i<sites.length;i++)if(!used.has(i)){
@@ -1868,14 +1904,20 @@ function compileHex(sheet,id,seed,n,free,problem=hexProblem(sheet,n)){
   return layer;
 }
 
-const triangleFamilies={p1:[''],p2:[''],pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,p6:[''],p6m:['']};
+// C1b: alle Hex-Familien ohne p4. p1 hat zwei Stellungen: '' = bisheriges p1 (Halbdrehung erzwungen, Ergebnis meist p2), 'u' = echtes p1 (Plätze unabhängig).
+// Die Reihenfolge der bisherigen Ids bleibt (p1, p2, pmm, pmg, pgg, cmm, p6, p6m); die neuen Familien stehen wie im Hex dazwischen.
+const triangleFamilies={p1:['','u'],p2:[''],pm:hexDirections,pg:hexDirections,cm:hexDirections,pmm:hexPairs,pmg:hexDirections,pgg:hexPairs,cmm:hexPairs,p3:[''],p3m1:['A','B'],p31m:['A','B'],p6:[''],p6m:['']};
 const triangleGroups=Object.entries(triangleFamilies).flatMap(([g,ds])=>ds.map(d=>d?g+'_'+d:g));
 const triangleMod=(p,m)=>p.map(x=>mod(x,m));
-function triangleProblem(sheet,size){
+// Flip-freie Erzeuger (ohne Halbdrehung): pm, pg, cm, p3, p3m1, p31m und das echte p1 (Id 'p1_u', Ziel-Variante p1). Die bisherigen Ids laufen unverändert über den alten Erzeuger.
+const triangleFreeFamilies=new Set(['pm','pg','cm','p3','p3m1','p31m']);
+const triangleFreeIds=new Set([...hexVariants.filter(v=>triangleFreeFamilies.has(v.split('_')[0])),'p1_u']);
+const triangleRankTarget=id=>id==='p1_u'?'p1':id;
+function triangleProblem(sheet,size,single=false){
   if(!Number.isSafeInteger(size)||size<1)throw Error('parameter');
   const n=2*size;
   if(n*n>20000)throw Error('capacity');
-  const source=hexSource(sheet),states=hexTileStates(source.tile),sites=[];
+  const source=hexSource(sheet),reading=(()=>{try{return centreOf(sheet,source);}catch(error){return null;}})(),more=!single&&reading&&reading.status==='belegt'?reading.tile:null,states=hexTileStates(source.tile,more),sites=[];
   if(n*n*(source.tile.edges.length+source.tile.faces.length)>20000)throw Error('capacity');
   // Erste Ecke der Supermasche bleibt ein Basisgitterpunkt; ganze Basistranslationen halten sie nahe der Mitte.
   const origin=-2*Math.floor(size/3);
@@ -1892,8 +1934,47 @@ function triangleProblem(sheet,size){
     return product(invertIso(site.op),base);
   }
   const mid=4-6*origin;
+  // Abschluss der Erzeuger in der Ebene modulo n (Matrix + Verschiebung), sortiert als Gruppenschlüssel.
+  function groupKey(ops){
+    const red=op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)],seen=new Map([['1,0,0,1,0,0',[1,0,0,1,0,0]]]),queue=[[1,0,0,1,0,0]];
+    while(queue.length){const g=queue.shift();for(const o of ops){const h=red(product(o,g)),k=h.join();if(!seen.has(k)){seen.set(k,h);queue.push(h);}}}
+    return [...seen.keys()].sort().join('#');
+  }
+  // Ankerlage (Sechstel, relativ zur Ebenenmitte wie beim alten Erzeuger). Nur p3 hat sie: der Fixpunkt der Drehung (I−A)^−1 t, gleichwertige Lagen
+  // modulo nZ², die der Mitte nächste (am Bild gemessen, Trefferquote 1,0000). Spiegel- und Gleitachsen sowie p3m1/p31m bleiben bei Anker 0 (Rückfall,
+  // C1b-Bericht Abschnitt 4): die gemessene Achslage stimmte mit der aus den Erzeugern gerechneten nicht überein.
+  function elementAnchor(group,ops){
+    if(group!=='p3')return [0,0];
+    const M=2/3-origin,[a,b,c,d,e,f]=ops[0],det=(1-a)*(1-d)-b*c;let best=null;
+    for(const x of [-1,0,1])for(const y of [-1,0,1]){
+      const delta=[6*(((1-d)*e+b*f)/det+n*x-M),6*((c*e+(1-a)*f)/det+n*y-M)];
+      if(!best||hexNorm2(delta)<hexNorm2(best))best=delta;
+    }
+    return best;
+  }
+  function* freeGenerators(group){
+    if(group==='p1_u'){yield {ops:[],anchor:[0,0]};return;}
+    const keys=new Set(),groups=new Set(),found=[];
+    for(const {ops} of hexGenerators(group,n,places.translations)){
+      const key=ops.map(op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)].join()).join('|');
+      if(keys.has(key))continue;keys.add(key);
+      if(!ops.every(op=>sites.every((_,i)=>{const [j,t]=places.move(i,op);return j!==undefined&&t>=0;})))continue;
+      const g=groupKey(ops);
+      if(groups.has(g))continue;groups.add(g);
+      found.push({ops,anchor:elementAnchor(group,ops)});
+    }
+    // der Mitte nächste Lage zuerst (stabile Reihenfolge bei gleichem Abstand)
+    yield* found.map((g,i)=>[hexNorm2(g.anchor),i,g]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(e=>e[2]);
+  }
+  // Periodenkollaps: Die Halbwendung um die Ebenenmitte (flip) und die Drehung um c ergeben die Verschiebung 2(c−c0); nur wenn sie modulo n verschwindet
+  // (c in {0, 3n}² Sechstel), behält die Gruppe auf dem Torus ihre volle Orbitzahl. Sonst fallen die Orbits auf wenige zusammen (p6: 2 statt 6/12/22).
+  function collapseFree(turn){
+    const half=[...turn.slice(0,4)].every((x,i)=>x===[-1,0,0,-1][i])?turn:product(product(turn,turn),turn);
+    return triangleMod(product([-1,0,0,-1,n,n],half).slice(4),n).every(x=>x===0);
+  }
   // Zentren in Sechsteln der Kantenlänge. (I−R)c muss ganzzahlig sein.
   function* generators(group){
+    if(triangleFreeIds.has(group)){yield* freeGenerators(group);return;}
     const flip=[-1,0,0,-1,n,n];
     if(group==='p1'){yield {ops:[flip],anchor:[0,0]};return;}
     const [family,axis]=group.split('_'),sixfold=family==='p6'||family==='p6m';
@@ -1923,13 +2004,14 @@ function triangleProblem(sheet,size){
         if(!ops.every(op=>op.every(Number.isInteger)))continue;
         const key=ops.map(op=>[...op.slice(0,4),...triangleMod(op.slice(4),n)].join()).join('|');
         if(lifts.length){if(seen.has(key))continue;seen.add(key);}
-        anchors.push({ops:[flip,...ops],anchor:delta});
+        anchors.push({ops:[flip,...ops],anchor:delta,free:collapseFree(turn)});
       }
     }
-    anchors.sort((a,b)=>hexNorm2(a.anchor)-hexNorm2(b.anchor));
+    // Kollapsfreie Anker zuerst (stabil nach Abstand), die übrigen dahinter als Rückfall.
+    anchors.sort((a,b)=>(b.free-a.free)||hexNorm2(a.anchor)-hexNorm2(b.anchor));
     yield* anchors;
   }
-  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,
+  return {...trianglePaint(source,states,sites,frameOf),states,sites,source,places,n,origin,centre:!!more,centreTile:more,
     checks:hexMesh(n,sites,triangleMod),generators,reduce:triangleMod};
 }
 // Die quadratische Fundamentalraute in 60°-Koordinaten ist dreimal im Hex-Periodenparallelogramm enthalten.
@@ -1952,46 +2034,135 @@ function triangleType(p,board){
   cache.set(key,variant);
   return variant;
 }
+// Herkunft der Zustände einer Belegung: 3 = Eck- und Mitte-Bild, 2 = nur Mitte, 1 = nur Eck (nur bei belegter Mitte gebraucht).
+function centreCategory(p,board){
+  let bits=0;
+  for(const k of board)if(k>=0)bits|=p.states[k].origin;
+  return bits===3?3:bits;
+}
+// Farbanteil bei belegter Mitte: Farbflächen-Vektor je Kachel (Anteil je Farbe an der gezeichneten Fläche). t = Projektion des mittleren Bildvektors auf die
+// Strecke Eck → Mitte (0 = reine Eck-Kachel, 1 = reine Mitte-Kachel; bei einfarbigen Zuständen der Anteil der Mitte-Farbe). Kandidaten mit t im Band
+// [0,3; 0,7] sind bevorzugt; ohne Band (Vektoren von Eck und Mitte um weniger als 0,05 verschieden, keine Mitte) bleibt alles wie bisher.
+const triangleBand=[0.3,0.7];
+function triangleMix(p){
+  if(p.mix!==undefined)return p.mix;
+  p.mix=null;
+  if(!p.centre||!p.centreTile)return null;
+  const area=t=>{
+    const m=new Map();let sum=0;
+    for(const f of t.faces){
+      if(!f.color)continue;
+      const q=f.points.map(unit);let a=0;
+      for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}
+      a=Math.abs(a)/2;m.set(f.color,(m.get(f.color)||0)+a);sum+=a;
+    }
+    return {m,sum};
+  };
+  const eck=area(p.source.tile),mid=area(p.centreTile);
+  if(!(eck.sum>0)||!(mid.sum>0))return null;
+  const colours=[...new Set([...eck.m.keys(),...mid.m.keys()])],vE=colours.map(c=>(eck.m.get(c)||0)/eck.sum),vM=colours.map(c=>(mid.m.get(c)||0)/mid.sum);
+  const gap=vE.reduce((s,x,i)=>s+Math.abs(x-vM[i]),0)/2,den=vE.reduce((s,x,i)=>s+(vM[i]-x)**2,0);
+  if(gap<0.05)return null;
+  return p.mix={colours,vE,vM,den,states:p.states.map(area)};
+}
+// Abstand des Bildanteils t einer Belegung zum Band (0 = im Band). null, wenn es kein Band gibt.
+function triangleBandGap(p,board,id){
+  const X=triangleMix(p);
+  if(!X)return null;
+  const full=triangleFreeIds.has(id),acc=new Map();let tot=0;
+  for(const [i,s] of p.sites.entries())if(s.upCell||full){
+    const k=board[i];if(k<0)continue;
+    const st=X.states[k];tot+=st.sum;
+    for(const [c,a] of st.m)acc.set(c,(acc.get(c)||0)+a);
+  }
+  if(!(tot>0))return 0;
+  const t=X.colours.reduce((s,c,i)=>s+((acc.get(c)||0)/tot-X.vE[i])*(X.vM[i]-X.vE[i]),0)/X.den;
+  return Math.max(0,triangleBand[0]-t,t-triangleBand[1]);
+}
 function trianglePreferred(p,id,seed,free){
   if(!triangleGroups.includes(id))throw Error('parameter');
   if(p.n>12&&p.states.length>1)throw Error('limit');
   const cache=p.ranks??=new Map(),key=[id,free].join();
+  // Belegte Mitte: Rang (erkannte Gruppe = gewählte Id) zuerst, darin beide > nur Mitte > nur Eck. Der Laufzeitdeckel (Größe 1 und 2: max(16, 128/Größe); ab Größe 3 fest 8 Besuche) und das Behalten des besten Kandidaten
+  // bei der Grenze gelten nur in diesem Pfad; ohne belegte Mitte läuft die Suche wie bisher (128 Besuche, dann 'limit').
+  const centre=!!p.centre,cap=centre?(p.n<=4?Math.max(16,Math.floor(128/(p.n/2))):8):128;
   if(!cache.has(key)){
-    let result,reason='fixed';
+    let result,reason='fixed',pool=[],rank=Infinity,top=0,limited=false;
+    // Halbwendungsfamilien: kollapsfreie Anker vor den beiden bisherigen Durchgängen (Anker 0, verschobene); das beste Ergebnis über alle Durchgänge gilt,
+    // die Suche endet früh bei einem Treffer (Rang 0 beziehungsweise bei einer Mitte beide Bilder).
+    const half=['p2','pmm','cmm','pmg','pgg','p6','p6m'].includes(id.split('_')[0]);
+    const passes=half?[{accept:ph=>ph.free===true},{accept:ph=>!ph.free&&!ph.anchor.some(Boolean)},{accept:ph=>!ph.free&&ph.anchor.some(Boolean)}]:[{shifted:false},{shifted:true}];
     try{
-      for(const shifted of [false,true]){
-        let pool=[],rank=Infinity,count=0;
-        const pass={shifted,visit(item){
-          if(++count>128)throw Error('limit');
+      for(const part of passes){
+        let count=0;
+        const pass={...part,visit(item){
+          if(++count>cap)throw Error('limit');
           const variant=triangleType(p,item.board),g=variant.split('_')[0];
-          const value=hexRank(id,variant);
-          if(value<rank){rank=value;pool=[];}
-          if(value===rank&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,stage:(shifted?3:1)+Number(value!==0)});
+          const value=hexRank(triangleRankTarget(id),variant),cat=centre?centreCategory(p,item.board):0;
+          // Rangfolge: Gruppe, Kategorie, dann (nur mit Band) der Abstand des Farbanteils zum Band.
+          const gap=centre?triangleBandGap(p,item.board,id):null,score=cat*1000+(gap===null?0:999-Math.round(998*Math.min(gap,1)));
+          if(value<rank||centre&&value===rank&&score>top){rank=value;top=score;pool=[];}
+          if(value===rank&&(!centre||score===top)&&pool.length<12&&(!pool.length||item.anchor.join()===pool[0].anchor.join()))pool.push({...item,variant,...(centre?{cat}:{}),stage:(item.anchor.some(Boolean)?3:1)+Number(value!==0)});
           // Die Halbwendung erzwingt p2 als kleinste Obergruppe der freien Mindestwahl.
-          return p.states.length===1 || value===0 || id==='p1'&&g==='p2';
+          return p.states.length===1 || (value===0 || id==='p1'&&g==='p2') && (!centre||cat===3&&!gap);
         }};
-        hexSolve(p,id,5,free,false,pass);
-        if(pool.length){result=pool;break;}
+        let hit;
+        // Halbwendungsfamilien: Die Grenze eines Durchgangs beendet nur ihn (ein späterer Durchgang kann das exakte Bild finden), das bisher beste Ergebnis bleibt.
+        try{hit=hexSolve(p,id,5,free,false,pass);}catch(e){if(e.message!=='limit'||!half)throw e;limited=true;continue;}
+        if(hit||pool.length&&!half){result=pool;break;}
         if(pass.reason==='composition'||reason==='fixed')reason=pass.reason;
       }
-      cache.set(key,result||reason);
-    }catch(e){if(e.message!=='limit')throw e;cache.set(key,'limit');}
+      cache.set(key,result||(pool.length?pool:limited?'limit':reason));
+    }catch(e){
+      if(e.message!=='limit')throw e;
+      cache.set(key,(centre||half)&&pool.length?pool:'limit');
+    }
   }
   const candidates=cache.get(key);
   if(typeof candidates==='string')throw Error(candidates);
   let chosen=candidates[Math.floor(rng(seed)()*candidates.length)];
   if(seed!==5 && p.states.length>1){
     const sameAnchor=()=>[{ops:chosen.ops,anchor:chosen.anchor}];
-    try{
-      const item=hexSolve({...p,generators:sameAnchor},id,seed,free);
-      const variant=triangleType(p,item.board);
-      if(variant===chosen.variant)chosen={...chosen,board:item.board};
-    }catch(error){if(error.message!=='limit')throw error;}
+    // Bis zu 8 Versuche auf demselben Anker (Versuch 0 mit dem Seed selbst), Übernahme beim ersten Treffer mit gleicher Variante und Kategorie.
+    // Mit Farbband (belegte Mitte, verschiedene Eck- und Mitte-Farben) bis zu 16 Versuche: der erste Treffer im Band, sonst der mit dem kleinsten Abstand zum Band.
+    const banded=centre&&triangleMix(p)!==null;let best=null,bestGap=Infinity;
+    for(let k=0;k<(banded?16:8);k++){
+      try{
+        const item=hexSolve({...p,generators:sameAnchor},id,k?seed*8191+k:seed,free);
+        const variant=triangleType(p,item.board);
+        if(variant===chosen.variant&&(!centre||centreCategory(p,item.board)===chosen.cat)){
+          if(!banded){chosen={...chosen,board:item.board};break;}
+          const gap=triangleBandGap(p,item.board,id);
+          if(gap<bestGap){best=item;bestGap=gap;}
+          if(!gap)break;
+        }
+      }catch(error){if(error.message!=='limit')throw error;break;}
+    }
+    if(banded&&best)chosen={...chosen,board:best.board};
   }
   return chosen;
 }
-function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,size)){
-  const now=performance.now(),chosen=trianglePreferred(problem,id,seed,free);
+// Entwicklungsaufruf: Truchet.devTriangle('pm_b30',size,{seed,free,sheet}) rechnet auf der Quelle (Zustand, Ebenen, Sitzung unberührt)
+// und liefert Zeuge (Belegung, Erzeuger) und erkannte Gruppe. Nur aus Testwerkzeug oder Konsole.
+function devTriangle(id,size=1,opts={}){
+  const sheet=opts.sheet||sourceSheet(),now=performance.now();
+  try{
+    if(!sheet||sheet.shape!=='triangle')return {id,status:'shape'};
+    const problem=triangleProblem(sheet,size),chosen=trianglePreferred(problem,id,opts.seed??5,!!opts.free);
+    return {id,size,n:problem.n,status:'ok',variant:chosen.variant,exact:chosen.variant===triangleRankTarget(id),stage:chosen.stage,
+      witness:{board:chosen.board,ops:chosen.ops},places:problem.sites.length,ms:performance.now()-now};
+  }catch(error){return {id,size,status:String(error&&error.message||error),ms:performance.now()-now};}
+}
+function compileTriangle(sheet,id,seed,size,free,problem0=triangleProblem(sheet,size)){
+  const now=performance.now();
+  let problem=problem0,chosen,fallback=false;
+  // Rückfall: Findet die Suche mit beiden Kacheln nichts (Deckel oder anderer Fehler), läuft die Ein-Kachel-Suche wie vor M2. Die Mitte kann das Ergebnis verbessern, aber nie verhindern.
+  try{chosen=trianglePreferred(problem,id,seed,free);}
+  catch(error){
+    if(!problem.centre)throw error;
+    problem=problem0.single??=triangleProblem(sheet,size,true);fallback=true;
+    chosen=trianglePreferred(problem,id,seed,free);
+  }
   const {source,states,n,sites,origin}=problem,gridSpec=gridSpecForOrdnung('triangle',sheet.gridSpec.ordnung*size,sheet.gridSpec.lage);
   const factor=sheet.shapeSizeFactor/size;
   const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'triangle',sheet.shapeSizeFactor,factor,gridSpec,'triangle',sheet.canvasW,sheet.canvasH);
@@ -2013,7 +2184,8 @@ function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,s
     }
     return known.get(k);
   }
-  for(const [i,s] of sites.entries())if(s.upCell){
+  const fullCell=triangleFreeIds.has(id);
+  for(const [i,s] of sites.entries())if(s.upCell||fullCell){
     const tile=turnTile(states[chosen.board[i]],s.op);
     for(const e of tile.edges){
       const ids=e.map(node).sort((a,b)=>a-b);
@@ -2035,7 +2207,7 @@ function compileTriangle(sheet,id,seed,size,free,problem=triangleProblem(sheet,s
   const side=Math.hypot(sheet.outerCorners[1].x-sheet.outerCorners[0].x,sheet.outerCorners[1].y-sheet.outerCorners[0].y)/2;
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'triangle',shapeSizeFactor:factor,rotation:0,offsetX,offsetY,
     symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,
-    quarterResult:{detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
+    quarterResult:{...(fullCell?{fullCell}:{}),...(problem.centre||fallback?{centre:{belegt:true,used:!fallback&&chosen.cat>=2,source:fallback?0:chosen.cat}}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
       offset:side*Math.sqrt(hexNorm2(chosen.anchor))/6,searchMs:performance.now()-now}};
 }
 
@@ -2121,7 +2293,7 @@ function viewAnchor(){
   // Dreieck: gemessene Regel (Drehprobe, 126/126 Fälle ≤ 1 px): Schwerpunkt der Ebene + (u·(b−a)+v·(c−a))/12 mit den Ecken der Basismasche.
   // „Ecke 0 der Ebene + Anker“ ist nur der Spezialfall für n durch 3 teilbar (dort identisch), kein allgemeines Gesetz.
   if(layer.shape==='triangle'&&result.anchor){
-    if(state.group==='p1'){
+    if(state.group==='p1'||state.group==='p1_u'){
       kind='centroid';
       dx=centroid.x-canvasW/2;dy=centroid.y-canvasH/2;
     }else{
@@ -2130,6 +2302,8 @@ function viewAnchor(){
       const [a,b,c]=outerCorners,o=layer.centroid,[u,v]=result.anchor;
       dx=o.x+((b.x-a.x)*u+(c.x-a.x)*v)/12-canvasW/2;
       dy=o.y+((b.y-a.y)*u+(c.y-a.y)*v)/12-canvasH/2;
+      // Rückfall (C1b): Spiegel-/Gleitachsen-Gruppen ohne Achsenanker zentrieren nur auf die Mitte der Ausgangsmasche.
+      if(/^(pm|pg|cm|p3m1|p31m)_/.test(state.group))kind='cell';
     }
   }else if(layer.shape==='hex'&&result.anchor){
     // Gleiche Abbildung wie hexSource().pix: Basis (Ecke 0 − Mitte, Ecke 1 − Mitte) der Ausgangsmasche, Sechstelzähler. |Vektor| = quarterResult.offset.
@@ -2259,6 +2433,7 @@ function startWorker(sheet,size,geometryKey,key){
     const faces=[motifFacesOf(sheet,false)];
     if(sheet.shape!=='square'&&showFaces&&baseAutoFill)faces.push(motifFacesOf(sheet,true));
     sheet.faceSnapshot=faces;
+    if(sheet.shape==='triangle'&&typeof facePaletteFor==='function')sheet.paletteOverrides=[...facePaletteFor('base').overrides.keys()];
   }
   function failed(worker){
     const ctx=persist&&persist.worker===worker?persist.ctx:null,busy=pending===worker;
@@ -2396,7 +2571,7 @@ function validate(block,shape,layers,active,t){
   const {slot,group,seed}=block,a=block.applied;
   if(slot>=0 && (slot===active||layers[slot].isTimelinePlayback||t?.keyframeLayerIds.includes(slot)))
     throw Error('Truchet-Ebene ist gesperrt');
-  if(a && ((!hexVariants.includes(a.group)&&!squareGroups.includes(a.group)&&!Object.values(lists).some(list=>list.includes(a.group)))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
+  if(a && ((!hexVariants.includes(a.group)&&!triangleGroups.includes(a.group)&&!squareGroups.includes(a.group)&&!Object.values(lists).some(list=>list.includes(a.group)))||!Number.isSafeInteger(a.seed)))throw Error('Ungültiger angewandter Seed');
   if (block.free !== undefined && typeof block.free!=='boolean') throw Error('Ungültiger Anschlussmodus');
   if (block.quarterSize !== undefined && (!Number.isSafeInteger(block.quarterSize)||block.quarterSize<(shape==='triangle'?1:2))) throw Error('Ungültige Maschengröße');
   if(block.hexSize!==undefined && (shape!=='hex'||!Number.isSafeInteger(block.hexSize)||block.hexSize<1))throw Error('Ungültige Hex-Maschengröße');
@@ -2445,6 +2620,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
