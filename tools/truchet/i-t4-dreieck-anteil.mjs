@@ -3,7 +3,7 @@
 //   Der Produktcode bleibt unberührt: KOPIE-VERZEICHNIS ist eine Kopie des Repo-Wurzelordners (ohne tools, reports, .git), die ein eigener Server (APP-PORT) ausliefert;
 //   das Werkzeug fügt dort in core/truchet.js eine Messfunktion Truchet.devBoard ein (Zustand, Herkunft und Farbfläche je Kachelzustand und Belegung).
 // „Schwarz“ = Farbe der Mitte-Kachel (bei Philipps Datei #000000, bei `kanten` das dunklere Standardgrau #545454).
-// Umgebung OPT: JSON für globalThis.__OPT (Prototypen der Optionen B/C in der Kopie, siehe Bericht), SEEDS (50).
+// Umgebung FREE=lueckenlos (sonst frei), OPT: JSON für globalThis.__OPT (Prototypen der Optionen B/C in der Kopie, siehe Bericht), SEEDS (50).
 // Je (Motiv, Gruppe, Größe, Seed 1..SEEDS, frei): Schwarzanteil des Bildes (quarterFaces-Fläche), Schätzung aus den Zuständen, Zahl der Plätze und Orbits je Herkunft
 //   (1 Eck, 2 Mitte, 3 beide), Schwarzanteil der Eck-Kachel und der Mitte-Kachel allein, Hash des Bildes.
 import fs from 'node:fs';
@@ -38,11 +38,11 @@ const SETUP={K:`(()=>{resizeBase(5);Truchet.configure({enabled:false});symmetryM
   const ids=[a,b,c,mid(a,b),mid(b,c),mid(c,a)].map(find);connections=[[0,1],[1,2],[2,0],[3,4],[4,5],[5,3]].map(e=>e.map(i=>ids[i]));baseFaceAssignments=new Map();baseFacePalette=null;redraw();})()`};
 if(fs.existsSync(PH)){const ph=JSON.parse(fs.readFileSync(PH));
   SETUP.P=`(()=>{Truchet.configure({enabled:false});projectGridSpec(${JSON.stringify(ph.meta.grid)});rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("none");symmetryMode=${JSON.stringify(ph.meta.symmetryMode||'none')};connections=${JSON.stringify(ph.geometry.edges)};faceAssignmentsFor("base").clear();for(const a of ${JSON.stringify((ph.meta.faceColoring&&ph.meta.faceColoring.base)||[])})setFaceAssignment(faceAssignmentsFor("base"),a.trail,a);showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=${JSON.stringify(!!ph.meta.autoFill)};redraw();})()`;}
-const SEEDS=Number(process.env.SEEDS||50),OPT=process.env.OPT||'{"mode":"A"}';
+const FREI=process.env.FREE!=='lueckenlos',SEEDS=Number(process.env.SEEDS||50),OPT=process.env.OPT||'{"mode":"A"}';
 const cases=(casesArg||'p6m:2,p6m:3,p6:2,p6:3,p2:2,p2:3,cmm_a0:2,cmm_a0:3').split(',').map(c=>c.split(':')).map(([g,n])=>[g,Number(n)]);
 await tab.send('Network.enable');await tab.send('Network.setCacheDisabled',{cacheDisabled:true});
-const ONE=(g,n,seed)=>`(async()=>{const t0=performance.now();const d=Truchet.devBoard(${JSON.stringify(g)},${n},${seed},true);
-  Truchet.configure({enabled:true,quarterOnSquare:true,group:${JSON.stringify(g)},triangleSize:${n},free:true,seed:${seed}});await window.__settle();
+const ONE=(g,n,seed)=>`(async()=>{const t0=performance.now();const d=Truchet.devBoard(${JSON.stringify(g)},${n},${seed},${FREI});
+  Truchet.configure({enabled:true,quarterOnSquare:true,group:${JSON.stringify(g)},triangleSize:${n},free:${FREI},seed:${seed}});await window.__settle();
   const s=Truchet.state;if(s.error||!s.layer||!s.layer.quarterFaces)return {...d,error:String(s.error||'keine Ebene')};
   let b=0,w=0;for(const f of s.layer.quarterFaces.faces){if(f.color===d.dark)b+=f.area;else if(f.color)w+=f.area;}
   const save=connections,sf=showFaces;let svg='';try{connections=[];showFaces=true;svg=generateSVGString();}finally{connections=save;showFaces=sf;}
