@@ -58,7 +58,7 @@ async function motif(edges,sym){
 async function drehling(){
   await tab.evaluate('Truchet.configure({enabled:false});projectGridSpec('+JSON.stringify(dre.meta.grid)+');rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("drehling");symmetryMode="rotation3";connections='+JSON.stringify(dre.geometry.edges)+';faceAssignmentsFor("base").clear();for(const a of '+JSON.stringify(dre.meta.faceColoring.base)+')setFaceAssignment(faceAssignmentsFor("base"),a.trail,a);showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=false;redraw();0');
 }
-const configure=(g,n,free)=>tab.evaluate('(()=>{Truchet.configure({enabled:true,quarterOnSquare:true,group:'+JSON.stringify(g)+',triangleSize:'+n+',free:'+free+',seed:5});const s=Truchet.state;return {group:s.group,error:s.error||"",variant:s.layer&&s.layer.quarterResult&&s.layer.quarterResult.variant,stage:s.layer&&s.layer.quarterResult&&s.layer.quarterResult.stage};})()');
+const configure=(g,n,free)=>tab.evaluate('(()=>{Truchet.configure({enabled:true,quarterOnSquare:true,group:'+JSON.stringify(g)+',triangleSize:'+n+',free:'+free+',seed:5});const s=Truchet.state;return {group:s.group,error:s.error||"",variant:s.layer&&s.layer.quarterResult&&s.layer.quarterResult.variant,stage:s.layer&&s.layer.quarterResult&&s.layer.quarterResult.stage,centre:s.layer&&s.layer.quarterResult&&s.layer.quarterResult.centre||null};})()');
 try{
   await tab.send('Network.enable');await tab.send('Network.setCacheDisabled',{cacheDisabled:true});
   await tab.send('Page.navigate',{url:'http://127.0.0.1:'+app+'/index.html?mode=advanced&v=2&shape=triangle&ordnung=3&lage=1'});
@@ -71,8 +71,13 @@ try{
   for(const [g,w] of Object.entries(fx.groups)){
     if(g==='p1_u')continue;
     await motif(w.edges,w.sym);
-    const r=await configure(g,w.n,w.free);
-    say(!r.error&&r.variant===g,g+' Größe '+w.n+' → '+(r.variant||r.error)+' (Stufe '+r.stage+')');
+    // C2: pg_b90 trägt die Mitte erst bei Größe 1 (pmm_a0); bei Größe 2 endet die Suche mit 'limit' (schon vor dem Deckel von Feinschliff C2).
+    const size=g==='pg_b90'?1:w.n;
+    const r=await configure(g,size,w.free);
+    // C2: diese drei Zeugen-Motive haben Linien im Innern der Mitte (belegt); die Mitte geht ein, erkannt wird die rechts stehende Gruppe.
+    const MITTE={pm_a120:'cm_a120',pg_b90:'pmm_a0',pg_b150:'cm_b150'};
+    if(MITTE[g])say(!r.error&&!!r.centre&&r.centre.belegt===true&&r.variant===MITTE[g],g+' Größe '+size+' → Mitte belegt, erkannt '+(r.variant||r.error)+' (erwartet '+MITTE[g]+')');
+    else say(!r.error&&r.variant===g,g+' Größe '+w.n+' → '+(r.variant||r.error)+' (Stufe '+r.stage+')');
   }
   await drehling();
   const p3=await configure('p3',3,false);

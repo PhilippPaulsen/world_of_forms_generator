@@ -6,6 +6,7 @@
 //   (bild: Größen über SIZES=1,2,3,4, Ausgabe-Datei über OUT)
 //   f4    sucht ein Motiv, dessen Mitte "gleich" (Bahn des Eck-Bildes) ist, und prüft: unveränderter Pfad, kein Sondertext.
 import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {connect,workerShim,waitReady} from './i-t4-cdp.mjs';
 import {analyse} from './i-t4-dreieck-symmetrie.mjs';
 const [port,app,mode='defs',idsArg]=process.argv.slice(2);
@@ -56,16 +57,22 @@ const SETUP={
   F3:`()=>{__H.setup('kanten',false);const {fr}=__H.faces();const trails=computeFaceTrails(fr,sheetGroupElements(nodes));ensureDefaultGrayFill(baseFaceAssignments,trails);const {keys,mid}=__H.faces();keys.forEach((k,i)=>{if(i!==mid)setFaceAssignment(baseFaceAssignments,k,__H.black);});redraw();}`,
   F2:`()=>{projectGridSpec(${JSON.stringify(frei.meta.grid)});rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("none");symmetryMode="none";showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=false;connections=${JSON.stringify(frei.geometry.edges)};faceAssignmentsFor("base").clear();redraw();}`,
 };
+// P: Philipps Motiv (Datei nicht im Repo; Pfad über PHILIPP, Standard ../../fixtures/i-t4-dreieck-philipp.json). Fehlt sie, wird P übersprungen.
+const PH=process.env.PHILIPP||fileURLToPath(new URL('../../fixtures/i-t4-dreieck-philipp.json',import.meta.url));
+if(fs.existsSync(PH)){
+  const ph=JSON.parse(fs.readFileSync(PH));
+  SETUP.P=`()=>{Truchet.configure({enabled:false});projectGridSpec(${JSON.stringify(ph.meta.grid)});rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("none");symmetryMode=${JSON.stringify(ph.meta.symmetryMode||"none")};connections=${JSON.stringify(ph.geometry.edges)};faceAssignmentsFor("base").clear();for(const a of ${JSON.stringify((ph.meta.faceColoring&&ph.meta.faceColoring.base)||[])})setFaceAssignment(faceAssignmentsFor("base"),a.trail,a);showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=${JSON.stringify(!!ph.meta.autoFill)};redraw();}`;
+}
 const GRAB=(g,n,free)=>`(async()=>{const t0=performance.now();Truchet.configure({enabled:true,quarterOnSquare:true,group:${JSON.stringify(g)},triangleSize:${n},free:${free},seed:5});await window.__settle();const s=Truchet.state;const ms=performance.now()-t0;
   if(s.error||!s.layer||!s.layer.quarterResult)return {error:s.error||'keine Ebene',ms};const L=s.layer,R=L.quarterResult;
   const save=connections,f=showFaces;let svgL='',svgF='';try{connections=[];showFaces=false;svgL=generateSVGString();showFaces=true;svgF=generateSVGString();}finally{connections=save;showFaces=f;}
   const msg=(document.getElementById('truchet-status')||{}).textContent||'';
-  return {ms,variant:R.variant,stage:R.stage,centre:R.centre||null,fullCell:R.fullCell===true,oc:L.outerCorners.map(p=>({x:p.x,y:p.y})),ctr:{x:L.centroid.x,y:L.centroid.y},nodes:L.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),connections:L.connections,
+  return {ms,mitte:(Truchet.centreReading()||{}).status,variant:R.variant,stage:R.stage,centre:R.centre||null,fullCell:R.fullCell===true,oc:L.outerCorners.map(p=>({x:p.x,y:p.y})),ctr:{x:L.centroid.x,y:L.centroid.y},nodes:L.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),connections:L.connections,
     faces:L.quarterFaces?{nodes:L.quarterFaces.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),faces:L.quarterFaces.faces.map(f=>({nodeIds:f.nodeIds,color:f.color}))}:null,
     base:outerCorners.map(p=>({x:p.x,y:p.y})),svgLen:svgL.length,svgFill:[...new Set((svgF.match(/fill="#[0-9a-f]{6}"/gi)||[]))],status:msg};})()`;
 async function bild(){
   const ids=(idsArg||'p1_u,cm_a0,p2').split(',');const rows=[];
-  for(const F of (process.env.FS||'F1,F2').split(','))for(const g of ids)for(const n of (process.env.SIZES||'1,2').split(',').map(Number))for(const free of [true,false]){
+  for(const F of (process.env.FS||'F1,F2').split(',').filter(f=>SETUP[f]||(console.log('--   '+f+': keine Datei, übersprungen'),false)))for(const g of ids)for(const n of (process.env.SIZES||'1,2').split(',').map(Number))for(const free of [true,false]){
     await load(F==='F2');await q(PAGE);await q('('+SETUP[F]+')()');
     const d=await q(GRAB(g,n,free));
     const tag=F+' '+g+' Größe '+n+(free?' frei':' lückenlos');
@@ -73,8 +80,8 @@ async function bild(){
     const cols=new Set((d.faces?d.faces.faces:[]).map(f=>f.color));
     const a=analyse(d,true);
     const exact=d.variant===g||g==='p1_u'&&d.variant==='p1';
-    const row={F,g,n,free,variant:d.variant,exact,centre:d.centre,faceColours:[...cols],faces:d.faces?d.faces.faces.length:0,lines:d.connections.length,ms:Math.round(d.ms),svgFill:d.svgFill,status:d.status};
-    rows.push(row);console.log((d.centre?(d.centre.used?'MITTE'+d.centre.source+' ':'ECKE  '):'--    ')+tag+' → '+d.variant+(exact?'':' (nicht exakt)')+' '+JSON.stringify({faces:row.faces,cols:row.faceColours,svgFill:d.svgFill,lines:row.lines,ms:row.ms,rot180:a?a.rot180():null}));
+    const row={F,g,n,free,mitte:d.mitte,variant:d.variant,exact,centre:d.centre,faceColours:[...cols],faces:d.faces?d.faces.faces.length:0,lines:d.connections.length,ms:Math.round(d.ms),svgFill:d.svgFill,status:d.status};
+    rows.push(row);console.log((d.centre?(d.centre.used?'MITTE'+d.centre.source+' ':'ECKE  '):'--'+(d.mitte||'')[0]+'   ')+tag+' → '+d.variant+(exact?'':' (nicht exakt)')+' '+JSON.stringify({faces:row.faces,cols:row.faceColours,svgFill:d.svgFill,lines:row.lines,ms:row.ms,rot180:a?a.rot180():null}));
   }
   if(process.env.OUT)fs.writeFileSync(process.env.OUT,JSON.stringify(rows,null,1));
 }
