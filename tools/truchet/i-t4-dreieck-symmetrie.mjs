@@ -15,7 +15,10 @@ const URL_='http://127.0.0.1:'+app+'/index.html?mode=advanced&v=2&shape=triangle
 // ---------- reine Rechnung ----------
 const EPS=1e-6;
 // Stand Stufe R: drei Zeugen-Motive der Fixture haben im Linienbild eine exakte Halbdrehung (kein Flip-Rest: fullCell, alle Plätze aus dem Solver). Offen, siehe reports/i-t4-dreieck-r.md.
-const KNOWN_OPEN=new Set(['pm_a0','pm_a120','pg_b150']);
+const KNOWN_OPEN=new Set(['pm_a0']);
+// Stand C2: diese Zeugen-Motive haben Linien im Innern der Mitte (Mitte belegt); die Mitte geht als zweite Kachel in die Lösung ein, das Bild (und die erkannte Gruppe) ändert sich
+// bewusst und trägt nicht mehr die Gruppe der Id. Für sie gilt nur: fullCell, Mitte eingebunden (centre.used), erkannte Gruppe wird gemeldet. Reine Eck-Ersatzmotive wurden gesucht, aber nicht gefunden (reports/i-t4-dreieck-c2.md).
+const MITTE_BELEGT=new Set(['pm_a120','pg_b90','pg_b150']);
 export function analyse(d,withFaces){
   const [A,B,C]=d.oc,ctr=d.ctr;let lastMap=null;
   const v1=[C.x-B.x,C.y-B.y],v2=[C.x-A.x,C.y-A.y],det=v1[0]*v2[1]-v1[1]*v2[0];
@@ -62,7 +65,7 @@ async function run(){
   const rows=[];let bad=0;
   const motif=(edges,sym)=>tab.evaluate('Truchet.configure({enabled:false});resizeBase('+fx.baseSize+');window.symmetryUi.setCategory('+JSON.stringify(sym==='rotation3'?'drehling':'none')+');showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=false;faceAssignmentsFor("base").clear();connections='+JSON.stringify(edges)+';symmetryMode='+JSON.stringify(sym)+';redraw();0');
   const drehling=()=>tab.evaluate('Truchet.configure({enabled:false});projectGridSpec('+JSON.stringify(dre.meta.grid)+');rebuildGrid("triangle");resizeBase(5);window.symmetryUi.setCategory("drehling");symmetryMode="rotation3";connections='+JSON.stringify(dre.geometry.edges)+';faceAssignmentsFor("base").clear();for(const a of '+JSON.stringify(dre.meta.faceColoring.base)+')setFaceAssignment(faceAssignmentsFor("base"),a.trail,a);showFaces=true;showNodes=false;lineStyle.visible=true;baseAutoFill=false;redraw();0');
-  const grab=(g,n,free)=>tab.evaluate('(()=>{Truchet.configure({enabled:true,quarterOnSquare:true,group:'+JSON.stringify(g)+',triangleSize:'+n+',free:'+free+',seed:5});const s=Truchet.state;if(s.error||!s.layer||!s.layer.quarterResult)return {error:s.error||"keine Ebene"};const L=s.layer;return {variant:L.quarterResult.variant,fullCell:L.quarterResult.fullCell===true,oc:L.outerCorners.map(p=>({x:p.x,y:p.y})),ctr:{x:L.centroid.x,y:L.centroid.y},nodes:L.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),connections:L.connections,faces:L.quarterFaces?{nodes:L.quarterFaces.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),faces:L.quarterFaces.faces.map(f=>({nodeIds:f.nodeIds,color:f.color}))}:null,base:outerCorners.map(p=>({x:p.x,y:p.y}))};})()');
+  const grab=(g,n,free)=>tab.evaluate('(()=>{Truchet.configure({enabled:true,quarterOnSquare:true,group:'+JSON.stringify(g)+',triangleSize:'+n+',free:'+free+',seed:5});const s=Truchet.state;if(s.error||!s.layer||!s.layer.quarterResult)return {error:s.error||"keine Ebene"};const L=s.layer;return {variant:L.quarterResult.variant,fullCell:L.quarterResult.fullCell===true,centre:L.quarterResult.centre||null,oc:L.outerCorners.map(p=>({x:p.x,y:p.y})),ctr:{x:L.centroid.x,y:L.centroid.y},nodes:L.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),connections:L.connections,faces:L.quarterFaces?{nodes:L.quarterFaces.nodes.map(p=>({id:p.id,x:p.x,y:p.y})),faces:L.quarterFaces.faces.map(f=>({nodeIds:f.nodeIds,color:f.color}))}:null,base:outerCorners.map(p=>({x:p.x,y:p.y}))};})()');
   try{
     await tab.send('Network.enable');await tab.send('Network.setCacheDisabled',{cacheDisabled:true});
     await tab.send('Page.navigate',{url:URL_});await waitReady(x=>tab.evaluate(x));await tab.evaluate(workerShim);
@@ -112,7 +115,11 @@ async function run(){
       if(fam0==='p3'){r.rot120=a.rot120();r.rot120L=aL.rot120();}
       // Erwartung
       let ok=true,why=[];
-      if(!isOld){
+      if(!isOld&&MITTE_BELEGT.has(g)){
+        if(!d.fullCell){ok=false;why.push('fullCell fehlt');}
+        if(!d.centre||!d.centre.used){ok=false;why.push('Mitte nicht eingebunden');}
+        why.push('Mitte belegt (C2): erkannte Gruppe '+d.variant);
+      }else if(!isOld){
         if(r.rot180&&!KNOWN_OPEN.has(g)){ok=false;why.push('Halbdrehung vorhanden');}
         if(!r.rot180&&KNOWN_OPEN.has(g)){ok=false;why.push('bekannte offene Abweichung ist verschwunden: Liste anpassen');}
         if(r.rot180&&KNOWN_OPEN.has(g))why.push('OFFEN (bekannt): das Linienbild des Zeugen hat eine exakte Halbdrehung, obwohl der Solver die Gruppe als exakt meldet');
