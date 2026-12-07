@@ -34,6 +34,14 @@ function scene(shape) {
   assert.equal(ctx.get('Truchet.state.error'), '', shape);
   return ctx;
 }
+function triScene(group, size) {
+  const f = JSON.parse(fs.readFileSync(path.join(FIX, 'i-t4-triangle-drehling.json'), 'utf8')), m = f.meta;
+  const ctx = load(world(m.shapeType, m.grid.ordnung, m.shapeSizeFactor, m.symmetryMode));
+  ctx.run('connections = ' + JSON.stringify(f.geometry.edges) + '; showFaces = true; baseAutoFill = true');
+  ctx.run('Truchet.configure(' + JSON.stringify({ quarterOnSquare: true, group, triangleSize: size, free: true, seed: 2 }) + ')');
+  assert.equal(ctx.get('Truchet.state.error'), '', group + ' ' + size);
+  return ctx;
+}
 const ff = ctx => ctx.run('(()=>{const L=Truchet.state.layer;return L&&L.fillFaces?{faces:L.fillFaces.faces?L.fillFaces.faces.faces.length:null,ref:L.fillFaces.ref===L.quarterFaces}:null})()');
 const fp = ctx => ctx.run('!!Truchet.fillPass()');
 const SHAPES = ['triangle', 'hex', 'square'];
@@ -82,7 +90,7 @@ for (const shape of SHAPES) {
   });
 }
 
-test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz, Raum-Morph, andere Ebene mit Flächen, fullCell; danach wieder da', () => {
+test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz, Raum-Morph, andere Ebene mit Flächen; danach wieder da', () => {
   for (const shape of SHAPES) {
     const ctx = scene(shape);
     assert.equal(fp(ctx), true, shape);
@@ -96,7 +104,6 @@ test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz
     off('showFaces = false', 'showFaces = true', 'Flächenfüllung aus');
     off('baseAutoFill = false', 'baseAutoFill = true', 'Auto-Fill aus');
     off('activeNetWarp = { field: false }', 'activeNetWarp = null', 'Netz aktiv');
-    off('Truchet.state.layer.quarterResult.fullCell = true', 'delete Truchet.state.layer.quarterResult.fullCell', 'fullCell');
     off('Truchet.state.layer.rotation = 30', 'Truchet.state.layer.rotation = 0', 'gedrehte Ebene');
     ctx.run("additionalLayers.push({ connections: [], redoStack: [], offsetX: 0, offsetY: 0, rotation: 0, shape: currentShape, symmetryMode: 'none', enabled: true, showFaces: true, shapeSizeFactor, nodes: [], centroid, outerCorners })");
     ctx.run('Truchet.sync()');
@@ -153,4 +160,47 @@ test('Hintergrundfarbe (Entscheidung 2): größte Gesamtfläche unter den Rahmen
   })()`);
   // #aaaaaa: 100; #bbbbbb: 2 × 12 = 24; #cccccc trägt keinen Rahmenknoten (10 000) und zählt nicht
   assert.equal(bg, '#aaaaaa');
+});
+
+// Stufe 1b: Dreieck mit fullCell (Inhalt = Doppelzelle, Raute aus aufrechtem und umgedrehtem Dreieck)
+const rhombus = ctx => ctx.run(`(() => {
+  const L = Truchet.state.layer, [A, B, C] = L.outerCorners, ar = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p.x * q.y - q.x * p.y } return Math.abs(a / 2) };
+  const F = L.fillFaces && L.fillFaces.faces, m = F && new Map(F.nodes.map(n => [n.id, n]));
+  const frame = Truchet.fillFrame(L), cell = ar(frame);
+  const onOrIn = p => Truchet.pointInPolygon(p, frame) || frame.some((q, i) => { const r = frame[(i + 1) % frame.length], dx = r.x - q.x, dy = r.y - q.y, t = Math.max(0, Math.min(1, ((p.x - q.x) * dx + (p.y - q.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(p.x - q.x - t * dx, p.y - q.y - t * dy) < 1e-6 });
+  const nodesIn = L.quarterFaces.nodes.every(onOrIn) && L.outerCorners.every(onOrIn);
+  return { full: !!(L.quarterResult && L.quarterResult.fullCell), corners: frame.length, frameArea: ar(frame), tri: ar(L.outerCorners), cell,
+    off: [Math.round(L.offsetX || 0), Math.round(L.offsetY || 0)], faces: F ? F.faces.length : null, cover: F ? F.faces.reduce((s, f) => s + ar(f.nodeIds.map(i => m.get(i))), 0) / cell : null,
+    nodesIn, colorsOk: F ? F.faces.every(f => L.quarterFaces.faces.some(q => q.color === f.color) || f.color === Truchet.backgroundColorOfBase()) : null, pass: !!Truchet.fillPass() } })()`);
+for (const [group, size] of [['p3', 1], ['p3', 2], ['p1_u', 1]]) {
+  test(`Dreieck fullCell ${group} Größe ${size}: Rahmen = Raute, lückenlos, nur Quell- oder Hintergrundfarben`, () => {
+    const r = rhombus(triScene(group, size));
+    assert.equal(r.full, true);
+    assert.equal(r.corners, 4);
+    assert.ok(Math.abs(r.frameArea / r.tri - 2) < 1e-6, 'Rahmenfläche = 2 × Dreieck: ' + r.frameArea / r.tri);
+    assert.equal(r.nodesIn, true, 'alle Quellknoten und das Dreieck liegen in der Raute');
+    assert.ok(r.faces > 0 && r.cover > 0.97, JSON.stringify(r));   // nach oben nicht begrenzt: geschachtelte Flächen zählen doppelt
+    assert.equal(r.colorsOk, true);
+    assert.equal(r.pass, true);
+    if (size === 2) assert.ok(r.off[0] || r.off[1], 'Versatz der Ebene ≠ 0');
+  });
+}
+test('Dreieck ohne fullCell (p2): Rahmen bleibt das Dreieck, Ergebnis wie Stufe 1', () => {
+  const ctx = triScene('p2', 1);
+  const r = rhombus(ctx);
+  assert.equal(r.full, false);
+  assert.equal(r.corners, 3);
+  assert.equal(ctx.run('Truchet.fillFrame(Truchet.state.layer) === Truchet.state.layer.outerCorners'), true);
+  assert.ok(r.cover > 0.97, 'Dreieck lückenlos: ' + r.cover);
+  assert.equal(r.pass, true);
+});
+test('fullCell: fillFaces gehört zur Ebene mit Flächen/Auto-Fill/Morph wie sonst (Ausschlüsse gelten weiter)', () => {
+  const ctx = triScene('p3', 1);
+  assert.equal(fp(ctx), true);
+  ctx.run('baseAutoFill = false; Truchet.sync()');
+  assert.equal(fp(ctx), false);
+  ctx.run('baseAutoFill = true; spatialMorph.enabled = true; Truchet.sync()');
+  assert.equal(fp(ctx), false);
+  ctx.run('spatialMorph.enabled = false; Truchet.sync(); Truchet.sync()');
+  assert.equal(fp(ctx), true);
 });

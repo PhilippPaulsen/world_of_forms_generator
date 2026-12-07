@@ -2530,6 +2530,21 @@ function backgroundColorOfBase(){
   for(const [c,a] of sum)if(a>top){top=a;best=c;}
   return best;
 }
+// Rahmen der Erkennung. Dreieck mit fullCell: der Inhalt der Ebene ist die Doppelzelle (aufrechtes Dreieck und das umgedrehte, tiling.js zeichnet ihn einmal je
+// aufrechter Position): Raute = konvexe Hülle der sechs Ecken, das umgedrehte Dreieck ist 2g−P+d (g Schwerpunkt, d=(2/3)(C−A)−(1/3)(C−B), wie downOffset−upOffset
+// in tileTriangle). Sonst die Ecken der Ebene.
+function fillFrame(L){
+  if(!(L.shape==='triangle'&&L.quarterResult&&L.quarterResult.fullCell&&L.outerCorners&&L.outerCorners.length===3))return L.outerCorners;
+  const [A,B,C]=L.outerCorners,g={x:(A.x+B.x+C.x)/3,y:(A.y+B.y+C.y)/3};
+  const d={x:(2*(C.x-A.x)-(C.x-B.x))/3,y:(2*(C.y-A.y)-(C.y-B.y))/3};
+  const pts=[A,B,C,...[A,B,C].map(P=>({x:2*g.x-P.x+d.x,y:2*g.y-P.y+d.y}))].map(p=>({x:Math.round(p.x*1e6)/1e6,y:Math.round(p.y*1e6)/1e6})).sort((p,q)=>p.x-q.x||p.y-q.y);
+  const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),half=list=>{
+    const h=[];
+    for(const p of list){while(h.length>=2&&cr(h[h.length-2],h[h.length-1],p)<=1e-9)h.pop();h.push(p);}
+    h.pop();return h;
+  };
+  return half(pts).concat(half(pts.slice().reverse()));
+}
 function fillEligible(L){
   if(!state||state.error||state.restoring||!L||!L.quarterFaces||!L.connections||!L.nodes)return false;
   if(showFaces!==true||baseAutoFill!==true)return false;                                       // Entscheidung 1; ohne Auto-Fill kein Hintergrund (heutiger Weg)
@@ -2537,7 +2552,6 @@ function fillEligible(L){
   if(spatialMorph.enabled)return false;                                                        // Raum-Morph: die Ebene ist geparkt
   if((typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow()))return false;
   if(L.rotation||L.shape!==currentShape)return false;                                        // Maschengröße der Ebene ≠ Basis ist der Normalfall (quarter() in tiling.js)
-  if(L.quarterResult&&L.quarterResult.fullCell)return false;                                   // Dreieck: Inhalt = ganze Zelle (tiling.js zeichnet dort anders)
   if(typeof layerShowsFaces==='function'&&additionalLayers.some(l=>l!==L&&l.enabled&&layerShowsFaces(l)))return false; // andere Ebene mit Flächen: heutiger Weg
   return true;
 }
@@ -2555,7 +2569,7 @@ function completeFillFaces(){
   const store=faces=>Object.defineProperty(L,'fillFaces',{value:{ref:L.quarterFaces,sig:fillSig(L),faces},writable:true,configurable:true,enumerable:false});
   const bg=backgroundColorOfBase();
   if(bg===null)return store(null);                                                             // Basis ohne Rahmenflächen: nichts zu ergänzen
-  const own=computeCellFaces(L.connections,L.nodes,null,null,faceSheetOverrideOfLayer(L),{autoFill:true});
+  const own=computeCellFaces(L.connections,L.nodes,null,null,{...faceSheetOverrideOfLayer(L),outerCorners:fillFrame(L)},{autoFill:true});
   if(!own||!own.faces||!own.faces.length)return store(null);
   const q=L.quarterFaces,src=ffPolys(q).map((P,i)=>({P,color:q.faces[i].color,area:ffArea(P)})),ownP=ffPolys(own);
   let fromBg=0;const faces=[];
@@ -2718,6 +2732,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,fillPass,completeFillFaces,backgroundColorOfBase,innerPoint,pointInPolygon,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,fillPass,fillFrame,completeFillFaces,backgroundColorOfBase,innerPoint,pointInPolygon,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
