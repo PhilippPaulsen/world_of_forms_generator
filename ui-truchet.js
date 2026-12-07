@@ -126,6 +126,7 @@
     const angle=axisAngle(family,axis);
     return angle===null?family:family+' '+angle+'°';
   }
+  const axisKindKey={sides:'truchet.axes.sides',diagonals:'truchet.axes.diagonals',corners:'truchet.axes.corners',edges:'truchet.axes.edges',side:'truchet.axes.side',height:'truchet.axes.height'};   // whole keys, so the key scan of test-i18n finds them
   function axisTip(family,axis){
     let kind='';
     if(currentShape==='square')kind=axis==='s'?'sides':axis==='d'?'diagonals':'';
@@ -134,7 +135,7 @@
       kind=currentShape==='hex'?(a==='a'?'corners':'edges'):(a==='a'?'side':'height');
     }
     const lines=axisList(family,axis).map(([angle,glide])=>UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+UI.t('truchet.hexDirection',{value:angle}));
-    return (kind?UI.t('truchet.axes.'+kind)+' · ':'')+lines.join(' · ');
+    return (kind?UI.t(axisKindKey[kind])+' · ':'')+lines.join(' · ');
   }
   function drawAxes(g,a){
     if(currentShape!=='square')return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="'+(currentShape==='triangle'?'M12 2L23 21H1z':'M7 3h10l5 9-5 9H7l-5-9z')+'"/>'+
