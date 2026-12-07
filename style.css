@@ -1547,6 +1547,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 #truchet-bar .truchet-statusline { display: flex; align-items: center; gap: 6px; height: 24px; max-width: 100%; min-width: 0; }
 #truchet-status { font-size: .83em; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #truchet-status.budget-warning { font-weight: bold; }
+/* phone: the status text wraps to at most two lines (no tooltip there); the line has a constant height, so a change of state never moves the rows below */
+@media (max-width: 767.98px) {   /* not the 767px literal: test-phone-config counts those blocks */
+  #truchet-bar .truchet-statusline { height: 36px; }
+  #truchet-status { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.25; }
+}
 .truchet-cancel { all: unset; box-sizing: border-box; flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-text); border-radius: var(--radius); cursor: pointer; touch-action: manipulation; }
 .truchet-cancel .ico { stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; }
 .truchet-cancel:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }

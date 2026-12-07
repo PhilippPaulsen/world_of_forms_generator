@@ -119,6 +119,13 @@
     return currentShape==='square'?axesFor(family,axis).map(([d,glide])=>[squareAngle[d],glide]):hexAxes(family,axis).map(([dir,glide])=>[hexAngle(dir),glide]);
   }
   function axisAngle(family,axis){const first=axisList(family,axis)[0];return first?first[0]:null;}
+  // The display name of a group id: the family, plus the angle of its first axis where the group has an orientation (the triangle's p1 has none: C1/C2 is a point group, see the Winkel field).
+  function displayName(id){
+    const [family,axis='']=String(id).split('_'), axes=families()[family];
+    if(!axes||!axis||axes.length<2||currentShape==='triangle'&&family==='p1'||!axes.includes(axis))return family&&axes?family:String(id);
+    const angle=axisAngle(family,axis);
+    return angle===null?family:family+' '+angle+'°';
+  }
   function axisTip(family,axis){
     let kind='';
     if(currentShape==='square')kind=axis==='s'?'sides':axis==='d'?'diagonals':'';
@@ -311,7 +318,7 @@
         updateOptions(picker,families()[family],axis||'',d=>makeId(family,d),undefined,d=>currentShape==='triangle'&&family==='p1'?UI.t(d==='u'?'truchet.p1Free':'truchet.p1Half'):d);
         const angle=axisAngle(family,axis),axisText=currentShape==='triangle'&&family==='p1'?(axis==='u'?'C1':'C2'):angle===null?axis:angle+'°';
         setText(element('axis-display'),axisText);element('axis-display').setAttribute('aria-valuetext',axisText);
-        orientation.title=currentShape==='triangle'&&family==='p1'?picker.title:axisTip(family,axis);
+        orientation.title=currentShape==='triangle'&&family==='p1'?UI.t(axis==='u'?'truchet.p1Free':'truchet.p1Half'):axisTip(family,axis);
       }else{
         setText(element('axis-display'),'–');element('axis-display').setAttribute('aria-valuetext','–');
         orientation.title=UI.t('truchet.axes.none');
@@ -357,9 +364,12 @@
       if (triangle && layer.quarterResult?.centre?.belegt && !layer.quarterResult.centre.used) message += ' · ' + UI.t('truchet.centreNotUsed');
     }
     const display=detected==='continuous-line'?UI.t('truchet.continuousLine'):detected==='continuous-plane'?UI.t('truchet.continuousPlane'):detected;
-    const statusText = (state.fallback?UI.t('truchet.syncFallback')+' · ':'')+(display ? state.group+' → '+display+' · ' : '')+message;
+    // The visible text names the group and the detected variant as a family plus its angle ("pmm 45° → pmm 45°"); the title keeps the full text with the internal ids.
+    const lead = state.fallback ? UI.t('truchet.syncFallback') + ' · ' : '';
+    const statusText = lead + (display ? displayName(state.group) + ' → ' + displayName(display) + ' · ' : '') + message;
+    const statusTitle = lead + (display ? state.group + ' → ' + display + ' · ' : '') + message;
     if (status.textContent !== statusText) status.textContent = statusText;
-    if (status.title !== statusText) status.title = statusText;
+    if (status.title !== statusTitle) status.title = statusTitle;
     groupStepper.refresh();
     axisStepper.refresh();
   }
