@@ -1,0 +1,156 @@
+// Fläche, Stufe 1: layer.fillFaces (vollständige Ebenenflächen, nur Daten). Plan: reports/truchet-flaeche-plan.md, Abschnitt 2 und 4.1.
+// node --test tools/truchet/fill-faces.test.cjs
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { read } = require('../session/fixtures.js');
+const { world, snapOf, uiOf } = require('../session/scenarios.js');
+
+const FIX = path.resolve(__dirname, 'fixtures');
+const CONFIG = {
+  triangle: { quarterOnSquare: true, group: 'p2', triangleSize: 1, free: true, seed: 2 },
+  hex: { quarterOnSquare: true, group: 'p3', hexSize: 1, free: true },
+  square: { quarterOnSquare: true, group: 'p1', quarterSize: 2 },
+};
+function load(ctx) {
+  ctx.sb.performance = performance; ctx.sb.structuredClone = structuredClone; ctx.sb.SESSION_MAX_FREE_NODES = 5000;
+  ctx.run(read('core/truchet.js'));
+  return ctx;
+}
+// Dreieck und Sechseck: die Drehlings-Fixtures des Repos; Quadrat: das Kreuz der Sitzungstests (die Quadrat-Fixture lässt sich hier nicht belegen).
+function scene(shape) {
+  let ctx;
+  if (shape === 'square') {
+    ctx = load(world('square', 3, 4, 'none'));
+    ctx.run('connections = [[2,5],[4,5],[5,6],[5,8]]');
+  } else {
+    const f = JSON.parse(fs.readFileSync(path.join(FIX, 'i-t4-' + shape + '-drehling.json'), 'utf8')), m = f.meta;
+    ctx = load(world(m.shapeType, m.grid.ordnung, m.shapeSizeFactor, m.symmetryMode));
+    ctx.run('connections = ' + JSON.stringify(f.geometry.edges));
+  }
+  ctx.run('showFaces = true; baseAutoFill = true');
+  ctx.run('Truchet.configure(' + JSON.stringify(CONFIG[shape]) + ')');
+  assert.equal(ctx.get('Truchet.state.error'), '', shape);
+  return ctx;
+}
+const ff = ctx => ctx.run('(()=>{const L=Truchet.state.layer;return L&&L.fillFaces?{faces:L.fillFaces.faces?L.fillFaces.faces.faces.length:null,ref:L.fillFaces.ref===L.quarterFaces}:null})()');
+const fp = ctx => ctx.run('!!Truchet.fillPass()');
+const SHAPES = ['triangle', 'hex', 'square'];
+
+test('pointInPolygon und innerPoint: Quadrat, L-Form, Sonderfälle', () => {
+  const ctx = scene('square');
+  assert.equal(ctx.run('Truchet.pointInPolygon({x:1,y:1},[{x:0,y:0},{x:2,y:0},{x:2,y:2},{x:0,y:2}])'), true);
+  assert.equal(ctx.run('Truchet.pointInPolygon({x:3,y:1},[{x:0,y:0},{x:2,y:0},{x:2,y:2},{x:0,y:2}])'), false);
+  const p = ctx.run('Truchet.innerPoint([{x:0,y:0},{x:2,y:0},{x:2,y:2},{x:0,y:2}])');
+  assert.ok(Math.abs(p.x - 1) < 0.2 && Math.abs(p.y - 1) < 0.2, JSON.stringify(p));
+  const L = '[{x:0,y:0},{x:10,y:0},{x:10,y:1},{x:1,y:1},{x:1,y:10},{x:0,y:10}]';
+  const q = ctx.run(`(()=>{const P=${L};const c=Truchet.innerPoint(P);return {c,inside:Truchet.pointInPolygon(c,P)}})()`);
+  assert.equal(q.inside, true, JSON.stringify(q));
+  assert.equal(ctx.run('Truchet.innerPoint([{x:0,y:0},{x:1,y:0},{x:2,y:0}])'), null);
+});
+
+for (const shape of SHAPES) {
+  test(`${shape}: Flächenfüllung und Auto-Fill an: fillFaces vorhanden, nicht aufzählbar, nur Quellfarben oder Hintergrund`, () => {
+    const ctx = scene(shape);
+    const info = ff(ctx);
+    assert.ok(info && info.faces > 0 && info.ref, JSON.stringify(info));
+    assert.equal(fp(ctx), true);
+    const r = ctx.run(`(()=>{const L=Truchet.state.layer,F=L.fillFaces.faces,src=new Set(L.quarterFaces.faces.map(f=>f.color));
+      const bg=Truchet.backgroundColorOfBase(),cols=[...new Set(F.faces.map(f=>f.color))];
+      const m=new Map(F.nodes.map(n=>[n.id,n])),ar=P=>{let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y}return Math.abs(a/2)};
+      const oc=L.outerCorners,cell=ar(oc),sum=F.faces.reduce((s,f)=>s+ar(f.nodeIds.map(i=>m.get(i))),0);
+      const pass=Truchet.fillPass();
+      return {allKnown:cols.every(c=>src.has(c)||c===bg),keys:Object.keys(L).includes('fillFaces'),json:JSON.stringify(L).includes('fillFaces'),
+        clone:'fillFaces' in structuredClone(L),spread:'fillFaces' in {...L},cover:sum/cell,qfCount:L.quarterFaces.faces.length,
+        passIdx:pass.index,passLayer:pass.layer===L,passFaces:pass.faces===F}})()`);
+    assert.equal(r.allKnown, true);
+    assert.equal(r.keys || r.json || r.clone || r.spread, false, 'fillFaces darf in keiner Kopie auftauchen');
+    assert.ok(r.cover > 0.97, 'lückenlos: ' + r.cover);
+    assert.equal(r.passLayer && r.passFaces, true);
+    assert.equal(ctx.run('additionalLayers[Truchet.fillPass().index] === Truchet.state.layer'), true);
+  });
+
+  test(`${shape}: Sitzung und Export kennen fillFaces nicht`, () => {
+    const ctx = scene(shape);
+    assert.ok(ff(ctx).faces > 0);
+    const snap = snapOf(ctx, uiOf(ctx, 'none', 6));
+    assert.equal(JSON.stringify(snap).includes('fillFaces'), false);
+    const before = JSON.stringify(snap);
+    ctx.run('delete Truchet.state.layer.fillFaces');
+    assert.equal(JSON.stringify(snapOf(ctx, uiOf(ctx, 'none', 6))), before, 'Sitzungsbytes ohne fillFaces gleich');
+  });
+}
+
+test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz, Raum-Morph, andere Ebene mit Flächen, fullCell; danach wieder da', () => {
+  for (const shape of SHAPES) {
+    const ctx = scene(shape);
+    assert.equal(fp(ctx), true, shape);
+    const off = (setup, undo, what) => {
+      ctx.run(setup + '; Truchet.sync()');
+      assert.equal(fp(ctx), false, shape + ': ' + what);
+      assert.equal(ctx.run('Truchet.state.layer && !!Truchet.state.layer.fillFaces'), false, shape + ': ' + what + ' (Feld entfernt)');
+      ctx.run(undo + '; Truchet.sync()');
+      assert.equal(fp(ctx), true, shape + ': wieder an nach ' + what);
+    };
+    off('showFaces = false', 'showFaces = true', 'Flächenfüllung aus');
+    off('baseAutoFill = false', 'baseAutoFill = true', 'Auto-Fill aus');
+    off('activeNetWarp = { field: false }', 'activeNetWarp = null', 'Netz aktiv');
+    off('Truchet.state.layer.quarterResult.fullCell = true', 'delete Truchet.state.layer.quarterResult.fullCell', 'fullCell');
+    off('Truchet.state.layer.rotation = 30', 'Truchet.state.layer.rotation = 0', 'gedrehte Ebene');
+    ctx.run("additionalLayers.push({ connections: [], redoStack: [], offsetX: 0, offsetY: 0, rotation: 0, shape: currentShape, symmetryMode: 'none', enabled: true, showFaces: true, shapeSizeFactor, nodes: [], centroid, outerCorners })");
+    ctx.run('Truchet.sync()');
+    assert.equal(fp(ctx), false, shape + ': andere Ebene mit Flächen');
+    ctx.run('additionalLayers.pop(); Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': andere Ebene wieder weg');
+    // Raum-Morph: die Ebene ist geparkt, nichts wird angeboten; danach wieder
+    ctx.run('spatialMorph.enabled = true; Truchet.sync()');
+    assert.equal(fp(ctx), false, shape + ': Raum-Morph');
+    assert.equal(ctx.run('additionalLayers.includes(Truchet.state.layer)'), false);
+    ctx.run('spatialMorph.enabled = false; Truchet.sync(); Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': nach dem Raum-Morph');
+  }
+});
+
+test('Signatur: ohne Änderung keine Neuberechnung; Farbwechsel und Auto-Fill-Wechsel werden nachgeführt', () => {
+  for (const shape of SHAPES) {
+    const ctx = scene(shape);
+    // die erste Zuordnung der grauen Standardfüllung entsteht erst beim ersten Rechnen (heute schon so: der Versuchsschlüssel enthält die Zuordnungen): erst einschwingen lassen
+    ctx.run('Truchet.sync(); Truchet.sync()');
+    ctx.run('globalThis.__f0 = Truchet.state.layer.fillFaces');
+    ctx.run('Truchet.sync(); Truchet.sync()');
+    assert.equal(ctx.run('Truchet.state.layer.fillFaces === globalThis.__f0'), true, shape + ': keine Neuberechnung ohne Änderung');
+    // Farbe der Basis ändern (wie die Palette: über die Zuordnungen)
+    const had = ctx.run('baseFaceAssignments.size');
+    ctx.run('for (const [k, a] of [...baseFaceAssignments]) { const d = a.displayColor || [200, 100, 50]; setFaceAssignment(baseFaceAssignments, k, { ...a, displayColor: [d[2], d[0], d[1]] }); }');
+    assert.equal(fp(ctx), false, shape + ': veraltet, bis sync lief');
+    ctx.run('Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': nach sync frisch');
+    const after = ctx.run('[...new Set(Truchet.state.layer.fillFaces.faces.faces.map(f => f.color))]');
+    const base = ctx.run('[...new Set(computeCellFaces(connections, nodes, faceAssignmentsFor("base"), null, null, { autoFill: true }).faces.map(f => f.color))]');
+    assert.ok(had >= 0 && after.every(c => base.includes(c)), shape + ': Farben folgen der Basis ' + JSON.stringify({ after, base }));
+    // Auto-Fill aus und wieder an: wieder vollständig
+    ctx.run('baseAutoFill = false; Truchet.sync(); baseAutoFill = true; Truchet.sync()');
+    assert.equal(fp(ctx), true);
+  }
+});
+
+test('Hintergrundfarbe (Entscheidung 2): größte Gesamtfläche unter den Rahmenflächen, andere Flächen zählen nicht', () => {
+  const ctx = scene('square');
+  const bg = ctx.run(`(() => {
+    const orig = computeCellFaces, nodes2 = [[-2000001, 0, 0], [-2000002, 10, 0], [-2000003, 10, 10], [-2000004, 0, 10], [1, 20, 0], [2, 40, 0], [3, 40, 20], [4, 20, 20]].map(([id, x, y]) => ({ id, x, y }));
+    const sq = (ids, color) => ({ nodeIds: ids, color });
+    computeCellFaces = function (c, n, a, h, s, o) {
+      if (o && o.autoFill && c === connections) return { nodes: [
+        { id: -2000001, x: 0, y: 0 }, { id: -2000002, x: 10, y: 0 }, { id: -2000003, x: 10, y: 10 }, { id: -2000004, x: 0, y: 10 },
+        { id: -2000005, x: 20, y: 0 }, { id: -2000006, x: 24, y: 0 }, { id: -2000007, x: 24, y: 3 }, { id: -2000008, x: 20, y: 3 },
+        { id: 1, x: 50, y: 0 }, { id: 2, x: 150, y: 0 }, { id: 3, x: 150, y: 100 }, { id: 4, x: 50, y: 100 } ],
+        faces: [ sq([-2000001, -2000002, -2000003, -2000004], '#aaaaaa'), sq([-2000005, -2000006, -2000007, -2000008], '#bbbbbb'),
+                 sq([-2000005, -2000006, -2000007, -2000008], '#bbbbbb'), sq([1, 2, 3, 4], '#cccccc') ] };
+      return orig.apply(this, arguments);
+    };
+    try { return Truchet.backgroundColorOfBase(); } finally { computeCellFaces = orig; }
+  })()`);
+  // #aaaaaa: 100; #bbbbbb: 2 × 12 = 24; #cccccc trägt keinen Rahmenknoten (10 000) und zählt nicht
+  assert.equal(bg, '#aaaaaa');
+});

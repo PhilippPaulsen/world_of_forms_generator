@@ -2467,6 +2467,7 @@ function startWorker(sheet,size,geometryKey,key){
           owner.applied={group:owner.group,seed:owner.seed};owner.error='';
           if(slot<0)moveSheet(Math.min(owner.slot,additionalLayers.length),true);
         }
+        completeFillSafe();
         redraw();
       };
       persist=P;
@@ -2482,7 +2483,103 @@ function startWorker(sheet,size,geometryKey,key){
     return true;
   }catch(e){return scheduleFallback(owner,key);}
 }
-function sync(){
+// ---- Vollständige Ebenenflächen (Fläche, Stufe 1: nur Daten, gezeichnet wird damit noch nichts) ----
+// layer.fillFaces = {ref,sig,faces}: die Flächen der Ebene selbst (Erkennung mit Rahmen wie Auto-Fill), gefärbt nach Regel R1: Farbe der Quellfläche
+// (quarterFaces), die den inneren Punkt der Fläche enthält, sonst die Hintergrundfarbe der Basis. Abgeleitet, nie gespeichert (Sitzung und Export lesen
+// nur benannte Felder), nie im Ergebniscache; quarterFaces bleibt unverändert. faces:null = geprüft, nichts zu ergänzen (heutiger Weg).
+function ffPolys(r){const m=new Map(r.nodes.map(n=>[n.id,n]));return r.faces.map(f=>f.nodeIds.map(i=>m.get(i)));}
+function pointInPolygon(p,P){
+  let c=false;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){
+    const a=P[i],b=P[j];
+    if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;
+  }
+  return c;
+}
+function ffArea(P){let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y;}return Math.abs(a/2);}
+function ffSegDist(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+  let t=l?((p.x-a.x)*dx+(p.y-a.y)*dy)/l:0;t=Math.max(0,Math.min(1,t));
+  return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
+}
+// Innerer Punkt: der Rasterpunkt (17×17 im Umkreisrechteck) im Polygon mit dem größten Randabstand; null, wenn keiner im Polygon liegt.
+function innerPoint(P){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of P){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);}
+  let best=null,bd=-1;
+  for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){
+    const q={x:x0+(x1-x0)*(i+.5)/17,y:y0+(y1-y0)*(j+.5)/17};
+    if(!pointInPolygon(q,P))continue;
+    let d=Infinity;
+    for(let k=0;k<P.length;k++)d=Math.min(d,ffSegDist(q,P[k],P[(k+1)%P.length]));
+    if(d>bd){bd=d;best=q;}
+  }
+  return best;
+}
+// Hintergrundfarbe der Basis (Entscheidung 2): unter den Flächen der Basis mit Auto-Fill, die einen Rahmenknoten (synthetische Id ≤ −2000001) tragen,
+// die Farbe mit der größten Gesamtfläche. null, wenn die Basis keine solche Fläche hat.
+function backgroundColorOfBase(){
+  const r=computeCellFaces(connections,nodes,faceAssignmentsFor('base'),null,null,{autoFill:true});
+  if(!r||!r.faces)return null;
+  const polys=ffPolys(r),sum=new Map();
+  r.faces.forEach((f,i)=>{
+    if(!f.nodeIds.some(id=>id<=-2000001)||polys[i].some(p=>!p))return;
+    sum.set(f.color,(sum.get(f.color)||0)+ffArea(polys[i]));
+  });
+  let best=null,top=-1;
+  for(const [c,a] of sum)if(a>top){top=a;best=c;}
+  return best;
+}
+function fillEligible(L){
+  if(!state||state.error||state.restoring||!L||!L.quarterFaces||!L.connections||!L.nodes)return false;
+  if(showFaces!==true||baseAutoFill!==true)return false;                                       // Entscheidung 1; ohne Auto-Fill kein Hintergrund (heutiger Weg)
+  if(typeof curveType!=='undefined'&&curveType.kind!=='straight')return false;
+  if(spatialMorph.enabled)return false;                                                        // Raum-Morph: die Ebene ist geparkt
+  if((typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow()))return false;
+  if(L.rotation||L.shape!==currentShape)return false;                                        // Maschengröße der Ebene ≠ Basis ist der Normalfall (quarter() in tiling.js)
+  if(L.quarterResult&&L.quarterResult.fullCell)return false;                                   // Dreieck: Inhalt = ganze Zelle (tiling.js zeichnet dort anders)
+  if(typeof layerShowsFaces==='function'&&additionalLayers.some(l=>l!==L&&l.enabled&&layerShowsFaces(l)))return false; // andere Ebene mit Flächen: heutiger Weg
+  return true;
+}
+function fillSig(L){
+  return JSON.stringify([state.attempt,showFaces,baseAutoFill,shapeSizeFactor,L.offsetX||0,L.offsetY||0,[...faceAssignmentsFor('base')]]);
+}
+function completeFillFaces(){
+  const L=state&&state.layer;
+  if(!L)return;
+  if(!fillEligible(L)){delete L.fillFaces;return;}
+  if(L.fillFaces&&L.fillFaces.ref===L.quarterFaces&&L.fillFaces.sig===fillSig(L))return;
+  delete L.fillFaces;
+  // nicht aufzählbar: Kopien (Spread, Object.assign, structuredClone, JSON) und die Sitzung sehen das Feld nie.
+  // Die Signatur wird nach der Rechnung genommen: computeCellFaces legt beim ersten Aufruf die graue Standardfüllung in den Zuordnungen der Basis an.
+  const store=faces=>Object.defineProperty(L,'fillFaces',{value:{ref:L.quarterFaces,sig:fillSig(L),faces},writable:true,configurable:true,enumerable:false});
+  const bg=backgroundColorOfBase();
+  if(bg===null)return store(null);                                                             // Basis ohne Rahmenflächen: nichts zu ergänzen
+  const own=computeCellFaces(L.connections,L.nodes,null,null,faceSheetOverrideOfLayer(L),{autoFill:true});
+  if(!own||!own.faces||!own.faces.length)return store(null);
+  const q=L.quarterFaces,src=ffPolys(q).map((P,i)=>({P,color:q.faces[i].color,area:ffArea(P)})),ownP=ffPolys(own);
+  let fromBg=0;const faces=[];
+  own.faces.forEach((f,i)=>{
+    const P=ownP[i];
+    if(P.some(p=>!p))return;
+    const c=innerPoint(P);
+    let hit=null;
+    if(c)for(const s of src)if(pointInPolygon(c,s.P)&&(!hit||s.area<hit.area))hit=s;
+    if(!hit)fromBg++;
+    faces.push({...f,color:hit?hit.color:bg});
+  });
+  // Nichts zu ergänzen (alle Flächen haben eine Quelle, gleiche Anzahl): vermerken, damit nicht jedes Bild neu geprüft wird.
+  store(fromBg===0&&faces.length===q.faces.length?null:{nodes:own.nodes,faces});
+}
+// Für core/tiling.js (Stufe 2): die vollständigen Flächen der Truchet-Ebene, wenn sie jetzt gezeichnet werden dürfen, sonst null.
+function fillPass(){
+  const L=state&&state.layer,F=L&&L.fillFaces;
+  if(!F||!F.faces||!additionalLayers.includes(L)||!fillEligible(L))return null;
+  if(F.ref!==L.quarterFaces||F.sig!==fillSig(L))return null;
+  return {layer:L,index:additionalLayers.indexOf(L),faces:F.faces};
+}
+function completeFillSafe(){try{completeFillFaces();}catch(e){if(state&&state.layer)delete state.layer.fillFaces;}}
+function syncLayer(){
   if(!state)return;
   const sheet=sourceSheet();
   if (sheet.shape === 'square' && state.quarterOnSquare) state.quarterSize ??= 2;
@@ -2533,6 +2630,7 @@ function sync(){
   if(!state.error && !state.restoring && state.layer && !additionalLayers.includes(state.layer))
     moveSheet(Math.min(state.slot,additionalLayers.length),true);
 }
+function sync(){syncLayer();completeFillSafe();}
 function configure(patch){
   if(patch.enabled===false){stopWorker(true);if(state)park();state=null;cacheClear();return;}
   if(!state)state={group:(currentShape==='hex'||currentShape==='triangle')&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
@@ -2620,6 +2718,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,fillPass,completeFillFaces,backgroundColorOfBase,innerPoint,pointInPolygon,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
