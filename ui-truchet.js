@@ -4,7 +4,7 @@
   const bar = document.getElementById('truchet-bar');
   const element = name => document.getElementById('truchet-' + name);
   const toggle = element('toggle'), seed = element('seed'), group = element('group');
-  const status = element('status'), settings = bar.querySelector('.truchet-settings');
+  const status = element('status');
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12a9 9 0 0 0 9-9m0 18a9 9 0 0 1 9-9"/></svg>';
   let opener, countedEdges, budget = '';
 
@@ -38,15 +38,24 @@
     lastAxis=axis;
     change({group:makeId(Truchet.state.group.split('_')[0],axis)});
   }
-  function step(direction,axis=false){
+  // nextOf: the value a step would select (null: no other value to step to); apply: selects it; step: both. The steppers ask nextOf (UI.stepper compute), apply runs after the step.
+  function nextOf(direction,axis=false){
     const current=Truchet.state;
-    if(!current)return;
+    if(!current)return null;
     const square=currentShape==='square'||currentShape==='hex'&&current.hexSize||currentShape==='triangle'&&current.triangleSize, [family,orientation='']=current.group.split('_');
     const choices=axis?families()[family]:square?Object.keys(families()):Truchet.lists[currentShape];
     const value=axis?orientation:family;
     const allowed=choices.filter(v=>!square||v===value||!isImpossible(reason(axis?makeId(family,v):best(v,lastAxis))));
     const next=allowed[(allowed.indexOf(value)+direction+allowed.length)%allowed.length];
-    if(axis)selectAxis(next);else if(square)selectFamily(next);else change({group:next});
+    if(allowed.length<2||next===undefined||next===value)return null;
+    return {axis,square:!!square,value:next};
+  }
+  function apply(target){
+    if(target.axis)selectAxis(target.value);else if(target.square)selectFamily(target.value);else change({group:target.value});
+  }
+  function step(direction,axis=false){
+    const target=nextOf(direction,axis);
+    if(target)apply(target);
   }
   const perpendicular={h:'v',v:'h',d1:'d2',d2:'d1'};
   function axesFor(family,axis){
@@ -104,12 +113,36 @@
     if(['pmm','pmg','pgg','cmm'].includes(family))result.push([dirs[(k+3)%6],family==='pmg'||family==='pgg']);
     return result;
   }
+  // Angle (degrees, clockwise from horizontal, modulo 180) and tooltip of the FIRST axis of an orientation; the same geometry as the icon (drawAxes).
+  const squareAngle={h:0,v:90,d1:45,d2:135};
+  function axisList(family,axis){
+    return currentShape==='square'?axesFor(family,axis).map(([d,glide])=>[squareAngle[d],glide]):hexAxes(family,axis).map(([dir,glide])=>[hexAngle(dir),glide]);
+  }
+  function axisAngle(family,axis){const first=axisList(family,axis)[0];return first?first[0]:null;}
+  // The display name of a group id: the family, plus the angle of its first axis where the group has an orientation (the triangle's p1 has none: C1/C2 is a point group, see the Winkel field).
+  function displayName(id){
+    const [family,axis='']=String(id).split('_'), axes=families()[family];
+    if(!axes||!axis||axes.length<2||currentShape==='triangle'&&family==='p1'||!axes.includes(axis))return family&&axes?family:String(id);
+    const angle=axisAngle(family,axis);
+    return angle===null?family:family+' '+angle+'°';
+  }
+  const axisKindKey={sides:'truchet.axes.sides',diagonals:'truchet.axes.diagonals',corners:'truchet.axes.corners',edges:'truchet.axes.edges',side:'truchet.axes.side',height:'truchet.axes.height'};   // whole keys, so the key scan of test-i18n finds them
+  function axisTip(family,axis){
+    let kind='';
+    if(currentShape==='square')kind=axis==='s'?'sides':axis==='d'?'diagonals':'';
+    else{
+      const a=(family==='p3m1'||family==='p31m')?(axis==='A'?'a':'b'):axis[0];
+      kind=currentShape==='hex'?(a==='a'?'corners':'edges'):(a==='a'?'side':'height');
+    }
+    const lines=axisList(family,axis).map(([angle,glide])=>UI.t(glide?'truchet.glideAxis':'truchet.mirrorAxis')+' '+UI.t('truchet.hexDirection',{value:angle}));
+    return (kind?UI.t(axisKindKey[kind])+' · ':'')+lines.join(' · ');
+  }
   function drawAxes(g,a){
-    if(currentShape!=='square')return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="'+(currentShape==='triangle'?'M12 2L23 21H1z':'M7 3h10l5 9-5 9H7l-5-9z')+'"/>'+
+    if(currentShape!=='square')return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="'+(currentShape==='triangle'?'M12 2L23 21H1z':'M7 3h10l5 9-5 9H7l-5-9z')+'"/>'+
       hexAxes(g,a).map(([dir,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="M2 12h20" transform="rotate('+hexAngle(dir)+' 12 12)"/>').join('')+'</svg>';
     const paths={h:'M2 12h20',v:'M12 2v20',d1:'M2 2l20 20',d2:'M2 22L22 2'};
-    return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="2" width="20" height="20"/>'+
-      axesFor(g,a).map(([d,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="'+paths[d]+'"/>').join('')+'</svg>';
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="2" width="20" height="20"/>'+
+      axesFor(g,a).filter(([d])=>paths[d]).map(([d,glide])=>'<path stroke-width="2" '+(glide?'stroke-dasharray="3 2" ':'')+'d="'+paths[d]+'"/>').join('')+'</svg>';
   }
   function updateOptions(select,values,current,idFor,availableId=idFor,labelFor=v=>v){
     if(select.length!==values.length||select.options[0]?.value!==values[0])select.replaceChildren(...values.map(v=>new Option(labelFor(v),v)));
@@ -122,27 +155,31 @@
   }
   element('choices').addEventListener('change',e=>selectFamily(e.target.value));
   element('axis').addEventListener('change',e=>selectAxis(e.target.value));
-  for(const [side,sign] of [['prev',-1],['next',1]]){
-    const button=element('axis-'+side);
-    button.innerHTML=pairingStepIcon(sign<0?'left':'right');
-    button.addEventListener('click',()=>step(sign,true));
+  // Group and orientation: UI.stepper around a hidden carrier (the step only writes a counter; the target comes from nextOf and is applied on the carrier's change event).
+  let target=null,counter=0;
+  function makeStepper(root,carrier,display,axis){
+    carrier.addEventListener('change',()=>{const t=target;target=null;if(t)apply(t);});
+    return UI.stepper(root,{input:carrier,noTyping:true,keyEl:display,compute:dir=>{
+      target=nextOf(dir,axis);
+      return target?{to:++counter}:{to:null,reason:UI.t(axis?'truchet.axes.none':'truchet.choices')};
+    }});
   }
-  element('prev').innerHTML = pairingStepIcon('left');
-  element('next').innerHTML = pairingStepIcon('right');
-  element('prev').addEventListener('click', () => step(-1));
-  element('next').addEventListener('click', () => step(1));
-  element('dice').addEventListener('click', () => {
-    let value;
-    do { value = crypto.getRandomValues(new Uint32Array(1))[0]; } while (value === Truchet.state.seed);
-    change({seed:value});
-  });
+  const groupStepper=makeStepper(element('family'),element('group-value'),group,false);
+  const axisStepper=makeStepper(element('orientation'),element('axis-value'),element('axis-display'),true);
   element('size').addEventListener('change', () => {
     const field=element('size'), value=field.valueAsNumber;
     const key=currentShape==='triangle'?'triangleSize':currentShape==='hex'?'hexSize':'quarterSize';
     if(Number.isSafeInteger(value)&&value>=(currentShape==='square'?2:1))change({[key]:value});
     field.value=Truchet.state[key];
   });
-  element('match').addEventListener('change',()=>change({free:element('match').value==='free'}));
+  // Masche: UI.stepper around the hidden number carrier #truchet-size (its change handler above is unchanged); the display span shows the value.
+  const sizeStepper=UI.stepper(element('size-stepper'),{input:element('size'),noTyping:true,keyEl:element('size-display'),compute:dir=>{
+    const field=element('size'), min=Number(field.min)||1;
+    let cur=field.valueAsNumber; if(!Number.isFinite(cur))cur=min;
+    return cur+dir<min?{to:null,reason:UI.t('common.atMin')}:{to:cur+dir};
+  }});
+  element('match').addEventListener('click',()=>{ if(Truchet.state)change({free:!Truchet.state.free}); });
+  toggle.innerHTML = icon;
   function applySeed() {
     if (!Truchet.state) return;
     const value = seed.valueAsNumber;
@@ -155,6 +192,8 @@
     e.preventDefault();
     applySeed();
   });
+  // Seed: the typable number field inside a stepper (+-1, hold repeats). applySeed is registered FIRST, so it sees the raw typed text; the stepper's own change listener runs after it.
+  UI.stepper(element('seed-stepper'),{input:seed,step:1,min:-Number.MAX_SAFE_INTEGER,max:Number.MAX_SAFE_INTEGER,noTyping:false,readonly:false});
   toggle.addEventListener('click', () => { change({enabled:false}); opener?.focus(); });
   bar.addEventListener('keydown', e => {
     if (e.key === 'Escape') opener?.focus();
@@ -203,7 +242,7 @@
         b.className = 'icon-btn lt-truchet nav-more';
         b.setAttribute('aria-controls', 'truchet-bar');
         b.innerHTML = icon;
-        b.addEventListener('click', () => { opener = b; change({enabled:!Truchet.state, quarterOnSquare:true}); });
+        b.addEventListener('click', () => { opener = b; change(Truchet.state ? {enabled:false, quarterOnSquare:true} : {enabled:true, quarterOnSquare:true, free:true}); });
         morph.after(b);
       }
       UI.name(b, paused ? UI.t('truchet.pausedButton') : UI.t('truchet.name'));
@@ -213,56 +252,90 @@
     }
     bar.hidden = !state;
     if (!state) return;
-    UI.name(element('toggle'), UI.t('truchet.toggle'));
     UI.name(element('prev'), UI.t('truchet.prev'));
     UI.name(element('next'), UI.t('truchet.next'));
-    UI.name(element('dice'), UI.t('truchet.dice'));
+    UI.name(element('cancel'), UI.t('truchet.cancel'));
+    UI.name(element('size-next'), UI.t('truchet.size.more'));
+    UI.name(element('size-prev'), UI.t('truchet.size.less'));
+    UI.name(element('seed-next'), UI.t('truchet.seed.more'));
+    UI.name(element('seed-prev'), UI.t('truchet.seed.less'));
     toggle.setAttribute('aria-pressed', String(!!state));
     toggle.classList.toggle('active', !!state);
-    settings.hidden = false;
     const hex=currentShape==='hex'&&state.hexSize;
     const triangle=currentShape==='triangle'&&state.triangleSize;
-    element('quarter').hidden = currentShape !== 'square'&&!hex&&!triangle;
+    const showQuarter = currentShape === 'square' || !!hex || !!triangle;
+    element('size-stepper').hidden = !showQuarter;
+    element('match').hidden = !showQuarter;
     element('size').min=hex||triangle?'1':'2';
-    if(triangle){element('quarter').querySelector('[data-i18n]').textContent=UI.t('truchet.triangleSource');element('size').value=state.triangleSize;}
-    if(hex){element('quarter').querySelector('[data-i18n]').textContent=UI.t('truchet.hexSource');element('size').value=state.hexSize;}
+    // The source of the motif ("Basis + Truchet · ...") is the tooltip of the Truchet switch, not a text in the row.
+    let sourceText = '';
+    if(triangle){sourceText=UI.t('truchet.triangleSource');element('size').value=state.triangleSize;}
+    if(hex){sourceText=UI.t('truchet.hexSource');element('size').value=state.hexSize;}
     if (currentShape === 'square') {
-      const label = element('quarter').querySelector('[data-i18n]');
-      label.textContent = state.quarterSize ? UI.t('truchet.source') : UI.t('truchet.legacySource');
+      sourceText = state.quarterSize ? UI.t('truchet.source') : UI.t('truchet.legacySource');
       element('size').value = state.quarterSize ? String(state.quarterSize) : '';
     }
+    const sizeText = element('size').value || '–', sizeName = UI.t('truchet.size');
+    if (element('size-display').textContent !== sizeText) element('size-display').textContent = sizeText;
+    element('size-display').setAttribute('aria-valuenow', element('size').value || '');
+    UI.name(element('size-display'), sizeName);
+    element('size-stepper').setAttribute('aria-label', sizeName);
+    sizeStepper.refresh();
+    const seedName = UI.t('truchet.seed');
+    seed.setAttribute('aria-label', seedName);
+    seed.title = seedName + ': ' + state.seed;
+    element('seed-stepper').setAttribute('aria-label', seedName);
+    const toggleName = UI.t('truchet.toggle'), toggleTitle = toggleName + (sourceText ? ' · ' + sourceText : '');
+    if (toggle.getAttribute('aria-label') !== toggleName) toggle.setAttribute('aria-label', toggleName);
+    if (toggle.getAttribute('title') !== toggleTitle) toggle.setAttribute('title', toggleTitle);
     if (document.activeElement !== seed) seed.value = state.seed;
     const quarter=triangle||hex||currentShape==='square' && state.quarterSize;
-    element('match').value=state.free?'free':'closed';
+    const closed = !state.free, matchName = UI.t(closed ? 'truchet.match.on' : 'truchet.match.off'), match = element('match');
+    const matchTitle = UI.t('truchet.match') + ': ' + matchName + ' – ' + UI.t(closed ? 'truchet.closedTip' : 'truchet.freeTip');
+    if (match.getAttribute('aria-pressed') !== String(closed)) match.setAttribute('aria-pressed', String(closed));
+    match.classList.toggle('active', closed);
+    if (match.getAttribute('aria-label') !== matchName) match.setAttribute('aria-label', matchName);
+    if (match.getAttribute('title') !== matchTitle) match.setAttribute('title', matchTitle);
     const detected=quarter && !state.phase && !paused && !state.error && state.layer?.quarterResult?.variant;
     const [family,axis]=state.group.split('_');
     const choices=element('choices'),orientation=element('orientation');
-    choices.hidden=!quarter;
-    group.hidden=!!quarter;
-    group.textContent=state.group;
-    orientation.hidden=!quarter||families()[family]?.length<=1;
+    const setText=(e,t)=>{if(e.textContent!==t)e.textContent=t;};
+    const groupText=quarter?family:state.group;
+    setText(group,groupText);group.setAttribute('aria-valuetext',groupText);
+    const hasAxes=!!quarter&&families()[family]?.length>1;
+    orientation.hidden=!quarter;
+    UI.setDisabled(orientation,hasAxes?null:UI.t('truchet.axes.none'));
     if(quarter){
       UI.name(choices,UI.t('truchet.choices'));
       updateOptions(choices,Object.keys(families()),family,g=>g===family?state.group:best(g,lastAxis),g=>best(g,lastAxis));
       if(axis)lastAxis=axis;
-      if(!orientation.hidden){
-        const picker=element('axis');
-        UI.name(picker,UI.t('truchet.orientation'));
-        // p1 im Dreieck: '' = bisheriges p1 (Halbdrehung erzwungen), 'u' = echtes p1 (frei).
+      element('family').title=choices.title;
+      UI.name(group,UI.t('truchet.choices'));
+      const picker=element('axis');
+      UI.name(picker,UI.t('truchet.orientation'));
+      UI.name(element('axis-display'),UI.t('truchet.orientation'));
+      // p1 im Dreieck: '' = bisheriges p1 (Halbdrehung erzwungen), 'u' = echtes p1 (frei).
+      if(hasAxes){
         updateOptions(picker,families()[family],axis||'',d=>makeId(family,d),undefined,d=>currentShape==='triangle'&&family==='p1'?UI.t(d==='u'?'truchet.p1Free':'truchet.p1Half'):d);
-        element('axis-icon').innerHTML=drawAxes(family,axis);
-        for(const side of ['prev','next']){
-          const button=element('axis-'+side);
-          UI.name(button,UI.t(side==='prev'?'truchet.prevAxis':'truchet.nextAxis'));
-          button.title=picker.title;
-        }
+        const angle=axisAngle(family,axis),axisText=currentShape==='triangle'&&family==='p1'?(axis==='u'?'C1':'C2'):angle===null?axis:angle+'°';
+        setText(element('axis-display'),axisText);element('axis-display').setAttribute('aria-valuetext',axisText);
+        orientation.title=currentShape==='triangle'&&family==='p1'?UI.t(axis==='u'?'truchet.p1Free':'truchet.p1Half'):axisTip(family,axis);
+      }else{
+        setText(element('axis-display'),'–');element('axis-display').setAttribute('aria-valuetext','–');
+        orientation.title=UI.t('truchet.axes.none');
+      }
+      const iconHtml=drawAxes(family,axis);
+      if(element('axis-icon').innerHTML!==iconHtml)element('axis-icon').innerHTML=iconHtml;
+      for(const side of ['prev','next']){
+        const button=element('axis-'+side);
+        UI.name(button,UI.t(side==='prev'?'truchet.prevAxis':'truchet.nextAxis'));
       }
       element('prev').title=choices.title;element('next').title=choices.title;
     }
     if(paused||state.error)status.classList.remove('budget-warning');
     let message = '';
     const phaseText={prepare:'truchet.prepare',catalogue:'truchet.catalogue',search:'truchet.search',cancelled:'truchet.cancelled'};
-    element('cancel').hidden=!state.phase||state.phase==='cancelled';
+    element('cancel').classList.toggle('is-idle',!state.phase||state.phase==='cancelled');
     if (!paused && phaseText[state.phase]) message=UI.t(phaseText[state.phase]);
     else if (paused) message = UI.t('truchet.pause');
     else if ((triangle||hex) && state.error) message=UI.t(hexReason(state.error));
@@ -291,9 +364,15 @@
       // Mitte der Ausgangsmasche belegt, aber nicht Teil dieser Kachelung: nie stilles Verschwinden. Eingebunden oder unbelegt: kein Text.
       if (triangle && layer.quarterResult?.centre?.belegt && !layer.quarterResult.centre.used) message += ' · ' + UI.t('truchet.centreNotUsed');
     }
-    group.title=quarter?message:'';
     const display=detected==='continuous-line'?UI.t('truchet.continuousLine'):detected==='continuous-plane'?UI.t('truchet.continuousPlane'):detected;
-    status.textContent = (state.fallback?UI.t('truchet.syncFallback')+' · ':'')+(display ? state.group+' → '+display+' · ' : '')+message;
+    // The visible text names the group and the detected variant as a family plus its angle ("pmm 45° → pmm 45°"); the title keeps the full text with the internal ids.
+    const lead = state.fallback ? UI.t('truchet.syncFallback') + ' · ' : '';
+    const statusText = lead + (display ? displayName(state.group) + ' → ' + displayName(display) + ' · ' : '') + message;
+    const statusTitle = lead + (display ? state.group + ' → ' + display + ' · ' : '') + message;
+    if (status.textContent !== statusText) status.textContent = statusText;
+    if (status.title !== statusTitle) status.title = statusTitle;
+    groupStepper.refresh();
+    axisStepper.refresh();
   }
   document.addEventListener('truchet-status',sync);
   UI.onSync(sync);
