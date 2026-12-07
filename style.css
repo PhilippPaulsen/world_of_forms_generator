@@ -1539,7 +1539,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 #truchet-bar .truchet-row > label { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 #truchet-bar .stepper-icon { flex: none; }
 #truchet-group { min-width: 4.4ch; }
-#truchet-axis-display { min-width: 3.9ch; }
+#truchet-axis-display { min-width: 4.4ch; }
+#truchet-toggle svg, #truchet-match svg { width: 20px; height: 20px; }
 #truchet-seed { width: 14ch; font: inherit; font-variant-numeric: tabular-nums; }
 #truchet-bar .stepper[aria-disabled="true"] .stepper-display, #truchet-bar .stepper[aria-disabled="true"] .stepper-icon { color: var(--color-disabled); }
 #truchet-bar .truchet-statusline { display: flex; align-items: center; gap: 6px; height: 24px; max-width: 100%; min-width: 0; }

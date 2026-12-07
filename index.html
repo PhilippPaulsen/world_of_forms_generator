@@ -702,7 +702,7 @@
            carriers: the hidden selects keep the per-option lock and description, the hidden inputs carry the step. -->
       <div id="truchet-bar" role="group" aria-label="Truchet" data-i18n-label="truchet.name" hidden>
         <div class="truchet-row">
-          <button type="button" class="icon-btn" id="truchet-toggle" aria-label="Truchet an oder aus" aria-pressed="false">⏻</button>
+          <button type="button" class="icon-btn" id="truchet-toggle" aria-label="Truchet an oder aus" aria-pressed="false"></button>
           <div id="truchet-family" class="stepper" role="group" aria-label="Wallpaper-Gruppe">
             <svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L21 12 L12 21 L3 12 Z M12 3 V21 M3 12 H21"/></svg>
             <span id="truchet-group" class="stepper-display" role="spinbutton" tabindex="0" aria-label="Wallpaper-Gruppe">p1</span>
@@ -723,7 +723,7 @@
             <button class="stepper-btn" type="button" id="truchet-axis-prev" data-dir="-1" title="Vorige Orientierung" aria-label="Vorige Orientierung"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg></button>
           </div>
           </div>
-          <label id="truchet-match-label" hidden><span data-i18n="truchet.match">Anschluss</span> <select id="truchet-match"><option value="closed" data-i18n="truchet.closed">lückenlos</option><option value="free" data-i18n="truchet.free">frei</option></select></label>
+          <button type="button" class="icon-btn" id="truchet-match" aria-pressed="false" aria-label="Anschluss" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="8" width="12" height="8" rx="4"/><rect x="10" y="8" width="12" height="8" rx="4"/></svg></button>
           <label id="truchet-size-label" hidden><span data-i18n="truchet.size">Masche</span>
             <input id="truchet-size" type="number" min="2" step="1" value="2" style="width:5ch">
           </label>
