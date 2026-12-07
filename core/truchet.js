@@ -2588,7 +2588,7 @@ function completeFillFaces(){
 // Für core/tiling.js (Stufe 2): die vollständigen Flächen der Truchet-Ebene, wenn sie jetzt gezeichnet werden dürfen, sonst null.
 function fillPass(){
   const L=state&&state.layer,F=L&&L.fillFaces;
-  if(!F||!F.faces||!additionalLayers.includes(L)||!fillEligible(L))return null;
+  if(!F||!F.faces||!additionalLayers.includes(L)||L.enabled===false||!fillEligible(L))return null;
   if(F.ref!==L.quarterFaces||F.sig!==fillSig(L))return null;
   return {layer:L,index:additionalLayers.indexOf(L),faces:F.faces};
 }
