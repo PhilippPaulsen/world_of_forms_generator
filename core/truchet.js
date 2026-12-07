@@ -2484,8 +2484,8 @@ function startWorker(sheet,size,geometryKey,key){
   }catch(e){return scheduleFallback(owner,key);}
 }
 // ---- Vollständige Ebenenflächen (Fläche, Stufe 1: nur Daten, gezeichnet wird damit noch nichts) ----
-// layer.fillFaces = {ref,sig,faces}: die Flächen der Ebene selbst (Erkennung mit Rahmen wie Auto-Fill), gefärbt nach Regel R1: Farbe der Quellfläche
-// (quarterFaces), die den inneren Punkt der Fläche enthält, sonst die Hintergrundfarbe der Basis. Abgeleitet, nie gespeichert (Sitzung und Export lesen
+// layer.fillFaces = {ref,sig,faces}: zuerst die Flächen der Ebene selbst (Erkennung mit Rahmen wie Auto-Fill) in der Hintergrundfarbe der Basis, darüber die
+// Quellflächen (quarterFaces) in ihren eigenen Farben (E2-a; die frühere Regel R1 mit Punktprobe entfällt). Abgeleitet, nie gespeichert (Sitzung und Export lesen
 // nur benannte Felder), nie im Ergebniscache; quarterFaces bleibt unverändert. faces:null = geprüft, nichts zu ergänzen (heutiger Weg).
 function ffPolys(r){const m=new Map(r.nodes.map(n=>[n.id,n]));return r.faces.map(f=>f.nodeIds.map(i=>m.get(i)));}
 function pointInPolygon(p,P){
@@ -2571,19 +2571,23 @@ function completeFillFaces(){
   if(bg===null)return store(null);                                                             // Basis ohne Rahmenflächen: nichts zu ergänzen
   const own=computeCellFaces(L.connections,L.nodes,null,null,{...faceSheetOverrideOfLayer(L),outerCorners:fillFrame(L)},{autoFill:true});
   if(!own||!own.faces||!own.faces.length)return store(null);
-  const q=L.quarterFaces,src=ffPolys(q).map((P,i)=>({P,color:q.faces[i].color,area:ffArea(P)})),ownP=ffPolys(own);
-  let fromBg=0;const faces=[];
-  own.faces.forEach((f,i)=>{
-    const P=ownP[i];
-    if(P.some(p=>!p))return;
+  const q=L.quarterFaces,src=ffPolys(q).map((P,i)=>({P,area:ffArea(P)})),ownP=ffPolys(own);
+  // Nichts zu ergänzen: jede Fläche der Ebene hat eine Quellfläche (innerer Punkt) und die Quellflächen decken die Ebene (Flächensumme gleich): heutiger Weg.
+  // Die Punktprobe entscheidet nur noch dies, nie mehr eine Farbe.
+  let missing=0,ownSum=0,srcSum=0;
+  ownP.forEach(P=>{
+    if(P.some(p=>!p)){missing++;return;}
+    ownSum+=ffArea(P);
     const c=innerPoint(P);
-    let hit=null;
-    if(c)for(const s of src)if(pointInPolygon(c,s.P)&&(!hit||s.area<hit.area))hit=s;
-    if(!hit)fromBg++;
-    faces.push({...f,color:hit?hit.color:bg});
+    if(!(c&&src.some(s=>pointInPolygon(c,s.P))))missing++;
   });
-  // Nichts zu ergänzen (alle Flächen haben eine Quelle, gleiche Anzahl): vermerken, damit nicht jedes Bild neu geprüft wird.
-  store(fromBg===0&&faces.length===q.faces.length?null:{nodes:own.nodes,faces});
+  src.forEach(s=>srcSum+=s.area);
+  if(missing===0&&own.faces.length===q.faces.length&&Math.abs(ownSum-srcSum)<=1e-6*Math.max(ownSum,1))return store(null);
+  // Zuerst die Flächen der Ebene in der Hintergrundfarbe, darüber die Quellflächen in ihren eigenen Farben (kein Abtasten, keine Teilfärbung einer Fläche).
+  // Die Knoten der Quellflächen bekommen eigene Ids (+10000000), damit beide Gruppen getrennt bleiben. Das Zeichnen (faces.js, Task 098) stellt Flächen eines Ergebnisses nach
+  // |area| absteigend um, sobald eine Gruppe eine andere umschließt: die Hintergrundflächen tragen darum eine Sortierfläche weit über jeder Quellfläche (nur zum Ordnen, nie ein Maß).
+  const shift=10000000,faces=own.faces.map(f=>({...f,color:bg,area:Math.abs(f.area||0)+1e12})).concat(q.faces.map(f=>({...f,nodeIds:f.nodeIds.map(id=>id+shift)})));
+  store({nodes:own.nodes.concat(q.nodes.map(n=>({...n,id:n.id+shift}))),faces});
 }
 // Für core/tiling.js (Stufe 2): die vollständigen Flächen der Truchet-Ebene, wenn sie jetzt gezeichnet werden dürfen, sonst null.
 function fillPass(){

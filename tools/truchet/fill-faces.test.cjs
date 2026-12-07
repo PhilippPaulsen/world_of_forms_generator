@@ -204,3 +204,26 @@ test('fullCell: fillFaces gehört zur Ebene mit Flächen/Auto-Fill/Morph wie son
   ctx.run('spatialMorph.enabled = false; Truchet.sync(); Truchet.sync()');
   assert.equal(fp(ctx), true);
 });
+
+// E2-a (U2): fillFaces = zuerst die Ebenenflächen in der Hintergrundfarbe, darüber die Quellflächen in ihren eigenen Farben (keine Punktabtastung).
+for (const [name, mk] of [['square', () => scene('square')], ['hex', () => scene('hex')], ['triangle p2', () => scene('triangle')], ['triangle fullCell p3', () => triScene('p3', 1)]]) {
+  test(`E2-a ${name}: Hintergrundflächen zuerst, Quellflächen darüber in eigenen Farben, auch in der Zeichenreihenfolge`, () => {
+    const ctx = mk();
+    const r = ctx.run(`(()=>{const L=Truchet.state.layer,F=L.fillFaces&&L.fillFaces.faces;if(!F)return null;
+      const q=L.quarterFaces,bg=Truchet.backgroundColorOfBase(),SH=10000000,nq=q.faces.length,nb=F.faces.length-nq;
+      const mq=new Map(q.nodes.map(n=>[n.id,n])),mf=new Map(F.nodes.map(n=>[n.id,n]));
+      const bgFaces=F.faces.slice(0,nb),srcFaces=F.faces.slice(nb);
+      const samePoly=srcFaces.every((f,i)=>f.nodeIds.length===q.faces[i].nodeIds.length&&f.nodeIds.every((id,k)=>{const a=mf.get(id),b=mq.get(q.faces[i].nodeIds[k]);return id>=SH&&a&&b&&a.x===b.x&&a.y===b.y;}));
+      const seq=(typeof _faceDrawOrderResult==='function'&&_faceDrawOrderResult(F))||F,pos=new Map(seq.faces.map((f,i)=>[f,i]));
+      const lastBg=Math.max(...bgFaces.map(f=>pos.get(f))),firstSrc=Math.min(...srcFaces.map(f=>pos.get(f)));
+      return {nb,nq,bgAll:bgFaces.every(f=>f.color===bg),srcColors:srcFaces.every((f,i)=>f.color===q.faces[i].color),samePoly,
+        bgIdsLow:bgFaces.every(f=>f.nodeIds.every(id=>id<SH)),bgFirstInDraw:lastBg<firstSrc,sorted:seq!==F}})()`);
+    assert.ok(r, 'fillFaces vorhanden');
+    assert.ok(r.nb > 0 && (name === 'square' || r.nq > 0), JSON.stringify(r));   // das Kreuz der Quadrat-Szene hat im Test keine gefärbte Quellfläche (nq 0)
+    assert.equal(r.bgAll, true, 'Ebenenflächen tragen die Hintergrundfarbe');
+    assert.equal(r.srcColors, true, 'Quellflächen tragen ihre eigenen Farben in Quellreihenfolge');
+    assert.equal(r.samePoly, true, 'Quellflächen haben die Punkte der Quellflächen');
+    assert.equal(r.bgIdsLow, true);
+    assert.equal(r.bgFirstInDraw, true, 'in der tatsächlichen Zeichenreihenfolge (Task 098) kommen alle Hintergrundflächen vor allen Quellflächen');
+  });
+}
