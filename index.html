@@ -29,10 +29,6 @@
   </script>
 
   <style>
-    #truchet-orientation:not([hidden]), #truchet-family {
-      display: inline-flex; align-items: center; gap: var(--rail-gap, 6px);
-    }
-    #truchet-axis-prev, #truchet-axis-next { min-width: 44px; min-height: 44px; }
     #truchet-axis-icon { display: inline-flex; }
 
     body {
@@ -702,33 +698,42 @@
   <!-- The layer tiles (Base + additional layers + "+") are NOT in this rail: they are the layer table, the layer rail and the layer strip (beside and under the canvas). -->
   <div class="canvas-row">
       <div id="canvas-container"></div>
+      <!-- The Truchet bar: ONE row (toggle, group, orientation, matching, repeat size, seed) and a status line under it. The group and the orientation are steppers (UI.stepper, ui-truchet.js) around hidden
+           carriers: the hidden selects keep the per-option lock and description, the hidden inputs carry the step. -->
       <div id="truchet-bar" role="group" aria-label="Truchet" data-i18n-label="truchet.name" hidden>
-        <button type="button" class="icon-btn" id="truchet-toggle" aria-label="Truchet an oder aus" aria-pressed="false">⏻</button>
-        <div class="truchet-settings" hidden>
-          <span id="truchet-family">
-          <button type="button" class="icon-btn" id="truchet-prev" aria-label="Vorige Gruppe"></button>
-          <output id="truchet-group" aria-live="polite"></output>
-          <select id="truchet-choices" aria-label="Wallpaper-Gruppe" hidden></select>
-          <button type="button" class="icon-btn" id="truchet-next" aria-label="Nächste Gruppe"></button>
-          </span>
-          <span id="truchet-orientation" hidden>
-            <button type="button" class="icon-btn" id="truchet-axis-prev" aria-label="Vorige Orientierung"></button>
-            <span id="truchet-axis-icon" aria-hidden="true"></span>
-            <select id="truchet-axis" aria-label="Orientierung"></select>
-            <button type="button" class="icon-btn" id="truchet-axis-next" aria-label="Nächste Orientierung"></button>
-          </span>
+        <div class="truchet-row">
+          <button type="button" class="icon-btn" id="truchet-toggle" aria-label="Truchet an oder aus" aria-pressed="false">⏻</button>
+          <div id="truchet-family" class="stepper" role="group" aria-label="Wallpaper-Gruppe">
+            <svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L21 12 L12 21 L3 12 Z M12 3 V21 M3 12 H21"/></svg>
+            <span id="truchet-group" class="stepper-display" role="spinbutton" tabindex="0" aria-label="Wallpaper-Gruppe">p1</span>
+            <input type="hidden" id="truchet-group-value" value="0">
+            <select id="truchet-choices" aria-label="Wallpaper-Gruppe" hidden></select>
+            <div class="stepper-chevrons">
+            <button class="stepper-btn" type="button" id="truchet-next" data-dir="1" title="Nächste Gruppe" aria-label="Nächste Gruppe"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15 L12 9 L18 15"/></svg></button>
+            <button class="stepper-btn" type="button" id="truchet-prev" data-dir="-1" title="Vorige Gruppe" aria-label="Vorige Gruppe"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg></button>
+          </div>
+          </div>
+          <div id="truchet-orientation" class="stepper" role="group" aria-label="Orientierung" hidden>
+            <span id="truchet-axis-icon" class="stepper-icon" aria-hidden="true"></span>
+            <span id="truchet-axis-display" class="stepper-display" role="spinbutton" tabindex="0" aria-label="Orientierung">–</span>
+            <input type="hidden" id="truchet-axis-value" value="0">
+            <select id="truchet-axis" aria-label="Orientierung" hidden></select>
+            <div class="stepper-chevrons">
+            <button class="stepper-btn" type="button" id="truchet-axis-next" data-dir="1" title="Nächste Orientierung" aria-label="Nächste Orientierung"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15 L12 9 L18 15"/></svg></button>
+            <button class="stepper-btn" type="button" id="truchet-axis-prev" data-dir="-1" title="Vorige Orientierung" aria-label="Vorige Orientierung"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg></button>
+          </div>
+          </div>
+          <label id="truchet-match-label" hidden><span data-i18n="truchet.match">Anschluss</span> <select id="truchet-match"><option value="closed" data-i18n="truchet.closed">lückenlos</option><option value="free" data-i18n="truchet.free">frei</option></select></label>
+          <label id="truchet-size-label" hidden><span data-i18n="truchet.size">Masche</span>
+            <input id="truchet-size" type="number" min="2" step="1" value="2" style="width:5ch">
+          </label>
           <button type="button" class="icon-btn" id="truchet-dice" aria-label="Neuer Seed">⚄</button>
           <label><span data-i18n="truchet.seed">Seed</span> <input id="truchet-seed" type="number" step="1" value="0"></label>
         </div>
-        <span id="truchet-quarter" hidden>
-          <span data-i18n="truchet.source">Basis + Truchet · Kachel oben links</span>
-          <label><span data-i18n="truchet.size">Masche</span>
-            <input id="truchet-size" type="number" min="2" step="1" value="2" style="width:5ch">
-          </label>
-          <label><span data-i18n="truchet.match">Anschluss</span> <select id="truchet-match"><option value="closed" data-i18n="truchet.closed">lückenlos</option><option value="free" data-i18n="truchet.free">frei</option></select></label>
-        </span>
-        <button type="button" class="icon-btn" id="truchet-cancel" hidden data-i18n="truchet.cancel">Abbrechen</button>
-        <span id="truchet-status" role="status"></span>
+        <div class="truchet-statusline">
+          <span id="truchet-status" role="status"></span>
+          <button type="button" class="truchet-cancel is-idle" id="truchet-cancel" aria-label="Abbrechen" title="Abbrechen"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button>
+        </div>
       </div>
       <!-- The timeline strip (layer-table commit 6): Play, the scrub bar (one decorative diamond mark per keyframe), the ONE Include net switch and "Mehr" (which shows #timeline-group below:
            the keyframe list with its "Net" and remove buttons, the net status, the line pairing editor, the status line, and "Zeitleiste entfernen"). Built by ui-timeline.js; a flex item of the phone's

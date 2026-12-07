@@ -585,6 +585,7 @@
     'truchet.even': { de: 'Geometrisch nicht erfüllbar bei dieser Größe: Die Gleitverschiebung benötigt eine gerade Masche.', en: 'This glide requires an even repeat size.' },
     'truchet.evenSize': { de: 'gerade Maschengröße', en: 'even repeat size' },
     'truchet.orientation': { de: 'Orientierung', en: 'Orientation' },
+    'truchet.axes.none': { de: 'Keine Orientierung zur Wahl', en: 'No orientation to choose' },
     'truchet.prevAxis': { de: 'Vorige Orientierung', en: 'Previous orientation' },
     'truchet.nextAxis': { de: 'Nächste Orientierung', en: 'Next orientation' },
     'truchet.horizontal': { de: 'waagerecht', en: 'horizontal' },
