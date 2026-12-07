@@ -158,17 +158,18 @@
   }
   const groupStepper=makeStepper(element('family'),element('group-value'),group,false);
   const axisStepper=makeStepper(element('orientation'),element('axis-value'),element('axis-display'),true);
-  element('dice').addEventListener('click', () => {
-    let value;
-    do { value = crypto.getRandomValues(new Uint32Array(1))[0]; } while (value === Truchet.state.seed);
-    change({seed:value});
-  });
   element('size').addEventListener('change', () => {
     const field=element('size'), value=field.valueAsNumber;
     const key=currentShape==='triangle'?'triangleSize':currentShape==='hex'?'hexSize':'quarterSize';
     if(Number.isSafeInteger(value)&&value>=(currentShape==='square'?2:1))change({[key]:value});
     field.value=Truchet.state[key];
   });
+  // Masche: UI.stepper around the hidden number carrier #truchet-size (its change handler above is unchanged); the display span shows the value.
+  const sizeStepper=UI.stepper(element('size-stepper'),{input:element('size'),noTyping:true,keyEl:element('size-display'),compute:dir=>{
+    const field=element('size'), min=Number(field.min)||1;
+    let cur=field.valueAsNumber; if(!Number.isFinite(cur))cur=min;
+    return cur+dir<min?{to:null,reason:UI.t('common.atMin')}:{to:cur+dir};
+  }});
   element('match').addEventListener('click',()=>{ if(Truchet.state)change({free:!Truchet.state.free}); });
   toggle.innerHTML = icon;
   function applySeed() {
@@ -183,6 +184,8 @@
     e.preventDefault();
     applySeed();
   });
+  // Seed: the typable number field inside a stepper (+-1, hold repeats). applySeed is registered FIRST, so it sees the raw typed text; the stepper's own change listener runs after it.
+  UI.stepper(element('seed-stepper'),{input:seed,step:1,min:-Number.MAX_SAFE_INTEGER,max:Number.MAX_SAFE_INTEGER,noTyping:false,readonly:false});
   toggle.addEventListener('click', () => { change({enabled:false}); opener?.focus(); });
   bar.addEventListener('keydown', e => {
     if (e.key === 'Escape') opener?.focus();
@@ -244,13 +247,16 @@
     UI.name(element('prev'), UI.t('truchet.prev'));
     UI.name(element('next'), UI.t('truchet.next'));
     UI.name(element('cancel'), UI.t('truchet.cancel'));
-    UI.name(element('dice'), UI.t('truchet.dice'));
+    UI.name(element('size-next'), UI.t('truchet.size.more'));
+    UI.name(element('size-prev'), UI.t('truchet.size.less'));
+    UI.name(element('seed-next'), UI.t('truchet.seed.more'));
+    UI.name(element('seed-prev'), UI.t('truchet.seed.less'));
     toggle.setAttribute('aria-pressed', String(!!state));
     toggle.classList.toggle('active', !!state);
     const hex=currentShape==='hex'&&state.hexSize;
     const triangle=currentShape==='triangle'&&state.triangleSize;
     const showQuarter = currentShape === 'square' || !!hex || !!triangle;
-    element('size-label').hidden = !showQuarter;
+    element('size-stepper').hidden = !showQuarter;
     element('match').hidden = !showQuarter;
     element('size').min=hex||triangle?'1':'2';
     // The source of the motif ("Basis + Truchet · ...") is the tooltip of the Truchet switch, not a text in the row.
@@ -261,6 +267,16 @@
       sourceText = state.quarterSize ? UI.t('truchet.source') : UI.t('truchet.legacySource');
       element('size').value = state.quarterSize ? String(state.quarterSize) : '';
     }
+    const sizeText = element('size').value || '–', sizeName = UI.t('truchet.size');
+    if (element('size-display').textContent !== sizeText) element('size-display').textContent = sizeText;
+    element('size-display').setAttribute('aria-valuenow', element('size').value || '');
+    UI.name(element('size-display'), sizeName);
+    element('size-stepper').setAttribute('aria-label', sizeName);
+    sizeStepper.refresh();
+    const seedName = UI.t('truchet.seed');
+    seed.setAttribute('aria-label', seedName);
+    seed.title = seedName + ': ' + state.seed;
+    element('seed-stepper').setAttribute('aria-label', seedName);
     const toggleName = UI.t('truchet.toggle'), toggleTitle = toggleName + (sourceText ? ' · ' + sourceText : '');
     if (toggle.getAttribute('aria-label') !== toggleName) toggle.setAttribute('aria-label', toggleName);
     if (toggle.getAttribute('title') !== toggleTitle) toggle.setAttribute('title', toggleTitle);

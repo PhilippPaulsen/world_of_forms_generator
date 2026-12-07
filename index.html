@@ -698,7 +698,7 @@
   <!-- The layer tiles (Base + additional layers + "+") are NOT in this rail: they are the layer table, the layer rail and the layer strip (beside and under the canvas). -->
   <div class="canvas-row">
       <div id="canvas-container"></div>
-      <!-- The Truchet bar: ONE row (toggle, group, orientation, matching, repeat size, seed) and a status line under it. The group and the orientation are steppers (UI.stepper, ui-truchet.js) around hidden
+      <!-- The Truchet bar: ONE row (toggle, group, orientation, matching, repeat size, seed; the last four are steppers or a switch) and a status line under it. The group and the orientation are steppers (UI.stepper, ui-truchet.js) around hidden
            carriers: the hidden selects keep the per-option lock and description, the hidden inputs carry the step. -->
       <div id="truchet-bar" role="group" aria-label="Truchet" data-i18n-label="truchet.name" hidden>
         <div class="truchet-row">
@@ -724,11 +724,23 @@
           </div>
           </div>
           <button type="button" class="icon-btn" id="truchet-match" aria-pressed="false" aria-label="Anschluss" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="8" width="12" height="8" rx="4"/><rect x="10" y="8" width="12" height="8" rx="4"/></svg></button>
-          <label id="truchet-size-label" hidden><span data-i18n="truchet.size">Masche</span>
-            <input id="truchet-size" type="number" min="2" step="1" value="2" style="width:5ch">
-          </label>
-          <button type="button" class="icon-btn" id="truchet-dice" aria-label="Neuer Seed">⚄</button>
-          <label><span data-i18n="truchet.seed">Seed</span> <input id="truchet-seed" type="number" step="1" value="0"></label>
+          <div id="truchet-size-stepper" class="stepper" role="group" aria-label="Masche" hidden>
+            <svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H14 V14 H4 Z M10 10 H20 V20 H10 Z"/></svg>
+            <span id="truchet-size-display" class="stepper-display" role="spinbutton" tabindex="0" aria-label="Masche">2</span>
+            <input id="truchet-size" type="number" min="2" step="1" value="2" hidden tabindex="-1" aria-hidden="true">
+            <div class="stepper-chevrons">
+              <button class="stepper-btn" type="button" id="truchet-size-next" data-dir="1" title="Masche größer" aria-label="Masche größer"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15 L12 9 L18 15"/></svg></button>
+              <button class="stepper-btn" type="button" id="truchet-size-prev" data-dir="-1" title="Masche kleiner" aria-label="Masche kleiner"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg></button>
+            </div>
+          </div>
+          <div id="truchet-seed-stepper" class="stepper" role="group" aria-label="Seed">
+            <svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 L7 20 M17 4 L15 20 M4 9 H20 M3 15 H19"/></svg>
+            <input id="truchet-seed" type="number" step="1" value="0" aria-label="Seed">
+            <div class="stepper-chevrons">
+              <button class="stepper-btn" type="button" id="truchet-seed-next" data-dir="1" title="Nächster Seed" aria-label="Nächster Seed"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15 L12 9 L18 15"/></svg></button>
+              <button class="stepper-btn" type="button" id="truchet-seed-prev" data-dir="-1" title="Voriger Seed" aria-label="Voriger Seed"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg></button>
+            </div>
+          </div>
         </div>
         <div class="truchet-statusline">
           <span id="truchet-status" role="status"></span>
