@@ -697,7 +697,6 @@
        canvas tap detector (pointerdown on #canvas-container only) never see them. Paste Pattern is Form-tab only (.rail-form-only, style.css). Help stays in the header. -->
   <!-- The layer tiles (Base + additional layers + "+") are NOT in this rail: they are the layer table, the layer rail and the layer strip (beside and under the canvas). -->
   <div class="canvas-row">
-      <div id="canvas-container"></div>
       <!-- The Truchet bar: ONE row (toggle, group, orientation, matching, repeat size, seed; the last four are steppers or a switch) and a status line under it. The group and the orientation are steppers (UI.stepper, ui-truchet.js) around hidden
            carriers: the hidden selects keep the per-option lock and description, the hidden inputs carry the step. -->
       <div id="truchet-bar" role="group" aria-label="Truchet" data-i18n-label="truchet.name" hidden>
@@ -747,6 +746,7 @@
           <button type="button" class="truchet-cancel is-idle" id="truchet-cancel" aria-label="Abbrechen" title="Abbrechen"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button>
         </div>
       </div>
+      <div id="canvas-container"></div>
       <!-- The timeline strip (layer-table commit 6): Play, the scrub bar (one decorative diamond mark per keyframe), the ONE Include net switch and "Mehr" (which shows #timeline-group below:
            the keyframe list with its "Net" and remove buttons, the net status, the line pairing editor, the status line, and "Zeitleiste entfernen"). Built by ui-timeline.js; a flex item of the phone's
            wrapping row (order: the canvas, this strip, the layer strip, the tool rail's rows) and, from 768px, the second grid row under the canvas (style.css). -->

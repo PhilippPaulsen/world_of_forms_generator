@@ -103,14 +103,6 @@
       cells['dia:' + i] = { name: nm, state: kf ? T['layers.dia.in'] : T['layers.dia.out'], label: kf ? T['layers.dia.remove'](n) : T['layers.dia.add'](n) };
       cells['x:' + i] = { name: T['layers.x.name'](n), state: '', label: T['layers.x.name'](n) };
     });
-    // Die verwaltete Ebene bleibt während der Morph-Pause an ihrem Platz.
-    if (Number.isInteger(st.truchetSlot)) {
-      const slot = Math.min(st.truchetSlot, layers.length);
-      const before = layers.slice(0, slot).filter(l => !l.isTimelinePlayback && !l.isTruchet).length;
-      rows.splice(1 + before, 0, {key:'truchet', index:'truchet', kind:'truchet', active:false, hidden:false});
-      const label = tr('truchet.lock', {}, 'Truchet-Ergebnisebene');
-      cells['chip:truchet'] = {name:label, state:'', label:label};
-    }
     cells.add = { name: T['layers.add'], state: '', label: T['layers.add'] };
     const noLayer = !(typeof active === 'number' && layers[active] && !layers[active].isTimelinePlayback);
     cells.more = { name: T['layers.more'], state: noLayer ? T['layers.more.none'] : (st.moreOpen ? T['layers.more.open'] : T['layers.more.closed']), label: T['layers.more'] };
@@ -137,7 +129,7 @@
     let s = String(st.active) + '|' + (st.moreOpen ? 1 : 0) + (st.moreDot ? 1 : 0) + '|';
     const layers = st.layers || [];
     for (let i = 0; i < layers.length; i++) s += (layers[i].isTimelinePlayback ? 'p' : (layers[i].enabled ? 'v' : 'h') + (isKeyframe(st.timeline, i) ? 'k' : '')) + ',';
-    return Number.isInteger(st.truchetSlot) ? s + 'T' + st.truchetSlot : s;
+    return s;
   }
   // How far the page must scroll so that the WHOLE rare-settings block (the union rectangle of its visible groups, and the viewport height in; the scroll in px out) is inside the viewport: 0 when it
   // is, negative when it starts above the top, positive when it ends below the bottom. A block taller than the viewport cannot fit: its top edge goes to the viewport top with an 8px margin.
@@ -370,9 +362,7 @@
     if (b.classList.contains('active') !== row.active) b.classList.toggle('active', row.active);
     if (b.classList.contains('is-hidden') !== !!row.hidden) b.classList.toggle('is-hidden', !!row.hidden);
     if (row.active) setIf(b, 'aria-current', 'true'); else if (b.getAttribute('aria-current') !== null) b.removeAttribute('aria-current');
-    const managed = row.kind === 'truchet';
-    if (managed) b.disabled = true;
-    const body = managed ? (b.classList.contains('lr-chip') ? 'T' : tr('truchet.name', {}, 'Truchet')) : row.kind === 'base' ? 'stack' : String(row.number);
+    const body = row.kind === 'base' ? 'stack' : String(row.number);
     if (b.dataset.body !== body) { b.dataset.body = body; if (row.kind === 'base') b.innerHTML = ICON.stack; else b.textContent = body; }
     if (info && b.dataset.label !== info.label) { b.dataset.label = info.label; UI.name(b, info.label); }
   }
@@ -499,13 +489,10 @@
   // ---- the tick -----------------------------------------------------------------------------------------------------------------------------------
   function readState() {
     const a = api(), more = a && a.moreState ? a.moreState() : null;   // the layer "Mehr" state; before sketch.js has set layerApi up: closed, no dot
-    const generated = typeof Truchet !== 'undefined' && Truchet.state;
-    const actualSlot = generated ? additionalLayers.indexOf(generated.layer) : -1;
     return {
       layers: typeof additionalLayers !== 'undefined' ? additionalLayers : [],
       active: typeof activeLayer !== 'undefined' ? activeLayer : 'base',
       timeline: typeof timeline !== 'undefined' ? timeline : null,
-      truchetSlot: generated ? (actualSlot < 0 ? generated.slot : actualSlot) : null,
       moreOpen: !!(more && more.open),
       moreDot: !!(more && more.dot),
     };

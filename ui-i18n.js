@@ -660,7 +660,6 @@
     'truchet.pause': { de: 'pausiert durch Morph', en: 'paused by Morph' },
     'truchet.noFit': { de: 'Für dieses Motiv passt keine Gitterordnung.', en: 'No compatible grid order for this motif.' },
     'truchet.budget': { de: 'Polygone pro Frame = {value}', en: 'Polygons per frame = {value}' },
-    'truchet.lock': { de: 'Truchet-Ergebnisebene', en: 'Truchet result layer' },
     'morph.button': { de: 'Morph', en: 'Morph' },
     'morph.toggle': { de: 'Morph an oder aus', en: 'Morph on or off' },
     'morph.modes': { de: 'Morph-Art', en: 'Morph type' },

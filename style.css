@@ -1560,7 +1560,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .lt-truchet svg { width: 20px; height: 20px; }
 .lt-truchet.is-paused svg { opacity: .55; }
 .layer-table .lt-foot .lt-truchet { grid-column: 4; }
-.layer-table [data-row="truchet"] .lt-chip { grid-column: 1 / -1; width: auto; }
 
 /* === Phone layout (phone layout, commits 1a to 3; ui-phone.js builds it, ui-phone-config.js says what goes where) =====================================================
    Every rule here sits inside @media (max-width: 767px) AND starts with `html.ph`: the class is set only by ui-phone.js, only while a covered tab (Form, Farbe, Netz: all of them since commit 3) is applied below
@@ -1610,7 +1609,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   /* the canvas: 8px under the header, LEFT aligned at the gutter (the same 16px as the buttons below), a box of --canvas-w x --canvas-h; the right margin is what remains (16px when the width limits it). The 2px
      frame is drawn by the sketch inside the bitmap */
   html.ph .canvas-row { display: flex; flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start; gap: 0; padding: var(--sp-2) var(--sp-3) 0; }
-  html.ph .canvas-row #canvas-container { flex: none; width: var(--canvas-w); height: var(--canvas-h); margin: 0; }
+  html.ph .canvas-row #canvas-container { flex: none; width: var(--canvas-w); height: var(--canvas-h); margin: 0; order: -1; }   /* the Truchet bar is before the canvas in the DOM (test-layer-table pins the canvas-to-strip distance): the canvas stays first here */
   html.ph .canvas-row:has(> #truchet-bar:not([hidden])) { flex-wrap: wrap; }
   html.ph #truchet-bar .icon-btn, html.ph #truchet-bar .truchet-cancel, html.ph #truchet-seed { box-sizing: border-box; min-width: var(--target); min-height: var(--target); }
   html.ph #truchet-bar:not([hidden]) { margin-left: 0; }
