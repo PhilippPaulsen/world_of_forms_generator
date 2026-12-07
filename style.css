@@ -1534,7 +1534,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   #truchet-bar:not([hidden]) ~ #timeline-strip { grid-row: 3; }
 }
 #truchet-bar [hidden] { display: none !important; }
-#truchet-bar .truchet-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rail-gap, 6px) 12px; max-width: 100%; }
+#truchet-bar .truchet-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rail-gap, 6px) 8px; max-width: 100%; }
 #truchet-bar .truchet-row > .icon-btn { box-sizing: border-box; width: var(--target); height: var(--target); border-radius: var(--radius); flex: none; touch-action: manipulation; }
 #truchet-bar .stepper-icon { flex: none; }
 /* the value width of the three display steppers: 4.4ch; the phone rule below sets --truchet-dw (40px) so that the row fits in two rows at 320px */
