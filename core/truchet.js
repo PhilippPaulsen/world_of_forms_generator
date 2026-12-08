@@ -2517,14 +2517,14 @@ function innerPoint(P){
   }
   return best;
 }
-// Hintergrundfarbe der Basis (Entscheidung 2): unter den Flächen der Basis mit Auto-Fill, die einen Rahmenknoten (synthetische Id ≤ −2000001) tragen,
-// die Farbe mit der größten Gesamtfläche. null, wenn die Basis keine solche Fläche hat.
+// Hintergrundfarbe der Basis (Entscheidung 2, O1): unter allen Flächen der Basis mit Auto-Fill die Farbe mit der größten Gesamtfläche (früher nur Flächen mit
+// Rahmenknoten, synthetische Id ≤ −2000001: eine große Mittelfläche ohne Rahmenknoten blieb unberücksichtigt). null, wenn die Basis keine Fläche hat.
 function backgroundColorOfBase(){
   const r=computeCellFaces(connections,nodes,faceAssignmentsFor('base'),null,null,{autoFill:true});
   if(!r||!r.faces)return null;
   const polys=ffPolys(r),sum=new Map();
   r.faces.forEach((f,i)=>{
-    if(!f.nodeIds.some(id=>id<=-2000001)||polys[i].some(p=>!p))return;
+    if(polys[i].some(p=>!p))return;                                                            // O1: alle Basisflächen zählen, nicht nur die mit Rahmenknoten
     sum.set(f.color,(sum.get(f.color)||0)+ffArea(polys[i]));
   });
   let best=null,top=-1;

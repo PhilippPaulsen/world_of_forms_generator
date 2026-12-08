@@ -142,10 +142,11 @@ test('Signatur: ohne Änderung keine Neuberechnung; Farbwechsel und Auto-Fill-We
   }
 });
 
-test('Hintergrundfarbe (Entscheidung 2): größte Gesamtfläche unter den Rahmenflächen, andere Flächen zählen nicht', () => {
+test('Hintergrundfarbe (Entscheidung 2, O1): größte Gesamtfläche unter allen Basisflächen', () => {
   const ctx = scene('square');
-  const bg = ctx.run(`(() => {
-    const orig = computeCellFaces, nodes2 = [[-2000001, 0, 0], [-2000002, 10, 0], [-2000003, 10, 10], [-2000004, 0, 10], [1, 20, 0], [2, 40, 0], [3, 40, 20], [4, 20, 20]].map(([id, x, y]) => ({ id, x, y }));
+  // Basisflächen: #aaaaaa 100 (Rahmenknoten), #bbbbbb 2 × 12 = 24 (Rahmenknoten), #cccccc 10 000 (kein Rahmenknoten); mit `inner` false fehlt #cccccc.
+  const bgOf = inner => ctx.run(`(() => {
+    const orig = computeCellFaces;
     const sq = (ids, color) => ({ nodeIds: ids, color });
     computeCellFaces = function (c, n, a, h, s, o) {
       if (o && o.autoFill && c === connections) return { nodes: [
@@ -153,13 +154,13 @@ test('Hintergrundfarbe (Entscheidung 2): größte Gesamtfläche unter den Rahmen
         { id: -2000005, x: 20, y: 0 }, { id: -2000006, x: 24, y: 0 }, { id: -2000007, x: 24, y: 3 }, { id: -2000008, x: 20, y: 3 },
         { id: 1, x: 50, y: 0 }, { id: 2, x: 150, y: 0 }, { id: 3, x: 150, y: 100 }, { id: 4, x: 50, y: 100 } ],
         faces: [ sq([-2000001, -2000002, -2000003, -2000004], '#aaaaaa'), sq([-2000005, -2000006, -2000007, -2000008], '#bbbbbb'),
-                 sq([-2000005, -2000006, -2000007, -2000008], '#bbbbbb'), sq([1, 2, 3, 4], '#cccccc') ] };
+                 sq([-2000005, -2000006, -2000007, -2000008], '#bbbbbb') ].concat(${inner} ? [sq([1, 2, 3, 4], '#cccccc')] : []) };
       return orig.apply(this, arguments);
     };
     try { return Truchet.backgroundColorOfBase(); } finally { computeCellFaces = orig; }
   })()`);
-  // #aaaaaa: 100; #bbbbbb: 2 × 12 = 24; #cccccc trägt keinen Rahmenknoten (10 000) und zählt nicht
-  assert.equal(bg, '#aaaaaa');
+  assert.equal(bgOf(true), '#cccccc', 'eine große Fläche ohne Rahmenknoten zählt mit');
+  assert.equal(bgOf(false), '#aaaaaa', 'nur Rahmenflächen: die größte Gesamtfläche');
 });
 
 // Stufe 1b: Dreieck mit fullCell (Inhalt = Doppelzelle, Raute aus aufrechtem und umgedrehtem Dreieck)
