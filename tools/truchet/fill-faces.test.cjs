@@ -65,14 +65,16 @@ for (const shape of SHAPES) {
     assert.ok(info && info.faces > 0 && info.ref, JSON.stringify(info));
     assert.equal(fp(ctx), true);
     const r = ctx.run(`(()=>{const L=Truchet.state.layer,F=L.fillFaces.faces,src=new Set(L.quarterFaces.faces.map(f=>f.color));
-      const bg=Truchet.backgroundColorOfBase(),cols=[...new Set(F.faces.map(f=>f.color))];
+      const bg=Truchet.backgroundColorOfBase(),cols=[...new Set(F.faces.map(f=>f.color))],pc=new Set((L.paintFaces?L.paintFaces.faces:[]).map(f=>f.color));
       const m=new Map(F.nodes.map(n=>[n.id,n])),ar=P=>{let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y}return Math.abs(a/2)};
       const oc=L.outerCorners,cell=ar(oc),sum=F.faces.reduce((s,f)=>s+ar(f.nodeIds.map(i=>m.get(i))),0);
       const pass=Truchet.fillPass();
-      return {allKnown:cols.every(c=>src.has(c)||c===bg),keys:Object.keys(L).includes('fillFaces'),json:JSON.stringify(L).includes('fillFaces'),
+      return {allKnown:cols.every(c=>src.has(c)||pc.has(c)||c===bg),hasPaint:!!L.paintFaces,paintHidden:!Object.keys(L).includes('paintFaces')&&!JSON.stringify(L).includes('paintFaces')&&!('paintFaces' in structuredClone(L))&&!('paintFaces' in {...L}),keys:Object.keys(L).includes('fillFaces'),json:JSON.stringify(L).includes('fillFaces'),
         clone:'fillFaces' in structuredClone(L),spread:'fillFaces' in {...L},cover:sum/cell,qfCount:L.quarterFaces.faces.length,
         passIdx:pass.index,passLayer:pass.layer===L,passFaces:pass.faces===F}})()`);
     assert.equal(r.allKnown, true);
+    assert.equal(r.hasPaint, true, 'paintFaces (rahmengeschlossene Teilkacheln) vorhanden');
+    assert.equal(r.paintHidden, true, 'paintFaces darf in keiner Kopie auftauchen');
     assert.equal(r.keys || r.json || r.clone || r.spread, false, 'fillFaces darf in keiner Kopie auftauchen');
     assert.ok(r.cover > 0.97, 'lückenlos: ' + r.cover);
     assert.equal(r.passLayer && r.passFaces, true);
@@ -182,6 +184,26 @@ for (const shape of ['triangle', 'hex']) {   // das Kreuz der Quadrat-Szene hat 
   });
 }
 
+// C9: Die rahmengeschlossenen Teilkacheln (paintFaces) decken den Füllrahmen der Ebene, und der Füllpass ist aktiv.
+for (const [name, mk] of [['square', () => scene('square')], ['hex', () => scene('hex')], ['triangle p2', () => scene('triangle')], ['triangle fullCell p3', () => triScene('p3', 1)], ['triangle fullCell p1_u', () => triScene('p1_u', 1)]]) {
+  test(`C9 ${name}: paintFaces decken den Füllrahmen, fillPass aktiv`, () => {
+    const ctx = mk();
+    const r = ctx.run(`(() => {
+      const L = Truchet.state.layer, PF = L.paintFaces, m = PF && new Map(PF.nodes.map(n => [n.id, n]));
+      const ar = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p.x * q.y - q.x * p.y } return Math.abs(a / 2); };
+      const cell = ar(Truchet.fillFrame(L)), polys = PF ? PF.faces.map(f => f.nodeIds.map(i => m.get(i))) : [];
+      const sum = polys.reduce((s, P) => s + ar(P), 0), cols = PF ? [...new Set(PF.faces.map(f => f.color))] : [];
+      const F = L.fillFaces && L.fillFaces.faces, inFill = F ? F.faces.filter(f => f.nodeIds.every(id => id >= 20000000)).length : 0;
+      return { n: polys.length, inFill, ratio: sum / cell, colors: cols.length, pass: !!Truchet.fillPass(), known: polys.every(P => P.every(p => p)) };
+    })()`);
+    assert.ok(r.n > 0 && r.known, JSON.stringify(r));
+    assert.ok(r.ratio > 1 - 1e-6, 'Teilkacheln decken den Rahmen lückenlos (nach oben nicht begrenzt: geschachtelte Flächen zählen doppelt): ' + r.ratio);
+    assert.ok(r.colors >= 1);
+    assert.equal(r.inFill, r.n, 'alle Teilkacheln liegen im Füllpfad (fillFaces)');
+    assert.equal(r.pass, true);
+  });
+}
+
 // Stufe 1b: Dreieck mit fullCell (Inhalt = Doppelzelle, Raute aus aufrechtem und umgedrehtem Dreieck)
 const rhombus = ctx => ctx.run(`(() => {
   const L = Truchet.state.layer, [A, B, C] = L.outerCorners, ar = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p.x * q.y - q.x * p.y } return Math.abs(a / 2) };
@@ -191,7 +213,7 @@ const rhombus = ctx => ctx.run(`(() => {
   const nodesIn = L.quarterFaces.nodes.every(onOrIn) && L.outerCorners.every(onOrIn);
   return { full: !!(L.quarterResult && L.quarterResult.fullCell), corners: frame.length, frameArea: ar(frame), tri: ar(L.outerCorners), cell,
     off: [Math.round(L.offsetX || 0), Math.round(L.offsetY || 0)], faces: F ? F.faces.length : null, cover: F ? F.faces.reduce((s, f) => s + ar(f.nodeIds.map(i => m.get(i))), 0) / cell : null,
-    nodesIn, colorsOk: F ? F.faces.every(f => L.quarterFaces.faces.some(q => q.color === f.color) || f.color === Truchet.backgroundColorOfBase()) : null, pass: !!Truchet.fillPass() } })()`);
+    nodesIn, colorsOk: F ? F.faces.every(f => L.quarterFaces.faces.some(q => q.color === f.color) || (L.paintFaces ? L.paintFaces.faces : []).some(q => q.color === f.color) || f.color === Truchet.backgroundColorOfBase()) : null, pass: !!Truchet.fillPass() } })()`);
 for (const [group, size] of [['p3', 1], ['p3', 2], ['p1_u', 1]]) {
   test(`Dreieck fullCell ${group} Größe ${size}: Rahmen = Raute, lückenlos, nur Quell- oder Hintergrundfarben`, () => {
     const r = rhombus(triScene(group, size));
@@ -225,25 +247,30 @@ test('fullCell: fillFaces gehört zur Ebene mit Flächen/Auto-Fill/Morph wie son
   assert.equal(fp(ctx), true);
 });
 
-// E2-a (U2): fillFaces = zuerst die Ebenenflächen in der Hintergrundfarbe, darüber die Quellflächen in ihren eigenen Farben (keine Punktabtastung).
+// E2-a (U2): fillFaces = zuerst die Ebenenflächen in der Hintergrundfarbe, darüber (C9) die rahmengeschlossenen Teilkacheln paintFaces, darüber die Quellflächen in ihren eigenen Farben (keine Punktabtastung).
 for (const [name, mk] of [['square', () => scene('square')], ['hex', () => scene('hex')], ['triangle p2', () => scene('triangle')], ['triangle fullCell p3', () => triScene('p3', 1)]]) {
-  test(`E2-a ${name}: Hintergrundflächen zuerst, Quellflächen darüber in eigenen Farben, auch in der Zeichenreihenfolge`, () => {
+  test(`E2-a ${name}: Hintergrundflächen, dann Teilkacheln, dann Quellflächen in eigenen Farben, auch in der Zeichenreihenfolge`, () => {
     const ctx = mk();
     const r = ctx.run(`(()=>{const L=Truchet.state.layer,F=L.fillFaces&&L.fillFaces.faces;if(!F)return null;
-      const q=L.quarterFaces,bg=Truchet.backgroundColorOfBase(),SH=10000000,nq=q.faces.length,nb=F.faces.length-nq;
+      const q=L.quarterFaces,bg=Truchet.backgroundColorOfBase(),SH=10000000,nq=q.faces.length,PF=L.paintFaces?L.paintFaces.faces:[],np=PF.length,nb=F.faces.length-nq-np;
       const mq=new Map(q.nodes.map(n=>[n.id,n])),mf=new Map(F.nodes.map(n=>[n.id,n]));
-      const bgFaces=F.faces.slice(0,nb),srcFaces=F.faces.slice(nb);
+      const bgFaces=F.faces.slice(0,nb),paintF=F.faces.slice(nb,nb+np),srcFaces=F.faces.slice(nb+np);
       const samePoly=srcFaces.every((f,i)=>f.nodeIds.length===q.faces[i].nodeIds.length&&f.nodeIds.every((id,k)=>{const a=mf.get(id),b=mq.get(q.faces[i].nodeIds[k]);return id>=SH&&a&&b&&a.x===b.x&&a.y===b.y;}));
       const seq=(typeof _faceDrawOrderResult==='function'&&_faceDrawOrderResult(F))||F,pos=new Map(seq.faces.map((f,i)=>[f,i]));
-      const lastBg=Math.max(...bgFaces.map(f=>pos.get(f))),firstSrc=Math.min(...srcFaces.map(f=>pos.get(f)));
+      const lastBg=Math.max(...bgFaces.map(f=>pos.get(f))),firstSrc=Math.min(...srcFaces.map(f=>pos.get(f))),firstPaint=Math.min(...paintF.map(f=>pos.get(f))),lastPaint=Math.max(...paintF.map(f=>pos.get(f)));
       return {nb,nq,bgAll:bgFaces.every(f=>f.color===bg),srcColors:srcFaces.every((f,i)=>f.color===q.faces[i].color),samePoly,
-        bgIdsLow:bgFaces.every(f=>f.nodeIds.every(id=>id<SH)),bgFirstInDraw:lastBg<firstSrc,sorted:seq!==F}})()`);
+        bgIdsLow:bgFaces.every(f=>f.nodeIds.every(id=>id<SH)),np,paintIds:paintF.every(f=>f.nodeIds.every(id=>id>=2*SH)),paintColors:paintF.every((f,i)=>f.color===(PF[i].color||bg)),
+        bgFirstInDraw:lastBg<firstSrc,paintBetween:lastBg<firstPaint&&lastPaint<firstSrc,sorted:seq!==F}})()`);
     assert.ok(r, 'fillFaces vorhanden');
     assert.ok(r.nb > 0 && (name === 'square' || r.nq > 0), JSON.stringify(r));   // das Kreuz der Quadrat-Szene hat im Test keine gefärbte Quellfläche (nq 0)
     assert.equal(r.bgAll, true, 'Ebenenflächen tragen die Hintergrundfarbe');
     assert.equal(r.srcColors, true, 'Quellflächen tragen ihre eigenen Farben in Quellreihenfolge');
     assert.equal(r.samePoly, true, 'Quellflächen haben die Punkte der Quellflächen');
     assert.equal(r.bgIdsLow, true);
+    assert.ok(r.np > 0, 'paintFaces vorhanden: ' + r.np);
+    assert.equal(r.paintIds, true, 'Teilkacheln haben eigene Ids (ab 20000000)');
+    assert.equal(r.paintColors, true, 'Teilkacheln tragen ihre Farben aus paintFaces in dessen Reihenfolge');
+    assert.equal(r.paintBetween, true, 'in der Zeichenreihenfolge: Grund, dann Teilkacheln, dann Quellflächen');
     assert.equal(r.bgFirstInDraw, true, 'in der tatsächlichen Zeichenreihenfolge (Task 098) kommen alle Hintergrundflächen vor allen Quellflächen');
   });
 }
