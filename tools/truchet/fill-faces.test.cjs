@@ -163,6 +163,25 @@ test('Hintergrundfarbe (Entscheidung 2, O1): größte Gesamtfläche unter allen 
   assert.equal(bgOf(false), '#aaaaaa', 'nur Rahmenflächen: die größte Gesamtfläche');
 });
 
+// C8: Deckt die Quellflächen-Menge die Ebene schon voll (jede Ebenenfläche hat eine gleiche Quellfläche), bleibt der Füllpass trotzdem aktiv.
+// Vor C8 kehrte completeFillFaces dann mit null zurück: fillPass() war null und der alte Zeichenweg zeichnete die Flächen über die Linien (Linienverlust).
+for (const shape of ['triangle', 'hex']) {   // das Kreuz der Quadrat-Szene hat keine gefärbte Quellfläche: dort ist nichts abzudecken
+  test(`C8 ${shape}: volle Abdeckung durch die Quellflächen: fillPass aktiv, fillFaces nicht null`, () => {
+    const ctx = scene(shape);
+    ctx.run(`(() => {
+      const L = Truchet.state.layer, orig = computeCellFaces;
+      computeCellFaces = function (c, n, a, h, s, o) {
+        if (o && o.autoFill && s && s.outerCorners) return structuredClone({ nodes: L.quarterFaces.nodes, faces: L.quarterFaces.faces });
+        return orig.apply(this, arguments);
+      };
+      try { delete L.fillFaces; Truchet.completeFillFaces(); } finally { computeCellFaces = orig; }
+    })()`);
+    const info = ff(ctx);
+    assert.ok(info && info.faces > 0 && info.ref, shape + ': fillFaces ohne Abkürzung ' + JSON.stringify(info));
+    assert.equal(fp(ctx), true, shape + ': fillPass aktiv');
+  });
+}
+
 // Stufe 1b: Dreieck mit fullCell (Inhalt = Doppelzelle, Raute aus aufrechtem und umgedrehtem Dreieck)
 const rhombus = ctx => ctx.run(`(() => {
   const L = Truchet.state.layer, [A, B, C] = L.outerCorners, ar = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p.x * q.y - q.x * p.y } return Math.abs(a / 2) };

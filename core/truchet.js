@@ -2572,18 +2572,8 @@ function completeFillFaces(){
   if(bg===null)return store(null);                                                             // Basis ohne Rahmenflächen: nichts zu ergänzen
   const own=computeCellFaces(L.connections,L.nodes,null,null,{...faceSheetOverrideOfLayer(L),outerCorners:fillFrame(L)},{autoFill:true});
   if(!own||!own.faces||!own.faces.length)return store(null);
-  const q=L.quarterFaces,src=ffPolys(q).map((P,i)=>({P,area:ffArea(P)})),ownP=ffPolys(own);
-  // Nichts zu ergänzen: jede Fläche der Ebene hat eine Quellfläche (innerer Punkt) und die Quellflächen decken die Ebene (Flächensumme gleich): heutiger Weg.
-  // Die Punktprobe entscheidet nur noch dies, nie mehr eine Farbe.
-  let missing=0,ownSum=0,srcSum=0;
-  ownP.forEach(P=>{
-    if(P.some(p=>!p)){missing++;return;}
-    ownSum+=ffArea(P);
-    const c=innerPoint(P);
-    if(!(c&&src.some(s=>pointInPolygon(c,s.P))))missing++;
-  });
-  src.forEach(s=>srcSum+=s.area);
-  if(missing===0&&own.faces.length===q.faces.length&&Math.abs(ownSum-srcSum)<=1e-6*Math.max(ownSum,1))return store(null);
+  const q=L.quarterFaces;
+  // Auch bei voller Abdeckung durch die Quellflächen bleibt der Füllpass aktiv (C8): fillPass() zeichnet vor den Linien (_fillPassOnly), der alte Weg zeichnete die Flächen über die Linien.
   // Zuerst die Flächen der Ebene in der Hintergrundfarbe, darüber die Quellflächen in ihren eigenen Farben (kein Abtasten, keine Teilfärbung einer Fläche).
   // Die Knoten der Quellflächen bekommen eigene Ids (+10000000), damit beide Gruppen getrennt bleiben. Das Zeichnen (faces.js, Task 098) stellt Flächen eines Ergebnisses nach
   // |area| absteigend um, sobald eine Gruppe eine andere umschließt: die Hintergrundflächen tragen darum eine Sortierfläche weit über jeder Quellfläche (nur zum Ordnen, nie ein Maß).
