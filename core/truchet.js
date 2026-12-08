@@ -1045,7 +1045,7 @@ function centreOf(sheet,source){
   const sized=list=>list.filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
   const faces=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points}))));
   const corner=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,spec:f.spec,points}))));
-  const showing=false;                                                                         // U1: eine nur gefärbte Mitte bestimmt nie die Lösung
+  const showing=true;                                                                          // A1: eine gefärbte Mitte gilt immer als belegt, auch bei Fläche aus (Lösung unabhängig von der Anzeige)
   const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
   // Eine Mitte ohne gefüllte Fläche (und ohne Linie im Innern) ist leer, nicht belegt: es gibt nichts, was verschwinden könnte.
   const fillBelegt=showing&&faces.some(f=>!!f.color)&&colours(faces)!==colours(source.tile.faces);
