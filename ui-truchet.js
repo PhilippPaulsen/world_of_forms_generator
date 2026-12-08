@@ -8,11 +8,39 @@
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12a9 9 0 0 0 9-9m0 18a9 9 0 0 1 9-9"/></svg>';
   let opener, countedEdges, budget = '';
 
-  function change(patch) {
-    Truchet.configure({...patch,useWorker:true});
+  // task 194: the steppers (seed, size, group, orientation) collect their steps in `pending` and apply them ONCE, DEBOUNCE_MS after the last step; the display reads the pending values (cur) at once. Rules: switching on, export, session save, layer change, undo/redo (any control outside the bar) and every immediate control flush first; switching off and Cancel discard.
+  const DEBOUNCE_MS = 200, SLOW_MS = 2000;
+  let pending = null, pendingTimer = 0;
+  const cur = () => pending && Truchet.state ? {...Truchet.state, ...pending} : Truchet.state;
+  function flush() {
+    clearTimeout(pendingTimer); pendingTimer = 0;
+    if (!pending) return;
+    const patch = pending; pending = null;
+    if (!Truchet.state) { sync(); return; }
+    try { Truchet.configure({...patch,useWorker:true}); redraw(); }
+    finally { sync(); }   // a rejected patch: the display jumps back to the real state
+  }
+  function discard() {
+    clearTimeout(pendingTimer); pendingTimer = 0;
+    if (pending) { pending = null; sync(); }
+  }
+  function change(patch, defer) {
+    if (defer && Truchet.state) {
+      pending = {...pending, ...patch};
+      clearTimeout(pendingTimer); pendingTimer = setTimeout(flush, DEBOUNCE_MS);
+      sync();
+      return;
+    }
+    const merged = {...pending, ...patch}; pending = null;
+    clearTimeout(pendingTimer); pendingTimer = 0;
+    Truchet.configure({...merged,useWorker:true});
     redraw();
   }
-  element('cancel').addEventListener('click',()=>Truchet.cancel());
+  // Every control outside the bar's steppers flushes before it acts (capture phase: before the control's own handler).
+  const flushOutside = e => { if (pending && !(e.target instanceof Element && e.target.closest('#truchet-bar'))) flush(); };
+  for (const type of ['pointerdown', 'keydown', 'click', 'change']) document.addEventListener(type, flushOutside, true);
+  window.TruchetUI = {flush, discard, hasPending: () => !!pending};
+  element('cancel').addEventListener('click',()=>{discard();Truchet.cancel();});
   let lastAxis='';
   const families=()=>currentShape==='triangle'?Truchet.triangleFamilies:currentShape==='hex'?Truchet.hexFamilies:Truchet.squareOrientations;
   const isImpossible=reason=>['even','fixed','diagonal','seam','composition'].includes(reason);
@@ -29,18 +57,18 @@
     return ordered.find(id=>reason(id)==='ok')||ordered.find(id=>!isImpossible(reason(id)))||ordered[0];
   }
   function hexReason(code){return ({limit:'truchet.hexSearchLimit',composition:'truchet.hexComposition',seam:'truchet.hexSeam',capacity:'truchet.hexCapacity'})[code]||reasons[code]||'truchet.unverified';}
-  function selectFamily(family){
-    const id=best(family,lastAxis);
+  function selectFamily(family,defer){
+    const id=best(family,lastAxis), s=cur();
     if(id.includes('_'))lastAxis=id.split('_')[1];
-    change(currentShape==='triangle'?{group:id,triangleSize:Truchet.state.triangleSize||1}:currentShape==='hex'?{group:id,hexSize:Truchet.state.hexSize||1}:{group:id,quarterSize:Truchet.state.quarterSize||2});
+    change(currentShape==='triangle'?{group:id,triangleSize:s.triangleSize||1}:currentShape==='hex'?{group:id,hexSize:s.hexSize||1}:{group:id,quarterSize:s.quarterSize||2},defer);
   }
-  function selectAxis(axis){
+  function selectAxis(axis,defer){
     lastAxis=axis;
-    change({group:makeId(Truchet.state.group.split('_')[0],axis)});
+    change({group:makeId(cur().group.split('_')[0],axis)},defer);
   }
   // nextOf: the value a step would select (null: no other value to step to); apply: selects it; step: both. The steppers ask nextOf (UI.stepper compute), apply runs after the step.
   function nextOf(direction,axis=false){
-    const current=Truchet.state;
+    const current=cur();
     if(!current)return null;
     const square=currentShape==='square'||currentShape==='hex'&&current.hexSize||currentShape==='triangle'&&current.triangleSize, [family,orientation='']=current.group.split('_');
     const choices=axis?families()[family]:square?Object.keys(families()):Truchet.lists[currentShape];
@@ -51,7 +79,7 @@
     return {axis,square:!!square,value:next};
   }
   function apply(target){
-    if(target.axis)selectAxis(target.value);else if(target.square)selectFamily(target.value);else change({group:target.value});
+    if(target.axis)selectAxis(target.value,true);else if(target.square)selectFamily(target.value,true);else change({group:target.value},true);
   }
   function step(direction,axis=false){
     const target=nextOf(direction,axis);
@@ -169,8 +197,8 @@
   element('size').addEventListener('change', () => {
     const field=element('size'), value=field.valueAsNumber;
     const key=currentShape==='triangle'?'triangleSize':currentShape==='hex'?'hexSize':'quarterSize';
-    if(Number.isSafeInteger(value)&&value>=(currentShape==='square'?2:1))change({[key]:value});
-    field.value=Truchet.state[key];
+    if(Number.isSafeInteger(value)&&value>=(currentShape==='square'?2:1))change({[key]:value},true);
+    field.value=cur()[key];
   });
   // Masche: UI.stepper around the hidden number carrier #truchet-size (its change handler above is unchanged); the display span shows the value.
   const sizeStepper=UI.stepper(element('size-stepper'),{input:element('size'),noTyping:true,keyEl:element('size-display'),compute:dir=>{
@@ -178,23 +206,23 @@
     let cur=field.valueAsNumber; if(!Number.isFinite(cur))cur=min;
     return cur+dir<min?{to:null,reason:UI.t('common.atMin')}:{to:cur+dir};
   }});
-  element('match').addEventListener('click',()=>{ if(Truchet.state)change({free:!Truchet.state.free}); });
+  element('match').addEventListener('click',()=>{ if(Truchet.state)change({free:!cur().free}); });
   toggle.innerHTML = icon;
-  function applySeed() {
+  function applySeed(immediate) {
     if (!Truchet.state) return;
     const value = seed.valueAsNumber;
-    if (Number.isSafeInteger(value) && value !== Truchet.state.seed) change({seed:value});
-    seed.value = Truchet.state.seed;
+    if (Number.isSafeInteger(value) && value !== cur().seed) change({seed:value}, immediate !== true);
+    seed.value = cur().seed;
   }
-  seed.addEventListener('change', applySeed);
+  seed.addEventListener('change', () => applySeed());
   seed.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    applySeed();
+    applySeed(true);
   });
   // Seed: the typable number field inside a stepper (+-1, hold repeats). applySeed is registered FIRST, so it sees the raw typed text; the stepper's own change listener runs after it.
   UI.stepper(element('seed-stepper'),{input:seed,step:1,min:-Number.MAX_SAFE_INTEGER,max:Number.MAX_SAFE_INTEGER,noTyping:false,readonly:false});
-  toggle.addEventListener('click', () => { change({enabled:false}); opener?.focus(); });
+  toggle.addEventListener('click', () => { discard(); change({enabled:false}); opener?.focus(); });
   bar.addEventListener('keydown', e => {
     if (e.key === 'Escape') opener?.focus();
   });
@@ -231,8 +259,16 @@
     }
     return count;
   }
+  // task 194: a computation that runs longer than SLOW_MS gets a hint (no percentage: the worker only reports phase names). The timer is cleared at a result, a cancel, an error and a new attempt.
+  let slowTimer = 0, slowAttempt = null, slow = false;
+  function slowTrack(state, running) {
+    if (!running) { clearTimeout(slowTimer); slowTimer = 0; slowAttempt = null; slow = false; return; }
+    if (slowAttempt !== state.attempt) { clearTimeout(slowTimer); slow = false; slowAttempt = state.attempt; slowTimer = 0; }
+    if (!slow && !slowTimer) slowTimer = setTimeout(() => { slowTimer = 0; slow = true; sync(); }, SLOW_MS);
+  }
   function sync() {
-    const state = Truchet.state;
+    const real = Truchet.state;
+    const state = cur();
     const paused = !!state && spatialMorph.enabled;
     for (const morph of document.querySelectorAll('.lt-morph')) {
       let b = morph.nextElementSibling;
@@ -251,7 +287,7 @@
       b.setAttribute('aria-expanded', String(!!state));
     }
     bar.hidden = !state;
-    if (!state) return;
+    if (!state) { slowTrack(null, false); return; }
     UI.name(element('prev'), UI.t('truchet.prev'));
     UI.name(element('next'), UI.t('truchet.next'));
     UI.name(element('cancel'), UI.t('truchet.cancel'));
@@ -296,7 +332,7 @@
     match.classList.toggle('active', closed);
     if (match.getAttribute('aria-label') !== matchName) match.setAttribute('aria-label', matchName);
     if (match.getAttribute('title') !== matchTitle) match.setAttribute('title', matchTitle);
-    const detected=quarter && !state.phase && !paused && !state.error && state.layer?.quarterResult?.variant;
+    const detected=quarter && !pending && !state.phase && !paused && !state.error && state.layer?.quarterResult?.variant;
     const [family,axis]=state.group.split('_');
     const choices=element('choices'),orientation=element('orientation');
     const setText=(e,t)=>{if(e.textContent!==t)e.textContent=t;};
@@ -336,7 +372,8 @@
     let message = '', quiet = false;
     const phaseText={prepare:'truchet.prepare',catalogue:'truchet.catalogue',search:'truchet.search',cancelled:'truchet.cancelled'};
     element('cancel').classList.toggle('is-idle',!state.phase||state.phase==='cancelled');
-    if (!paused && phaseText[state.phase]) message=UI.t(phaseText[state.phase]);
+    slowTrack(real, !!real && !paused && !!real.phase && real.phase !== 'cancelled');
+    if (!paused && phaseText[state.phase]) message=UI.t(phaseText[state.phase])+(slow&&state.phase!=='cancelled'?' · '+UI.t('truchet.slow'):'');
     else if (paused) message = UI.t('truchet.pause');
     else if ((triangle||hex) && state.error) message=UI.t(hexReason(state.error));
     else if (quarter && state.error==='composition') message=UI.t('truchet.composition');

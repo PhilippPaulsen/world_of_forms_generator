@@ -615,6 +615,7 @@
     'truchet.prepare': { de: 'Motiv wird vorbereitet …', en: 'Preparing motif …' },
     'truchet.catalogue': { de: 'Orientierungen werden geprüft …', en: 'Checking orientations …' },
     'truchet.search': { de: 'Belegungen und Symmetrien werden geprüft …', en: 'Checking arrangements and symmetries …' },
+    'truchet.slow': { de: 'dauert länger – Abbrechen ist möglich', en: 'taking longer – Cancel is possible' },
     'truchet.cancelled': { de: 'Suche abgebrochen', en: 'Search cancelled' },
     'truchet.syncFallback': { de: 'Worker nicht verfügbar. Suche auf dem Hauptthread.', en: 'Worker unavailable. Searching on the main thread.' },
     'truchet.hexSearchLimit': { de: 'Nicht nachgewiesen: Die Suche konnte die vorrangige Stufe innerhalb des Rechenbudgets nicht entscheiden.', en: 'Unverified: the search budget was reached before the higher-priority stage could be decided.' },
