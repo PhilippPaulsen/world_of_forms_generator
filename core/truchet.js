@@ -2641,6 +2641,12 @@ function fillPass(){
 function completeFillSafe(){try{completeFillFaces();}catch(e){if(state&&state.layer)delete state.layer.fillFaces;}}
 function syncLayer(){
   if(!state)return;
+  // C10: Ein Größenwechsel (_resizeDo in core/state.js) legt jede Ebene als neues Objekt an (Object.assign mit gleicher trailOps-Referenz).
+  // Die Truchet-Ebene wird auf diesen Klon umgehängt; die Lösung läuft dann in den Klon und das alte Objekt wird nicht noch einmal eingehängt.
+  if(state.layer && !additionalLayers.includes(state.layer)){
+    const twin=additionalLayers.find(l=>l.isTruchet && l!==state.layer && l.trailOps===state.layer.trailOps);
+    if(twin)state.layer=twin;
+  }
   const sheet=sourceSheet();
   if (sheet.shape === 'square' && state.quarterOnSquare) state.quarterSize ??= 2;
   const hex=sheet.shape==='hex' && (state.quarterOnSquare || state.hexSize);
