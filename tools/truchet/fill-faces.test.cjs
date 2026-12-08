@@ -227,3 +227,36 @@ for (const [name, mk] of [['square', () => scene('square')], ['hex', () => scene
     assert.equal(r.bgFirstInDraw, true, 'in der tatsächlichen Zeichenreihenfolge (Task 098) kommen alle Hintergrundflächen vor allen Quellflächen');
   });
 }
+
+// U1: Die Lösung (Linien, Variante) hängt weder von der Flächenfüllung noch von der Linien-Anzeige ab. Plan: reports/truchet-u1-plan.md.
+// Vier Zustände je Szene: Fläche an/aus × Linien an/aus. Vor U1 unterschieden sich Dreieck p3 (Fläche) und Quadrat p1 (Linien).
+function solutionIn(shape, F, L, cfg) {
+  let ctx;
+  if (shape === 'square') {
+    ctx = load(world('square', 3, 4, 'none'));
+    ctx.run('connections = [[2,5],[4,5],[5,6],[5,8]]');
+  } else {
+    const f = JSON.parse(fs.readFileSync(path.join(FIX, 'i-t4-' + shape + '-drehling.json'), 'utf8')), m = f.meta;
+    ctx = load(world(m.shapeType, m.grid.ordnung, m.shapeSizeFactor, m.symmetryMode));
+    ctx.run('connections = ' + JSON.stringify(f.geometry.edges));
+  }
+  ctx.run(`showFaces = ${F}; baseAutoFill = true; lineStyle.visible = ${L}`);
+  ctx.run('Truchet.configure(' + JSON.stringify({ quarterOnSquare: true, ...cfg }) + ')');
+  assert.equal(ctx.get('Truchet.state.error'), '', shape + JSON.stringify(cfg));
+  return ctx.run(`(()=>{const L=Truchet.state.layer,m=new Map(L.nodes.map(n=>[n.id,n]));
+    return JSON.stringify([L.quarterResult&&L.quarterResult.variant,L.connections.map(e=>e.map(i=>Math.round(m.get(i).x*100)+','+Math.round(m.get(i).y*100)).sort()).sort()])})()`);
+}
+const U1_CASES = [
+  ['triangle', { group: 'p3', triangleSize: 1, free: true, seed: 2 }],   // fullCell: heute hing die Lösung an der Fläche
+  ['triangle', { group: 'p2', triangleSize: 1, free: true, seed: 2 }],
+  ['hex', { group: 'p3', hexSize: 1, free: true }],
+  ['square', { group: 'p1', quarterSize: 2 }],                          // heute hing die Variante an den Linien
+];
+for (const [shape, cfg] of U1_CASES) {
+  test(`U1 ${shape} ${cfg.group}: Lösung gleich bei Fläche an/aus und Linien an/aus`, () => {
+    const ref = solutionIn(shape, false, true, cfg);
+    for (const [F, L] of [[true, true], [true, false], [false, false]]) {
+      assert.equal(solutionIn(shape, F, L, cfg), ref, `Fläche ${F ? 'an' : 'aus'}, Linien ${L ? 'an' : 'aus'}`);
+    }
+  });
+}

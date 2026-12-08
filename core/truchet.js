@@ -766,8 +766,9 @@ function composeTiles(tile,states,size){
   // Die Basis wiederholt sich alle zwei Kacheln. Die gemeinsame Periode verdoppelt
   // sich bei ungeradem M. Deckungsgleiche Basislinien zählen geometrisch nur einmal.
   const period=size%2?size*2:size,ids=[];
-  const linesOn=typeof lineStyle==='undefined'||lineStyle.visible;
-  const fillsOn=typeof showFaces!=='undefined'&&showFaces;
+  // U1: Die Lösung hängt weder von der Flächenfüllung noch von der Linien-Anzeige ab (immer die Lösung "Fläche aus, Linien an"); die Füllung färbt sie nur ein.
+  const linesOn=true;
+  const fillsOn=false;
   const images=[],keys=new Map();
   function remember(shape){
     const key=JSON.stringify([signature(shape.edges),shape.faces.map(f=>[f.color,signature(boundary(f.points))])]);
@@ -1020,7 +1021,7 @@ function hexSource(sheet){
     return source.faces.map(f=>({color:f.color,spec:f.colorSpec,points:f.nodeIds.map(id=>real.get(id))}));
   }
   const motifFaces=resolveFaces(false);
-  const sourceFaces=showFaces&&baseAutoFill?resolveFaces(true):motifFaces;
+  const sourceFaces=motifFaces;                                                                 // U1: kein Rahmen in der Lösungssuche
   const cut=(edges,faces)=>({edges:uniqueEdges(edges.map(e=>cutLine(e,triBounds)).filter(Boolean)),
     faces:faces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,points})))});
   return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix,motifFaces};
@@ -1044,7 +1045,7 @@ function centreOf(sheet,source){
   const sized=list=>list.filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
   const faces=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points}))));
   const corner=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,spec:f.spec,points}))));
-  const showing=typeof showFaces!=='undefined'&&showFaces;
+  const showing=false;                                                                         // U1: eine nur gefärbte Mitte bestimmt nie die Lösung
   const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
   // Eine Mitte ohne gefüllte Fläche (und ohne Linie im Innern) ist leer, nicht belegt: es gibt nichts, was verschwinden könnte.
   const fillBelegt=showing&&faces.some(f=>!!f.color)&&colours(faces)!==colours(source.tile.faces);
@@ -1282,7 +1283,7 @@ function trianglePaint(source,states,sites,frameOf){
     if(!frames.has(frameKey)){
       const into=p=>affine(p,frame);
       const base=source.cut(source.lines.map(e=>e.map(into)),
-        (showFaces?source.sourceFaces:[]).map(f=>({color:f.color,points:f.points.map(into)})));
+        [].map(f=>({color:f.color,points:f.points.map(into)})));                                // U1: keine Basisflächen in der Lösungssuche
       const key=baseKey(base);
       if(!lookup.has(key)){lookup.set(key,localImages.length);localImages.push([]);baseImages.push(base);}
       frames.set(frameKey,lookup.get(key));
@@ -1291,7 +1292,7 @@ function trianglePaint(source,states,sites,frameOf){
   });
   function pieces(i,k){
     const j=ids[i];
-    return localImages[j][k]??=paintHex(baseImages[j],states[k],lineStyle.visible);
+    return localImages[j][k]??=paintHex(baseImages[j],states[k],true);
   }
   function svgPieces(i,k){
     const drawn=pieces(i,k);
@@ -2431,7 +2432,7 @@ function startWorker(sheet,size,geometryKey,key){
   if(typeof Worker==='undefined'||location.protocol==='file:')return scheduleFallback(owner,key);
   if(size){
     const faces=[motifFacesOf(sheet,false)];
-    if(sheet.shape!=='square'&&showFaces&&baseAutoFill)faces.push(motifFacesOf(sheet,true));
+    // U1: kein Rahmen-Schnappschuss mehr (die Lösung liest nur die Flächen ohne Rahmen)
     sheet.faceSnapshot=faces;
     if(sheet.shape==='triangle'&&typeof facePaletteFor==='function')sheet.paletteOverrides=[...facePaletteFor('base').overrides.keys()];
   }
@@ -2614,7 +2615,7 @@ function syncLayer(){
     stopWorker();state.phase='';park();state.error='curve';state.attempt=null;return;
   }
   const baseKey=sourceKey(sheet)+'|'+state.group+'|'+state.seed;
-  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,showFaces,lineStyle.visible,(hex||triangle)&&baseAutoFill,[...faceAssignmentsFor('base')]]);
+  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,[...faceAssignmentsFor('base')]]);   // U1: ohne showFaces, lineStyle.visible, baseAutoFill
   const key=size ? baseKey+'|'+geometryKey+'|'+!!state.free : baseKey;
   if(state.attempt!==key){
     stopWorker();state.phase='';state.attempt=key;
