@@ -14,7 +14,7 @@ try { execFileSync('git', ['rev-parse', '--verify', '--quiet', BASE + '^{commit}
 
 console.log('== the five files ==');
 check('exactly these five files carry hunks', JSON.stringify(Object.keys(N.HUNKS).sort()) === JSON.stringify(FILES.slice().sort()), Object.keys(N.HUNKS).join(', '));
-check('the hunk counts are 8 / 2 / 2 / 4 / 6 (a changed count means the pairs were re-derived: say so in the commit)', FILES.map(f => N.HUNKS[f].length).join(' / ') === '8 / 2 / 2 / 4 / 6', FILES.map(f => N.HUNKS[f].length).join(' / '));
+check('the hunk counts are 13 / 2 / 2 / 4 / 6 (a changed count means the pairs were re-derived: say so in the commit; stage 2 of the Truchet areas added five to core/tiling.js)', FILES.map(f => N.HUNKS[f].length).join(' / ') === '13 / 2 / 2 / 4 / 6', FILES.map(f => N.HUNKS[f].length).join(' / '));
 if (!git) check('the base commit ' + BASE + ' is not available here: the byte comparison is SKIPPED', true);
 else {
     for (const f of FILES) {

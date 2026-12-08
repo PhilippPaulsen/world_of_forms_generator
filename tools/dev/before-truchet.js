@@ -34,6 +34,21 @@ const HUNKS = {
         // tileTriangle: its loop skips the down triangle for such a layer (R)
         { a: "            if (fullCell) continue;\n            const centerDown",
           b: "            const centerDown" },
+        // Truchet area fill pass (stage 2): the module flag and the layer override helper
+        { a: "// Truchet area fill pass (stage 2): while true, drawShapeCell() draws nothing (the independent layer pass then draws only the face fills).\nlet _fillPassOnly = false;\n// The `override` of an additional layer's independent tile pass (one place for the layer pass and the fill pass).\nfunction _layerOverride(layer) {\n    return { outerCorners: layer.outerCorners, centroid: layer.centroid, connections: layer._morphConnections || layer.connections, nodes: layer._morphNodes || layer.nodes, offsetX: layer.offsetX, offsetY: layer.offsetY, rotation: layer.rotation, shape: layer.shape, symmetryMode: layer.symmetryMode };\n}\n\n",
+          b: "" },
+        // Truchet area fill pass: the fill pass handle, the base draws no face fills while it runs (_drawTessellationCore)
+        { a: "    // Truchet area fill pass: with a complete Truchet layer (Truchet.fillPass(), null otherwise = every path below byte for byte as before) the layer's own faces are drawn first,\n    // before ALL lines, and the base draws no face fills (they are in the layer's faces: its background faces and the base colours under them).\n    const fillPass = typeof Truchet !== 'undefined' ? Truchet.fillPass() : null;\n    const cellFaces = (!fillPass && showFaces",
+          b: "    const cellFaces = (showFaces" },
+        // Truchet area fill pass: the layer's faces are drawn first, before all lines (_drawTessellationCore)
+        { a: "    if (fillPass) {\n        if (layerCellFaces) layerCellFaces.delete(fillPass.index);\n        _fillPassOnly = true;\n        try { tileFor(fillPass.layer.shape)(fillPass.faces, null, _layerOverride(fillPass.layer)); } finally { _fillPassOnly = false; }\n    }\n",
+          b: "" },
+        // Truchet area fill pass: the independent layer pass takes the shared override helper (_drawTessellationCore)
+        { a: "        const override = _layerOverride(layer);",
+          b: "        const override = { outerCorners: layer.outerCorners, centroid: layer.centroid, connections: layer._morphConnections || layer.connections, nodes: layer._morphNodes || layer.nodes, offsetX: layer.offsetX, offsetY: layer.offsetY, rotation: layer.rotation, shape: layer.shape, symmetryMode: layer.symmetryMode };" },
+        // Truchet area fill pass: drawShapeCell draws nothing during the fill pass
+        { a: "    if (_fillPassOnly) return;   // Truchet area fill pass: faces only, the lines come later\n",
+          b: "" },
     ],
     "core/export.js": [
         // generateSVGString: the view shift group opens (N3)

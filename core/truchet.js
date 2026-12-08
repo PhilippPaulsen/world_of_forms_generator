@@ -405,12 +405,29 @@ function quarterAsset(sheet) {
   const sourceFaces=base.faces.map(f=>({points:f.nodeIds.map(id=>real.get(id)),color:f.color}));
   const faces=sourceFaces.flatMap(f=>cutPolygon(f.points).map(points=>({points,color:f.color})));
   if(!edges.length&&!faces.length)throw Error('empty');
-  return {edges,faces,lines,sourceFaces};
+  let paint=null;
+  try{
+    const rb=motifFacesOf(sheet,true),real2=new Map(nodes);
+    const ringE=[[point(-1n,-1n,1n),point(1n,-1n,1n)],[point(1n,-1n,1n),point(1n,1n,1n)],[point(1n,1n,1n),point(-1n,1n,1n)],[point(-1n,1n,1n),point(-1n,-1n,1n)]];
+    const carriers=[...lines,...ringE],num2=carriers.map(e=>e.map(unit));
+    for(const n of rb.nodes){
+      if(real2.has(n.id))continue;
+      const xy=uv(n),on=[];
+      for(let i=0;i<carriers.length;i++){const [a,b]=num2[i],d=minus(b,a);if(Math.abs(cross(minus(xy,a),d))<1e-10*Math.hypot(...d))on.push(i);}
+      let p;for(const i of on.slice(1)){p=intersect(vectorProduct(...carriers[on[0]]),vectorProduct(...carriers[i]));if(p)break;}
+      real2.set(n.id,p||recordedPoint(n));
+    }
+    paint=rb.faces.flatMap(f=>cutPolygon(f.nodeIds.map(id=>real2.get(id))).map(points=>({points,color:f.color})));
+  }catch(e){paint=null;}
+  return {edges,faces,lines,sourceFaces,paint};
 }
 function turnTile(tile,op){
   const turn=p=>affine(p,op);
-  return {edges:tile.edges.map(e=>e.map(turn)),faces:tile.faces.map(f=>({color:f.color,points:f.points.map(turn)}))};
+  const t={edges:tile.edges.map(e=>e.map(turn)),faces:tile.faces.map(f=>({color:f.color,points:f.points.map(turn)}))};
+  if(tile.paint)t.paint=tile.paint.map(f=>({color:f.color,points:f.points.map(turn)}));
+  return t;
 }
+const bare=t=>({edges:t.edges,faces:t.faces});
 function tileKey(tile){
   return JSON.stringify([signature(tile.edges),tile.faces.map(f=>[f.color,signature(boundary(f.points))]).sort()]);
 }
@@ -422,7 +439,7 @@ function tileStates(tile){
     if(!lookup.has(key)){lookup.set(key,states.length);states.push(image);}
   }
   for(const s of states){
-    s.turns=d4.map(op=>lookup.get(tileKey(turnTile(s,op))));
+    s.turns=d4.map(op=>lookup.get(tileKey(turnTile(bare(s),op))));
     const sides=Array.from({length:4},()=>[]),corners=new Set();
     for(const [x,y,w] of s.edges.flat()){
       const horizontal=x===-w||x===w,vertical=y===-w||y===w;
@@ -766,8 +783,9 @@ function composeTiles(tile,states,size){
   // Die Basis wiederholt sich alle zwei Kacheln. Die gemeinsame Periode verdoppelt
   // sich bei ungeradem M. Deckungsgleiche Basislinien zählen geometrisch nur einmal.
   const period=size%2?size*2:size,ids=[];
-  const linesOn=typeof lineStyle==='undefined'||lineStyle.visible;
-  const fillsOn=typeof showFaces!=='undefined'&&showFaces;
+  // U1: Die Lösung hängt weder von der Flächenfüllung noch von der Linien-Anzeige ab (immer die Lösung "Fläche aus, Linien an"); die Füllung färbt sie nur ein.
+  const linesOn=true;
+  const fillsOn=false;
   const images=[],keys=new Map();
   function remember(shape){
     const key=JSON.stringify([signature(shape.edges),shape.faces.map(f=>[f.color,signature(boundary(f.points))])]);
@@ -881,6 +899,7 @@ function quarterWriting(sheet,states,board,size){
     factor,gridSpec,'square',sheet.canvasW,sheet.canvasH);
   const [origin,right,,below]=grid.outerCorners;
   const known=new Map(),vertices=new Map(),faceData={nodes:[],faces:[]},pairs=new Map();
+  const paintData={nodes:[],faces:[]},pverts=new Map();let paintAll=true;
   const regularNodeCount=grid.nodes.length;
   for(const n of buildGridNodes(gridSpec)){
     const p=point(BigInt(n.u6)*BigInt(2*size),BigInt(n.v6)*BigInt(2*size),BigInt(6*order));
@@ -918,10 +937,16 @@ function quarterWriting(sheet,states,board,size){
       const area=Math.abs(boundary(face.points.map(unit)).reduce((sum,[a,b])=>sum+cross(a,b),0))/8;
       faceData.faces.push({nodeIds:points.map(vertex),area,color:face.color});
     }
+    if(states[k].paint)for(const face of states[k].paint){
+      const points=face.points.map(place);
+      const area=Math.abs(boundary(face.points.map(unit)).reduce((sum,[a,b])=>sum+cross(a,b),0))/8;
+      const ids=points.map(p=>{const key=p.join();if(!pverts.has(key)){const id=paintData.nodes.length;paintData.nodes.push({id,...coordinate(p)});pverts.set(key,id);}return pverts.get(key);});
+      paintData.faces.push({nodeIds:ids,area,color:face.color});
+    }else paintAll=false;
   });
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'square',shapeSizeFactor:factor,
     rotation:0,offsetX:0,offsetY:0,symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,
-    quarterFaces:faceData,connections:[...pairs.values()],redoStack:[]};
+    quarterFaces:faceData,connections:[...pairs.values()],redoStack:[],...(paintAll&&paintData.faces.length?{paintFaces:paintData}:{})};
 }
 function quarterProblem(sheet,size){
   if(!Number.isSafeInteger(size)||size<2)throw Error('parameter');
@@ -1020,10 +1045,12 @@ function hexSource(sheet){
     return source.faces.map(f=>({color:f.color,spec:f.colorSpec,points:f.nodeIds.map(id=>real.get(id))}));
   }
   const motifFaces=resolveFaces(false);
-  const sourceFaces=showFaces&&baseAutoFill?resolveFaces(true):motifFaces;
+  let ringFaces=null;try{ringFaces=resolveFaces(true);}catch(e){ringFaces=null;}
+  const sourceFaces=motifFaces;                                                                 // U1: kein Rahmen in der Lösungssuche
   const cut=(edges,faces)=>({edges:uniqueEdges(edges.map(e=>cutLine(e,triBounds)).filter(Boolean)),
     faces:faces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,points})))});
-  return {tile:cut(lines,motifFaces),lines,sourceFaces,cut,pix,motifFaces};
+  const tile0=cut(lines,motifFaces);if(ringFaces)tile0.paint=cut(lines,ringFaces).faces;
+  return {tile:tile0,lines,sourceFaces,cut,pix,motifFaces,ringFaces};
 }
 // C2: Mitte der Ausgangsmasche (Down-Teildreieck) und ihr Verhältnis zur Eck-Kachel. Ergebnis je Aufruf; die Lösung liest status und tile.
 // belegt = Linie im offenen Innern der Mitte, oder (bei sichtbaren Flächen) Mitte-Farbmenge ≠ Eck-Farbmenge bei mindestens einer aktiv gefärbten Fläche
@@ -1044,11 +1071,12 @@ function centreOf(sheet,source){
   const sized=list=>list.filter(f=>{const q=f.points.map(unit);let a=0;for(let i=0;i<q.length;i++){const [x,y]=q[i],[u,v]=q[(i+1)%q.length];a+=x*v-u*y;}return Math.abs(a)/2>1e-9;});
   const faces=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,spec:f.spec,points}))));
   const corner=sized(source.motifFaces.flatMap(f=>cutPolygon(f.points,triBounds).map(points=>({color:f.color,spec:f.spec,points}))));
-  const showing=typeof showFaces!=='undefined'&&showFaces;
+  const showing=true;                                                                          // A1: eine gefärbte Mitte gilt immer als belegt, auch bei Fläche aus (Lösung unabhängig von der Anzeige)
   const colours=list=>[...new Set(list.map(f=>f.color))].sort().join('|');
   // Eine Mitte ohne gefüllte Fläche (und ohne Linie im Innern) ist leer, nicht belegt: es gibt nichts, was verschwinden könnte.
   const fillBelegt=showing&&faces.some(f=>!!f.color)&&colours(faces)!==colours(source.tile.faces);
-  const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points}))},triCenterTurn);
+  const paintMid=source.ringFaces?sized(source.ringFaces.flatMap(f=>cutPolygon(f.points,sides).map(points=>({color:f.color,points})))):null;
+  const tileDown=turnTile({edges:pieces,faces:faces.map(f=>({color:f.color,points:f.points})),...(paintMid?{paint:paintMid}:{})},triCenterTurn);
   const up=source.tile,orbit=new Set([tileKey(up),...triMaps.map(op=>tileKey(turnTile(up,op)))]);
   const equal=orbit.has(tileKey(tileDown));
   const unbelegt=interiorLines===0&&!fillBelegt;
@@ -1162,7 +1190,7 @@ function hexTileStates(tile,more){
     }
   }
   for(const s of states){
-    s.turns=triMaps.map(op=>lookup.get(tileKey(turnTile(s,op))));
+    s.turns=triMaps.map(op=>lookup.get(tileKey(turnTile(bare(s),op))));
     s.signs=triVerts.map(()=>[]);s.cornerEnds=new Set();
     for(const p of s.edges.flat()){
       const [x,y,w]=p;
@@ -1282,7 +1310,7 @@ function trianglePaint(source,states,sites,frameOf){
     if(!frames.has(frameKey)){
       const into=p=>affine(p,frame);
       const base=source.cut(source.lines.map(e=>e.map(into)),
-        (showFaces?source.sourceFaces:[]).map(f=>({color:f.color,points:f.points.map(into)})));
+        [].map(f=>({color:f.color,points:f.points.map(into)})));                                // U1: keine Basisflächen in der Lösungssuche
       const key=baseKey(base);
       if(!lookup.has(key)){lookup.set(key,localImages.length);localImages.push([]);baseImages.push(base);}
       frames.set(frameKey,lookup.get(key));
@@ -1291,7 +1319,7 @@ function trianglePaint(source,states,sites,frameOf){
   });
   function pieces(i,k){
     const j=ids[i];
-    return localImages[j][k]??=paintHex(baseImages[j],states[k],lineStyle.visible);
+    return localImages[j][k]??=paintHex(baseImages[j],states[k],true);
   }
   function svgPieces(i,k){
     const drawn=pieces(i,k);
@@ -1721,6 +1749,7 @@ function hexWrite(sheet,problem,solution){
   const gridSpec=n===1?{...sheet.gridSpec}:gridSpecForOrdnung('hex',sheet.gridSpec.ordnung*n,sheet.gridSpec.lage);
   const grid=layerGridForSpec(sheet.outerCorners,sheet.centroid,'hex',sheet.shapeSizeFactor,factor,gridSpec,'hex',sheet.canvasW,sheet.canvasH);
   const regular=grid.nodes.length,known=new Map(),vertices=new Map(),faces={nodes:[],faces:[]},edges=new Map();
+  const paintData={nodes:[],faces:[]},pverts=new Map();let paintAll=true;
   const seams=hexSeamLines(n);
   for(const g of buildGridNodes(gridSpec)){
     known.set(point(-BigInt(n*g.u6),BigInt(n*(g.u6+g.v6)),BigInt(6*gridSpec.ordnung)).join(),g.id);
@@ -1757,10 +1786,16 @@ function hexWrite(sheet,problem,solution){
       const area=Math.abs(boundary(coords).reduce((sum,[a,b])=>sum+(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),0))/2;
       faces.faces.push({nodeIds:ids,color:f.color,area});
     }
+    if(data.paint)for(const f of data.paint){
+      const ids=f.points.map(q=>{const key=q.join();if(!pverts.has(key)){const id=paintData.nodes.length;paintData.nodes.push({id,...source.pix(q)});pverts.set(key,id);}return pverts.get(key);});
+      const coords=ids.map(id=>paintData.nodes[id]),o=coords[0];
+      const area=Math.abs(boundary(coords).reduce((sum,[a,b])=>sum+(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),0))/2;
+      paintData.faces.push({nodeIds:ids,color:f.color,area});
+    }else paintAll=false;
   }
   seams.write(writeEdge);
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'hex',shapeSizeFactor:factor,rotation:0,offsetX:0,offsetY:0,
-    symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:ops};
+    symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:ops,...(paintAll&&paintData.faces.length?{paintFaces:paintData}:{})};
 }
 function hexImageType(problem,solution){
   const n=problem.n;
@@ -2175,6 +2210,7 @@ function compileTriangle(sheet,id,seed,size,free,problem0=triangleProblem(sheet,
   const nBig=BigInt(n),den=BigInt(6*gridSpec.ordnung);
   const known=new Map(buildGridNodes(gridSpec).map(g=>[point(nBig*BigInt(g.u6),nBig*BigInt(g.v6),den).join(),g.id]));
   const regular=grid.nodes.length,faces={nodes:[],faces:[]},vertices=new Map(),edges=new Map();
+  const paintData={nodes:[],faces:[]},pverts=new Map();let paintAll=true;
   function node(q){
     const k=q.join();
     if(!known.has(k)){
@@ -2203,10 +2239,16 @@ function compileTriangle(sheet,id,seed,size,free,problem0=triangleProblem(sheet,
       const area=Math.abs(boundary(coords).reduce((sum,[a,b])=>sum+cross([a.x-o.x,a.y-o.y],[b.x-o.x,b.y-o.y]),0))/2;
       faces.faces.push({nodeIds:ids,color:f.color,area});
     }
+    if(tile.paint)for(const f of tile.paint){
+      const ids=f.points.map(q=>{const k=q.join();if(!pverts.has(k)){const id=paintData.nodes.length;paintData.nodes.push({id,...pix(q)});pverts.set(k,id);}return pverts.get(k);});
+      const coords=ids.map(id=>paintData.nodes[id]),o=coords[0];
+      const area=Math.abs(boundary(coords).reduce((sum,[a,b])=>sum+cross([a.x-o.x,a.y-o.y],[b.x-o.x,b.y-o.y]),0))/2;
+      paintData.faces.push({nodeIds:ids,color:f.color,area});
+    }else paintAll=false;
   }
   const side=Math.hypot(sheet.outerCorners[1].x-sheet.outerCorners[0].x,sheet.outerCorners[1].y-sheet.outerCorners[0].y)/2;
   return {...grid,gridSpec,nodeCount:toLegacy(gridSpec),shape:'triangle',shapeSizeFactor:factor,rotation:0,offsetX,offsetY,
-    symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,
+    symmetryMode:'none',enabled:true,showFaces:true,isTruchet:true,quarterFaces:faces,connections:[...edges.values()],redoStack:[],trailOps:chosen.ops,...(paintAll&&paintData.faces.length?{paintFaces:paintData}:{}),
     quarterResult:{...(fullCell?{fullCell}:{}),...(problem.centre||fallback?{centre:{belegt:true,used:!fallback&&chosen.cat>=2,source:fallback?0:chosen.cat}}:{}),detected:chosen.variant.split('_')[0],variant:chosen.variant,stage:chosen.stage,places:n*n,anchor:chosen.anchor,
       offset:side*Math.sqrt(hexNorm2(chosen.anchor))/6,searchMs:performance.now()-now}};
 }
@@ -2369,6 +2411,7 @@ function cacheGet(key){
   if(!entry){cacheStats.miss++;return null;}
   resultCache.delete(k);resultCache.set(k,entry);cacheStats.hit++;return entry;
 }
+function hidePaint(L){if(L&&Object.prototype.hasOwnProperty.call(L,'paintFaces'))Object.defineProperty(L,'paintFaces',{value:L.paintFaces,writable:true,configurable:true,enumerable:false});}
 function cachePut(key,availability,layer,error){
   if(error!==undefined && typeof error!=='string')return;
   let bytes=64;
@@ -2430,8 +2473,8 @@ function startWorker(sheet,size,geometryKey,key){
   const owner=state;
   if(typeof Worker==='undefined'||location.protocol==='file:')return scheduleFallback(owner,key);
   if(size){
-    const faces=[motifFacesOf(sheet,false)];
-    if(sheet.shape!=='square'&&showFaces&&baseAutoFill)faces.push(motifFacesOf(sheet,true));
+    const faces=[motifFacesOf(sheet,false),motifFacesOf(sheet,true)];
+    // U1: kein Rahmen-Schnappschuss mehr (die Lösung liest nur die Flächen ohne Rahmen)
     sheet.faceSnapshot=faces;
     if(sheet.shape==='triangle'&&typeof facePaletteFor==='function')sheet.paletteOverrides=[...facePaletteFor('base').overrides.keys()];
   }
@@ -2463,10 +2506,12 @@ function startWorker(sheet,size,geometryKey,key){
         else{
           const slot=additionalLayers.indexOf(owner.layer);
           owner.layer=data.layer;owner.restoring=false;
+          hidePaint(data.layer);
           if(slot>=0)additionalLayers.splice(slot,1,data.layer);
           owner.applied={group:owner.group,seed:owner.seed};owner.error='';
           if(slot<0)moveSheet(Math.min(owner.slot,additionalLayers.length),true);
         }
+        completeFillSafe();
         redraw();
       };
       persist=P;
@@ -2482,8 +2527,126 @@ function startWorker(sheet,size,geometryKey,key){
     return true;
   }catch(e){return scheduleFallback(owner,key);}
 }
-function sync(){
+// ---- Vollständige Ebenenflächen (Fläche, Stufe 1: nur Daten, gezeichnet wird damit noch nichts) ----
+// layer.fillFaces = {ref,sig,faces}: zuerst die Flächen der Ebene selbst (Erkennung mit Rahmen wie Auto-Fill) in der Hintergrundfarbe der Basis, darüber die
+// Quellflächen (quarterFaces) in ihren eigenen Farben (E2-a; die frühere Regel R1 mit Punktprobe entfällt). Abgeleitet, nie gespeichert (Sitzung und Export lesen
+// nur benannte Felder), nie im Ergebniscache; quarterFaces bleibt unverändert. faces:null = geprüft, nichts zu ergänzen (heutiger Weg).
+function ffPolys(r){const m=new Map(r.nodes.map(n=>[n.id,n]));return r.faces.map(f=>f.nodeIds.map(i=>m.get(i)));}
+function pointInPolygon(p,P){
+  let c=false;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){
+    const a=P[i],b=P[j];
+    if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;
+  }
+  return c;
+}
+function ffArea(P){let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y;}return Math.abs(a/2);}
+function ffSegDist(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+  let t=l?((p.x-a.x)*dx+(p.y-a.y)*dy)/l:0;t=Math.max(0,Math.min(1,t));
+  return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
+}
+// Innerer Punkt: der Rasterpunkt (17×17 im Umkreisrechteck) im Polygon mit dem größten Randabstand; null, wenn keiner im Polygon liegt.
+function innerPoint(P){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of P){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);}
+  let best=null,bd=-1;
+  for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){
+    const q={x:x0+(x1-x0)*(i+.5)/17,y:y0+(y1-y0)*(j+.5)/17};
+    if(!pointInPolygon(q,P))continue;
+    let d=Infinity;
+    for(let k=0;k<P.length;k++)d=Math.min(d,ffSegDist(q,P[k],P[(k+1)%P.length]));
+    if(d>bd){bd=d;best=q;}
+  }
+  return best;
+}
+// Hintergrundfarbe der Basis (Entscheidung 2, O1): unter allen Flächen der Basis mit Auto-Fill die Farbe mit der größten Gesamtfläche (früher nur Flächen mit
+// Rahmenknoten, synthetische Id ≤ −2000001: eine große Mittelfläche ohne Rahmenknoten blieb unberücksichtigt). null, wenn die Basis keine Fläche hat.
+function backgroundColorOfBase(){
+  const r=computeCellFaces(connections,nodes,faceAssignmentsFor('base'),null,null,{autoFill:true});
+  if(!r||!r.faces)return null;
+  const polys=ffPolys(r),sum=new Map();
+  r.faces.forEach((f,i)=>{
+    if(polys[i].some(p=>!p))return;                                                            // O1: alle Basisflächen zählen, nicht nur die mit Rahmenknoten
+    sum.set(f.color,(sum.get(f.color)||0)+ffArea(polys[i]));
+  });
+  let best=null,top=-1;
+  for(const [c,a] of sum)if(a>top){top=a;best=c;}
+  return best;
+}
+// Rahmen der Erkennung. Dreieck mit fullCell: der Inhalt der Ebene ist die Doppelzelle (aufrechtes Dreieck und das umgedrehte, tiling.js zeichnet ihn einmal je
+// aufrechter Position): Raute = konvexe Hülle der sechs Ecken, das umgedrehte Dreieck ist 2g−P+d (g Schwerpunkt, d=(2/3)(C−A)−(1/3)(C−B), wie downOffset−upOffset
+// in tileTriangle). Sonst die Ecken der Ebene.
+function fillFrame(L){
+  if(!(L.shape==='triangle'&&L.quarterResult&&L.quarterResult.fullCell&&L.outerCorners&&L.outerCorners.length===3))return L.outerCorners;
+  const [A,B,C]=L.outerCorners,g={x:(A.x+B.x+C.x)/3,y:(A.y+B.y+C.y)/3};
+  const d={x:(2*(C.x-A.x)-(C.x-B.x))/3,y:(2*(C.y-A.y)-(C.y-B.y))/3};
+  const pts=[A,B,C,...[A,B,C].map(P=>({x:2*g.x-P.x+d.x,y:2*g.y-P.y+d.y}))].map(p=>({x:Math.round(p.x*1e6)/1e6,y:Math.round(p.y*1e6)/1e6})).sort((p,q)=>p.x-q.x||p.y-q.y);
+  const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),half=list=>{
+    const h=[];
+    for(const p of list){while(h.length>=2&&cr(h[h.length-2],h[h.length-1],p)<=1e-9)h.pop();h.push(p);}
+    h.pop();return h;
+  };
+  return half(pts).concat(half(pts.slice().reverse()));
+}
+function fillEligible(L){
+  if(!state||state.error||state.restoring||!L||!L.quarterFaces||!L.connections||!L.nodes)return false;
+  if(showFaces!==true||baseAutoFill!==true)return false;                                       // Entscheidung 1; ohne Auto-Fill kein Hintergrund (heutiger Weg)
+  if(typeof curveType!=='undefined'&&curveType.kind!=='straight')return false;
+  if(spatialMorph.enabled)return false;                                                        // Raum-Morph: die Ebene ist geparkt
+  if((typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow()))return false;
+  if(L.rotation||L.shape!==currentShape)return false;                                        // Maschengröße der Ebene ≠ Basis ist der Normalfall (quarter() in tiling.js)
+  if(typeof layerShowsFaces==='function'&&additionalLayers.some(l=>l!==L&&l.enabled&&layerShowsFaces(l)))return false; // andere Ebene mit Flächen: heutiger Weg
+  return true;
+}
+function fillSig(L){
+  return JSON.stringify([state.attempt,showFaces,baseAutoFill,shapeSizeFactor,L.offsetX||0,L.offsetY||0,[...faceAssignmentsFor('base')]]);
+}
+function completeFillFaces(){
+  const L=state&&state.layer;
+  if(!L)return;
+  if(!fillEligible(L)){delete L.fillFaces;return;}
+  if(L.fillFaces&&L.fillFaces.ref===L.quarterFaces&&L.fillFaces.sig===fillSig(L))return;
+  delete L.fillFaces;
+  // nicht aufzählbar: Kopien (Spread, Object.assign, structuredClone, JSON) und die Sitzung sehen das Feld nie.
+  // Die Signatur wird nach der Rechnung genommen: computeCellFaces legt beim ersten Aufruf die graue Standardfüllung in den Zuordnungen der Basis an.
+  const store=faces=>Object.defineProperty(L,'fillFaces',{value:{ref:L.quarterFaces,sig:fillSig(L),faces},writable:true,configurable:true,enumerable:false});
+  const bg=backgroundColorOfBase();
+  if(bg===null)return store(null);                                                             // Basis ohne Rahmenflächen: nichts zu ergänzen
+  const own=computeCellFaces(L.connections,L.nodes,null,null,{...faceSheetOverrideOfLayer(L),outerCorners:fillFrame(L)},{autoFill:true});
+  if(!own||!own.faces||!own.faces.length)return store(null);
+  const q=L.quarterFaces,PF=L.paintFaces||null;
+  // Auch bei voller Abdeckung durch die Quellflächen bleibt der Füllpass aktiv (C8): fillPass() zeichnet vor den Linien (_fillPassOnly), der alte Weg zeichnete die Flächen über die Linien.
+  // C9 (E1): Mit paintFaces (die rahmengeschlossenen Teilkacheln, gleich geschnitten und gedreht wie die Quellflächen) liegen sie zwischen dem Grund und den Quellflächen (Ids +20000000).
+  // Sie ändern weder Lösung noch Linien (die Suche liest nur quarterFaces); sie füllen, was die Quellflächen offen lassen, mit der Farbe der Basisfläche, die dort liegt.
+  if(PF){
+    const sh2=20000000,shift0=10000000;
+    const pf=PF.faces.map(f=>({...f,nodeIds:f.nodeIds.map(id=>id+sh2),area:Math.abs(f.area||0)+5e11,color:f.color||bg}));
+    const faces0=own.faces.map(f=>({...f,color:bg,area:Math.abs(f.area||0)+1e12})).concat(pf,q.faces.map(f=>({...f,nodeIds:f.nodeIds.map(id=>id+shift0)})));
+    return store({nodes:own.nodes.concat(PF.nodes.map(n=>({...n,id:n.id+sh2})),q.nodes.map(n=>({...n,id:n.id+shift0}))),faces:faces0});
+  }
+  // Zuerst die Flächen der Ebene in der Hintergrundfarbe, darüber die Quellflächen in ihren eigenen Farben (kein Abtasten, keine Teilfärbung einer Fläche).
+  // Die Knoten der Quellflächen bekommen eigene Ids (+10000000), damit beide Gruppen getrennt bleiben. Das Zeichnen (faces.js, Task 098) stellt Flächen eines Ergebnisses nach
+  // |area| absteigend um, sobald eine Gruppe eine andere umschließt: die Hintergrundflächen tragen darum eine Sortierfläche weit über jeder Quellfläche (nur zum Ordnen, nie ein Maß).
+  const shift=10000000,faces=own.faces.map(f=>({...f,color:bg,area:Math.abs(f.area||0)+1e12})).concat(q.faces.map(f=>({...f,nodeIds:f.nodeIds.map(id=>id+shift)})));
+  store({nodes:own.nodes.concat(q.nodes.map(n=>({...n,id:n.id+shift}))),faces});
+}
+// Für core/tiling.js (Stufe 2): die vollständigen Flächen der Truchet-Ebene, wenn sie jetzt gezeichnet werden dürfen, sonst null.
+function fillPass(){
+  const L=state&&state.layer,F=L&&L.fillFaces;
+  if(!F||!F.faces||!additionalLayers.includes(L)||L.enabled===false||!fillEligible(L))return null;
+  if(F.ref!==L.quarterFaces||F.sig!==fillSig(L))return null;
+  return {layer:L,index:additionalLayers.indexOf(L),faces:F.faces};
+}
+function completeFillSafe(){try{completeFillFaces();}catch(e){if(state&&state.layer)delete state.layer.fillFaces;}}
+function syncLayer(){
   if(!state)return;
+  // C10: Ein Größenwechsel (_resizeDo in core/state.js) legt jede Ebene als neues Objekt an (Object.assign mit gleicher trailOps-Referenz).
+  // Die Truchet-Ebene wird auf diesen Klon umgehängt; die Lösung läuft dann in den Klon und das alte Objekt wird nicht noch einmal eingehängt.
+  if(state.layer && !additionalLayers.includes(state.layer)){
+    const twin=additionalLayers.find(l=>l.isTruchet && l!==state.layer && l.trailOps===state.layer.trailOps);
+    if(twin)state.layer=twin;
+  }
   const sheet=sourceSheet();
   if (sheet.shape === 'square' && state.quarterOnSquare) state.quarterSize ??= 2;
   const hex=sheet.shape==='hex' && (state.quarterOnSquare || state.hexSize);
@@ -2499,7 +2662,7 @@ function sync(){
     stopWorker();state.phase='';park();state.error='curve';state.attempt=null;return;
   }
   const baseKey=sourceKey(sheet)+'|'+state.group+'|'+state.seed;
-  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,showFaces,lineStyle.visible,(hex||triangle)&&baseAutoFill,[...faceAssignmentsFor('base')]]);
+  const geometryKey=size && JSON.stringify([sourceKey(sheet),size,curveType.kind,[...faceAssignmentsFor('base')]]);   // U1: ohne showFaces, lineStyle.visible, baseAutoFill
   const key=size ? baseKey+'|'+geometryKey+'|'+!!state.free : baseKey;
   if(state.attempt!==key){
     stopWorker();state.phase='';state.attempt=key;
@@ -2511,8 +2674,9 @@ function sync(){
       if(hit.error){state.error=hit.error;state.phase='';park();return;}
       const layer=structuredClone(hit.layer);
       state.restoring=false;
-      if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
+      if(state.layer){delete state.layer.quarterFaces;delete state.layer.paintFaces;Object.assign(state.layer,layer);}
       else state.layer=layer;
+      hidePaint(state.layer);
       state.applied={group:state.group,seed:state.seed};state.error='';
     }else try {
       if(state.useWorker && !state.fallback){
@@ -2521,8 +2685,9 @@ function sync(){
       const layer=solveJob(sheet,size,geometryKey,state);
       state.restoring=false;
       if(size){state.availability[state.group]='ok';cachePut(key,state.availability,layer);}
-      if(state.layer){delete state.layer.quarterFaces;Object.assign(state.layer,layer);}
+      if(state.layer){delete state.layer.quarterFaces;delete state.layer.paintFaces;Object.assign(state.layer,layer);}
       else state.layer=layer;
+      hidePaint(state.layer);
       state.applied={group:state.group,seed:state.seed};state.error='';
     } catch(e){
       state.error=e.message;if(size)state.availability[state.group]=e.message;
@@ -2533,6 +2698,7 @@ function sync(){
   if(!state.error && !state.restoring && state.layer && !additionalLayers.includes(state.layer))
     moveSheet(Math.min(state.slot,additionalLayers.length),true);
 }
+function sync(){syncLayer();completeFillSafe();}
 function configure(patch){
   if(patch.enabled===false){stopWorker(true);if(state)park();state=null;cacheClear();return;}
   if(!state)state={group:(currentShape==='hex'||currentShape==='triangle')&&patch.quarterOnSquare?'p1':lists[currentShape][0],seed:0,slot:additionalLayers.length,layer:null};
@@ -2620,6 +2786,6 @@ function hexCanvasBounds(ctx,center,nodes,cellFaces,weight){
   if(![xMin,xMax,yMin,yMax].every(Number.isFinite))return null;
   return p=>p.x<xMin || p.x>xMax || p.y<yMin || p.y>yMax;
 }
-return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,viewAnchor,viewToModel,
+return {lists,squareGroups,compile,hexCanvasBounds,centreReading,devTriangle,solveJob,cancel,triangleFamilies,hexFamilies,sync,squareOrientations,configure,sessionView,validate,restore,appliedViewShift,fillPass,fillFrame,completeFillFaces,backgroundColorOfBase,innerPoint,pointInPolygon,viewAnchor,viewToModel,
   get state(){return state;},rollback:s=>{stopWorker(true);state=s;if(state?.phase && state.phase!=='cancelled'){state.phase='';state.attempt=null;}},cacheStats,cacheClear,workerStats:()=>persist?{alive:true,seq:persist.seq,shape:persist.shape,busy:pending===persist.worker}:{alive:false}};
 })();
