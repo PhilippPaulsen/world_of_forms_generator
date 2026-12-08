@@ -1588,6 +1588,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     --ph-toolrow-h: 64px;
     --ph-subtabs-h: 44px;
     --panel-h: 104px;
+    --ph-truchet-h: 100px;   /* task 193: the Truchet bar (two 48px rows + 4px between), reserved only while the bar is shown (the rule after .canvas-row:has(> #truchet-bar)) */
     --chrome-h: calc(var(--ph-header-h) + var(--sp-2) + var(--ph-toolrow-h) + var(--ph-subtabs-h) + var(--sp-2) + var(--panel-h));
     --ph-h: var(--ph-inner-h, 100vh);
     --canvas-ratio: 1;
@@ -1612,8 +1613,20 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   html.ph .canvas-row #canvas-container { flex: none; width: var(--canvas-w); height: var(--canvas-h); margin: 0; order: -1; }   /* the Truchet bar is before the canvas in the DOM (test-layer-table pins the canvas-to-strip distance): the canvas stays first here */
   html.ph .canvas-row:has(> #truchet-bar:not([hidden])) { flex-wrap: wrap; }
   html.ph #truchet-bar .icon-btn, html.ph #truchet-bar .truchet-cancel, html.ph #truchet-seed { box-sizing: border-box; min-width: var(--target); min-height: var(--target); }
-  html.ph #truchet-bar:not([hidden]) { margin-left: 0; }
-  html.ph #truchet-bar .truchet-row { gap: var(--sp-2) var(--sp-1); --truchet-dw: 40px; }
+  html.ph #truchet-bar:not([hidden]) { margin-left: 0; position: relative; height: var(--ph-truchet-h); }
+  /* task 193: with the Truchet bar shown the canvas gives its height up (the base --canvas-h and --chrome-h stay as they are, test-phone-config pins their wording): the page does not scroll, so what the bar takes the canvas must lose */
+  html.ph:has(#truchet-bar:not([hidden])) { --canvas-h: min(calc((100vw - 2 * var(--sp-3)) / var(--canvas-ratio)), calc(var(--ph-h) - var(--chrome-h) - var(--ph-truchet-h) - var(--sp-2))); }
+  /* task 193: the status line leaves the bar's flow: a strip at the bottom edge of the canvas (like .notices; it takes no input), the cancel button stays in the bar, right of the second row. .is-quiet (ui-truchet.js: only the idle
+     text "group -> group, feasible, polygons per frame") hides the strip visually but keeps it for a screen reader; errors, the budget warning, the phases and the fallback note are never quiet */
+  html.ph #truchet-bar .truchet-statusline { display: contents; }
+  html.ph #truchet-bar .truchet-cancel { position: absolute; right: 0; top: calc(var(--target) + var(--sp-1)); }
+  html.ph #truchet-status { position: fixed; z-index: 30; left: var(--sp-3); top: calc(var(--ph-header-h) + var(--sp-2) + var(--canvas-h)); width: var(--canvas-w); transform: translateY(-100%); box-sizing: border-box; padding: 0 var(--sp-1); background: var(--color-bg); background: color-mix(in srgb, var(--color-bg) 90%, transparent); pointer-events: none; }
+  html.ph #truchet-status.is-quiet { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; background: none; }
+  @media (max-width: 357px) {   /* below 358px the first row (326px) wraps, the second row then has no room for the cancel button: a third 48px row for it */
+    html.ph { --ph-truchet-h: 152px; }
+    html.ph #truchet-bar .truchet-cancel { right: auto; left: 0; top: calc(2 * var(--target) + 2 * var(--sp-1)); }
+  }
+  html.ph #truchet-bar .truchet-row { gap: var(--sp-1); --truchet-dw: 40px; }
   html.ph #truchet-seed { width: 4.2ch; }
   html.ph .ph-stack { align-self: stretch; width: 100%; }
 
