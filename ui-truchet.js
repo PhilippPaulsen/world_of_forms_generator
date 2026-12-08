@@ -333,7 +333,7 @@
       element('prev').title=choices.title;element('next').title=choices.title;
     }
     if(paused||state.error)status.classList.remove('budget-warning');
-    let message = '';
+    let message = '', quiet = false;
     const phaseText={prepare:'truchet.prepare',catalogue:'truchet.catalogue',search:'truchet.search',cancelled:'truchet.cancelled'};
     element('cancel').classList.toggle('is-idle',!state.phase||state.phase==='cancelled');
     if (!paused && phaseText[state.phase]) message=UI.t(phaseText[state.phase]);
@@ -363,6 +363,7 @@
       message = (quarter ? UI.t('truchet.feasible')+' · ' : '') + UI.t('truchet.budget', {value:budget});
       // Mitte der Ausgangsmasche belegt, aber nicht Teil dieser Kachelung: nie stilles Verschwinden. Eingebunden oder unbelegt: kein Text.
       if (triangle && layer.quarterResult?.centre?.belegt && !layer.quarterResult.centre.used) message += ' · ' + UI.t('truchet.centreNotUsed');
+      else quiet = !status.classList.contains('budget-warning');   // task 193: the idle text alone (phone: no strip on the canvas for it)
     }
     const display=detected==='continuous-line'?UI.t('truchet.continuousLine'):detected==='continuous-plane'?UI.t('truchet.continuousPlane'):detected;
     // The visible text names the group and the detected variant as a family plus its angle ("pmm 45° → pmm 45°"); the title keeps the full text with the internal ids.
@@ -370,6 +371,7 @@
     const statusText = lead + (display ? displayName(state.group) + ' → ' + displayName(display) + ' · ' : '') + message;
     const statusTitle = lead + (display ? state.group + ' → ' + display + ' · ' : '') + message;
     if (status.textContent !== statusText) status.textContent = statusText;
+    status.classList.toggle('is-quiet', quiet && !lead);
     if (status.title !== statusTitle) status.title = statusTitle;
     groupStepper.refresh();
     axisStepper.refresh();
