@@ -1622,9 +1622,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   html.ph #truchet-bar .truchet-cancel { position: absolute; right: 0; top: calc(var(--target) + var(--sp-1)); }
   html.ph #truchet-status { position: fixed; z-index: 30; left: var(--sp-3); top: calc(var(--ph-header-h) + var(--sp-2) + var(--canvas-h)); width: var(--canvas-w); transform: translateY(-100%); box-sizing: border-box; padding: 0 var(--sp-1); background: var(--color-bg); background: color-mix(in srgb, var(--color-bg) 90%, transparent); pointer-events: none; }
   html.ph #truchet-status.is-quiet { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; background: none; }
-  @media (max-width: 357px) {   /* below 358px the first row (326px) wraps, the second row then has no room for the cancel button: a third 48px row for it */
-    html.ph { --ph-truchet-h: 152px; }
-    html.ph #truchet-bar .truchet-cancel { right: auto; left: 0; top: calc(2 * var(--target) + 2 * var(--sp-1)); }
+  @media (max-width: 357px) {   /* task 194 (D1): below 358px the first row (326px) wraps and the second row has no room for the cancel button next to the icons: the stepper icons give way (the values stay), so the bar keeps its two rows (100px) and the cancel button its place right of the second row */
+    html.ph #truchet-bar .stepper-icon { display: none; }
   }
   html.ph #truchet-bar .truchet-row { gap: var(--sp-1); --truchet-dw: 40px; }
   html.ph #truchet-seed { width: 4.2ch; }
