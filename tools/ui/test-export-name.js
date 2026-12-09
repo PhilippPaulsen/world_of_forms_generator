@@ -92,7 +92,7 @@ console.log('\n== 5. the dialog ==');
     check('index.html: the Download dialog has a text input #export-name (maxlength 80) with a label that has a data-i18n key, before the format buttons', /<div id="export-overlay"[\s\S]*?<label[^>]*for="export-name"[^>]*data-i18n="export\.name\.label"[\s\S]*?<input type="text" id="export-name" maxlength="80"[^>]*>[\s\S]*?class="format-options"/.test(html));
     check('the keys exist in both languages (label, placeholder)', ['export.name.label', 'export.name.placeholder'].every(k => dict[k] && dict[k].de && dict[k].en));
     check('ui-export.js is loaded after ui-rail.js with the page version', /ui-rail\.js\?v=(\w+)"><\/script>[\s\S]*?<script src="ui-export\.js\?v=\1"/.test(html));
-    check('sketch.js is untouched by the task (the names come from core/export.js downloadBlob / exportPNG)', require('child_process').execSync('git diff --stat main -- sketch.js', { cwd: ROOT }).toString().trim() === '');
+    check('sketch.js is untouched by the task (the names come from core/export.js downloadBlob / exportPNG); task 199: pinned against c0100b80 without the task-199 hunks (tools/dev/before-task199.js) (was git diff main)', require('../dev/before-task199.js')(fs.readFileSync(path.join(ROOT, 'sketch.js'), 'utf8'), 'sketch.js') === require('child_process').execSync('git show c0100b80:sketch.js', { cwd: ROOT, maxBuffer: 1 << 28 }).toString());
 }
 console.log(`\n${checks - failures}/${checks} checks passed`);
 console.log(failures === 0 ? 'PASS' : 'FAIL');
