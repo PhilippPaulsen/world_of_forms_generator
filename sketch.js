@@ -1189,7 +1189,7 @@ function setup() {
             if (offsetXInput) offsetXInput.value(layer.offsetX);
             if (offsetYInput) offsetYInput.value(layer.offsetY);
             if (layerNodeCountInput) { layerNodeCountInput.value(layerGridSpecOf(layer).ordnung); layerNodeCountInput.elt.max = gridMaxOrdnung(layer.shape, layerGridSpecOf(layer).lage); }   // task 068c2: the ordnung
-            if (layerShapeSizeInput) layerShapeSizeInput.value(Math.round(layer.shapeSizeFactor));
+            if (layerShapeSizeInput) layerShapeSizeInput.value(layerSizeDisplay(layer.shapeSizeFactor));   // task 199: an aligned or resized size shows its decimals (3.46)
             if (layerRotationInput) layerRotationInput.value(layer.rotation || 0);
             syncLayerAnimationDisplay(layer);
             // Roadmap 1.12 stage 4 (UI): active-state sync for the
@@ -1222,16 +1222,11 @@ function setup() {
                 if (parseInt(b.attribute('data-fold')) === layerBestEffort.fold) b.addClass('active');
                 else b.removeClass('active');
             });
-            // Roadmap 1.12 "Align to base": same-shape-only, per this
-            // feature's scope (triangle-hex/square-anything exact
-            // alignment needs a decoupled, non-integer sizing input -
-            // out of scope, a later session). Disabled (not hidden) so
-            // the button stays a consistent visual anchor; the tooltip
-            // explains why when it's unavailable.
-            if (alignBtn) {
-                const shapeMatches = layer.shape === currentShape;
-                alignBtn.elt.disabled = !shapeMatches;
-                alignBtn.attribute('title', shapeMatches ? 'Align to base' : "Only available when this layer's shape matches the base's");
+            // Roadmap 1.12 "Align to base", item 3 (task 199): the same shape as before, another shape through alignLayerToBaseShape(). Locked (not
+            // hidden) so the button stays a consistent visual anchor; the lock carries its reason (UI.setDisabled: the title on hover, a tap shows it).
+            if (alignBtn && window.UI) {
+                const why = alignAvailability(layer);
+                UI.setDisabled(alignBtn.elt, why ? UI.t(why) : null);
             }
             if (window.UI) UI.notifyClear('align');
             // Roadmap 1.8 Stage B: a mismatch message belongs to whichever
@@ -1885,17 +1880,37 @@ function setup() {
         alignBtn.mousePressed(() => {
             if (activeLayer === 'base') return;
             const layer = additionalLayers[activeLayer];
-            if (layer.shape !== currentShape) return;
-            const result = (layerGridSpecOf(layer).lage !== 1 || baseGridSpecNow().lage !== 1) ? { achievable: false } : alignLayerToBase(shapeSizeFactor, nodeCount, layer.shapeSizeFactor, layer.nodeCount, layer.shape);
-            if (result.achievable) {
-                updateActiveLayerGrid({ shapeSizeFactor: result.shapeSizeFactor, nodeCount: result.nodeCount });
-                if (layerShapeSizeInput) layerShapeSizeInput.value(Math.round(layer.shapeSizeFactor));
-                if (layerNodeCountInput) layerNodeCountInput.value(layerGridSpecOf(layer).ordnung);
-                if (window.UI) UI.notifyClear('align');
-                redraw();
-            } else {
-                say('align', 'Not achievable within the current parameter ranges.', 'warn');
+            if (!layer || layer.isTruchet) return;   // task 199: the Truchet layer is Truchet's (locked with its reason; a tap shows it)
+            const why = alignAvailability(layer);   // re-read: the base may have changed since the last sync (alt net, size)
+            if (why) { if (window.UI) { UI.setDisabled(alignBtn.elt, UI.t(why)); UI.showReason(alignBtn.elt); } return; }
+            if (layer.shape === currentShape) {
+                const result = (layerGridSpecOf(layer).lage !== 1 || baseGridSpecNow().lage !== 1) ? { achievable: false } : alignLayerToBase(shapeSizeFactor, nodeCount, layer.shapeSizeFactor, layer.nodeCount, layer.shape);
+                if (result.achievable) {
+                    updateActiveLayerGrid({ shapeSizeFactor: result.shapeSizeFactor, nodeCount: result.nodeCount });
+                    if (layerShapeSizeInput) layerShapeSizeInput.value(layerSizeDisplay(layer.shapeSizeFactor));
+                    if (layerNodeCountInput) layerNodeCountInput.value(layerGridSpecOf(layer).ordnung);
+                    if (window.UI) UI.notifyClear('align');
+                    redraw();
+                } else {
+                    say('align', UI.t('layer.align.notAchievable'), 'warn');
+                }
+                return;
             }
+            // Item 3 (task 199): another shape - size and offset from alignLayerToBaseShape() (core/forms.js), rotation 0, the ordnung kept. The size goes the way of
+            // the size field (updateActiveLayerGrid: the layer's lines are removed), so a layer with lines asks first.
+            const r = alignLayerToBaseShape(alignBaseNow(), layer.shape, layerGridSpecOf(layer), { canvasW, canvasH });
+            if (!r.achievable) { say('align', UI.t('layer.align.notAchievable'), 'warn'); return; }
+            const doAlign = () => {
+                if (additionalLayers[activeLayer] !== layer) return;   // the layer changed while the question was open
+                updateActiveLayerGrid({ shapeSizeFactor: r.shapeSizeFactor });
+                layer.offsetX = r.offsetX; layer.offsetY = r.offsetY; layer.rotation = 0;
+                updateOffsetControls();
+                syncAutoFillControls();
+                say('align', UI.t(r.kind === 'grid' ? 'layer.align.done.grid' : 'layer.align.done.edge'), 'info');
+                redraw();
+            };
+            if (layer.connections.length > 0 && window.timelineConfirm) window.timelineConfirm({ title: UI.t('layer.align'), text: UI.t('layer.align.confirm'), confirmLabel: UI.t('layer.align'), onConfirm: doAlign, returnFocus: () => { if (alignBtn.elt.focus) alignBtn.elt.focus(); } });
+            else doAlign();
         });
     }
 
@@ -2872,6 +2887,25 @@ function removeLayer(index) {
 // already applies at the base-sheet level. A no-op when activeLayer is
 // 'base' - this only ever changes an ADDITIONAL layer's own grid, never
 // the base's (which has its own Shape Size/Node Count controls).
+// Item 3 (task 199): the layer size as its field SHOWS it - at most two decimals, a whole number without a comma (the offset fields show the stored value as before). Display only: the stored
+// value stays the unrounded double (an aligned size such as 2 * 3 / sqrt(3) = 3.4641..., a size change that left 3.0000000000004).
+function layerSizeDisplay(f) { return +(+f).toFixed(2); }
+// Item 3: the base as alignLayerToBaseShape() (core/forms.js) reads it - the live grid, whether it is an alt-net construction, whether it is non-square.
+function alignBaseNow() {
+    return { shape: currentShape, gridSpec: baseGridSpecNow(), shapeSizeFactor, outerCorners, centroid, altNet: !!altNetSeed, nonSquare: !gridIsSquare() };
+}
+// Item 3: why "Align to base" is not available for this layer - null (available) or the dictionary key of the reason. A layer of the base's shape keeps
+// the old same-shape align (alignLayerToBase, its own refusal on a click); a layer of another shape asks alignLayerToBaseShape(). The Truchet layer is
+// computed by Truchet (size and offset from the base cell, its quarter faces in that geometry): never aligned here.
+function alignAvailability(layer) {
+    if (!layer) return 'layer.align.notAchievable';
+    if (layer.isTruchet === true) return 'layer.align.reason.truchet';
+    if (layer.shape === currentShape) return null;
+    const r = alignLayerToBaseShape(alignBaseNow(), layer.shape, layerGridSpecOf(layer), { canvasW, canvasH });
+    if (r.achievable) return null;
+    return { 'square-hex': 'layer.align.reason.squareHex', 'alt-net': 'layer.align.reason.altNet', size: 'layer.align.reason.size', lage: 'layer.align.reason.lage' }[r.reason] || 'layer.align.notAchievable';
+}
+
 function updateActiveLayerGrid(patch) {
     if (activeLayer === 'base') return;
     const layer = additionalLayers[activeLayer];

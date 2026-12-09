@@ -49,7 +49,10 @@
   function nodeRange() { const max = nodeMax(); return { min: 1, max: max, minMsg: T['reason.node.min'], maxMsg: nodeMaxMsg(max) }; }
   function sizeCompute(dir) {
     if (!layer()) return { to: null, reason: T['reason.none'] };
-    const to = (parseInt(sizeInput.value, 10) || 1) + dir;
+    // task 199: an aligned or resized size may have decimals (3.46): up to the next whole number, down to the one below; above 9 (an aligned 10.39) up is refused, down is 9
+    const cur = parseFloat(UI.normalizeNumber(sizeInput.value)) || 1;
+    if (dir < 0 && cur > 9) return { to: 9 };
+    const to = dir > 0 ? Math.floor(cur) + 1 : Math.ceil(cur) - 1;
     if (to < 1) return { to: null, reason: T['reason.size.min'] };
     if (to > 9) return { to: null, reason: T['reason.size.max'] };
     return { to: to };
