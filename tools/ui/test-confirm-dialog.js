@@ -52,7 +52,15 @@ function world(withMarkup) {
     check('the texts exist in both languages (clear, reset, confirm.cancel)', ['confirm.cancel', 'clear.title', 'clear.text', 'clear.confirm', 'reset.title', 'reset.text', 'reset.confirm'].every(k => dict[k] && dict[k].de && dict[k].en));
     check('the texts say it cannot be undone (Clear and Reset)', /nicht rückgängig/.test(dict['clear.text'].de) && /cannot be undone/.test(dict['clear.text'].en) && /nicht rückgängig/.test(dict['reset.text'].de) && /cannot be undone/.test(dict['reset.text'].en));
     // task 200: pinned against af6c829d without the task-200 hunk (layerSizeDisplay, three lines) (was git diff --stat main -- sketch.js core/)
-    let diff = ''; try { diff = execSync('git diff --stat main -- core/', { cwd: ROOT }).toString().trim(); } catch (e) { diff = 'git?'; }
+    // task 205: core/ pinned against 25fb727a, core/forms.js without the task-205 block (alignLayerSameShape, alignMeshClass) (was git diff --stat main -- core/)
+    let diff = ''; try {
+        diff = execSync("git diff --stat 25fb727a -- core/ ':(exclude)core/forms.js'", { cwd: ROOT }).toString().trim();
+        const T205 = /\n\/\/ Task 205 \(plan _Plaene\/Angleichen-P1-P2-Plan\.md 2\.1, option C\)[\s\S]*?\n    return 'partial';\n\}\n/g;
+        const fm = fs.readFileSync(path.join(ROOT, 'core', 'forms.js'), 'utf8'), fmRef = execSync('git show 25fb727a:core/forms.js', { cwd: ROOT, maxBuffer: 64 << 20 }).toString();
+        const hits = (fm.match(T205) || []).length;
+        if (hits !== 1) diff += ' core/forms.js: the task-205 block is not found once (' + hits + ')';
+        else if (fm.replace(T205, '') !== fmRef) diff += ' core/forms.js differs from 25fb727a beyond the task-205 block';
+    } catch (e) { diff = 'git? ' + e.message; }
     let skSame = false, skWhy = ''; try {
         const T200_NEW = "// Task 200: at most four characters - two decimals below 10, one from 10 on (the one case: a triangle base of size 9 aligns a hexagon layer to 10.39, shown 10.4), so the\n// number fits the phone's 40 px field at 320 and the desktop field widened to 3.4ch (ui-layer.js data-frac).\nfunction layerSizeDisplay(f) { const v = +f; return +v.toFixed(Math.abs(v) >= 10 ? 1 : 2); }";
         const T200_OLD = 'function layerSizeDisplay(f) { return +(+f).toFixed(2); }';
