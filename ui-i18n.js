@@ -42,6 +42,11 @@
     'layer.align.reason.size': { de: 'Nur bei einer quadratischen Basisgröße (X = Y).', en: 'Only for a square base size (X = Y).' },
     'layer.align.reason.lage': { de: 'Nur in Lage 1.', en: 'Only in position 1.' },
     'layer.align.reason.truchet': { de: 'Die Truchet-Ebene wird von Truchet berechnet.', en: 'The Truchet layer is computed by Truchet.' },
+    // task 206 (P1): the message after triangle <-> hexagon by the class of the two meshes (alignMeshClass); the reason when the size would leave 1..100
+    'layer.align.done.baseOnLayer': { de: 'Ausgerichtet: Alle Knoten der Basis liegen auf der Ebene. Die Ebene ist feiner.', en: 'Aligned: every base node lies on the layer. The layer is finer.' },
+    'layer.align.done.layerOnBase': { de: 'Ausgerichtet: Alle Knoten der Ebene liegen auf der Basis. Die Ebene ist gröber.', en: 'Aligned: every layer node lies on the base. The layer is coarser.' },
+    'layer.align.done.partial': { de: 'Ausgerichtet: Nur ein Teil der Knoten fällt zusammen; die Maschenweiten passen nicht zueinander.', en: 'Aligned: only some nodes coincide; the mesh widths do not match.' },
+    'layer.align.reason.range': { de: 'Die Ebene bräuchte eine Größe außerhalb von 1 bis 100.', en: 'The layer would need a size outside 1 to 100.' },
     'layer.align.notAchievable': { de: 'Im aktuellen Wertebereich nicht erreichbar.', en: 'Not achievable within the current parameter ranges.' },
     'layer.align.confirm': { de: 'Die Linien dieser Ebene werden entfernt. Ausrichten?', en: "This layer's lines will be removed. Align?" },
     'layer.fold.3': { de: '3-zählig', en: '3-fold' },

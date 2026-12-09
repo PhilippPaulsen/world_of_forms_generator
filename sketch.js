@@ -1884,16 +1884,32 @@ function setup() {
             const why = alignAvailability(layer);   // re-read: the base may have changed since the last sync (alt net, size)
             if (why) { if (window.UI) { UI.setDisabled(alignBtn.elt, UI.t(why)); UI.showReason(alignBtn.elt); } return; }
             if (layer.shape === currentShape) {
-                const result = (layerGridSpecOf(layer).lage !== 1 || baseGridSpecNow().lage !== 1) ? { achievable: false } : alignLayerToBase(shapeSizeFactor, nodeCount, layer.shapeSizeFactor, layer.nodeCount, layer.shape);
-                if (result.achievable) {
+                // Task 206 (Angleichen P2): the SAME shape keeps its ordnung - size and offset from alignLayerSameShape() (core/forms.js), rotation 0. The ordnung and
+                // the node ids stay, so the layer keeps its lines, redo, free ends and face colours (rescaleActiveLayer below, the layer part of resizeBase): no question.
+                const s = alignLayerSameShape(alignBaseNow(), layerGridSpecOf(layer), { canvasW, canvasH });
+                if (s.achievable) {
+                    rescaleActiveLayer(s.shapeSizeFactor, { offsetX: s.offsetX, offsetY: s.offsetY, rotation: 0 });
+                    updateOffsetControls();
+                    syncAutoFillControls();
+                    say('align', UI.t('layer.align.done.grid'), 'info');
+                    redraw();
+                    return;
+                }
+                if (s.reason !== 'alt-net-fallback') { say('align', UI.t('layer.align.notAchievable'), 'warn'); return; }
+                // Under an alternative net the kernel does not compute: the old way (a copy of the base: its size and count; the lines go, so a layer with lines asks first;
+                // no success message, as before).
+                const result = alignLayerToBase(shapeSizeFactor, nodeCount, layer.shapeSizeFactor, layer.nodeCount, layer.shape);
+                if (!result.achievable) { say('align', UI.t('layer.align.notAchievable'), 'warn'); return; }
+                const doOld = () => {
+                    if (additionalLayers[activeLayer] !== layer) return;   // the layer changed while the question was open
                     updateActiveLayerGrid({ shapeSizeFactor: result.shapeSizeFactor, nodeCount: result.nodeCount });
                     if (layerShapeSizeInput) layerShapeSizeInput.value(layerSizeDisplay(layer.shapeSizeFactor));
                     if (layerNodeCountInput) layerNodeCountInput.value(layerGridSpecOf(layer).ordnung);
                     if (window.UI) UI.notifyClear('align');
                     redraw();
-                } else {
-                    say('align', UI.t('layer.align.notAchievable'), 'warn');
-                }
+                };
+                if (layer.connections.length > 0 && window.timelineConfirm) window.timelineConfirm({ title: UI.t('layer.align'), text: UI.t('layer.align.confirm'), confirmLabel: UI.t('layer.align'), onConfirm: doOld, returnFocus: () => { if (alignBtn.elt.focus) alignBtn.elt.focus(); } });
+                else doOld();
                 return;
             }
             // Item 3 (task 199): another shape - size and offset from alignLayerToBaseShape() (core/forms.js), rotation 0, the ordnung kept. The size goes the way of
@@ -1906,7 +1922,7 @@ function setup() {
                 layer.offsetX = r.offsetX; layer.offsetY = r.offsetY; layer.rotation = 0;
                 updateOffsetControls();
                 syncAutoFillControls();
-                say('align', UI.t(r.kind === 'grid' ? 'layer.align.done.grid' : 'layer.align.done.edge'), 'info');
+                say('align', UI.t(alignDoneKey(currentShape, baseGridSpecNow().ordnung, layer.shape, layerGridSpecOf(layer).ordnung)), 'info');   // task 206 (P1): the message after the class of the two meshes
                 redraw();
             };
             if (layer.connections.length > 0 && window.timelineConfirm) window.timelineConfirm({ title: UI.t('layer.align'), text: UI.t('layer.align.confirm'), confirmLabel: UI.t('layer.align'), onConfirm: doAlign, returnFocus: () => { if (alignBtn.elt.focus) alignBtn.elt.focus(); } });
@@ -1936,6 +1952,8 @@ function setup() {
                 layerNodeCountInput.value(v);
             }
             updateActiveLayerGrid({ ordnung: v });
+            // task 206: the same-shape align depends on the layer's ordnung (range): its lock is read afresh here, as updateOffsetControls() does on a layer switch
+            if (alignBtn && window.UI) { const why = alignAvailability(additionalLayers[activeLayer]); UI.setDisabled(alignBtn.elt, why ? UI.t(why) : null); }
             redraw();
         });
     }
@@ -2896,16 +2914,53 @@ function layerSizeDisplay(f) { const v = +f; return +v.toFixed(Math.abs(v) >= 10
 function alignBaseNow() {
     return { shape: currentShape, gridSpec: baseGridSpecNow(), shapeSizeFactor, outerCorners, centroid, altNet: !!altNetSeed, nonSquare: !gridIsSquare() };
 }
-// Item 3: why "Align to base" is not available for this layer - null (available) or the dictionary key of the reason. A layer of the base's shape keeps
-// the old same-shape align (alignLayerToBase, its own refusal on a click); a layer of another shape asks alignLayerToBaseShape(). The Truchet layer is
-// computed by Truchet (size and offset from the base cell, its quarter faces in that geometry): never aligned here.
+// Item 3: why "Align to base" is not available for this layer - null (available) or the dictionary key of the reason. A layer of the base's shape asks
+// alignLayerSameShape() (task 206: an alternative net is no reason - the button takes the old way there - and neither is a size X != Y); a layer of another
+// shape asks alignLayerToBaseShape(). The Truchet layer is computed by Truchet (size and offset from the base cell, its quarter faces in that geometry): never aligned here.
+const ALIGN_REASON_KEYS = { 'square-hex': 'layer.align.reason.squareHex', 'alt-net': 'layer.align.reason.altNet', size: 'layer.align.reason.size', lage: 'layer.align.reason.lage', range: 'layer.align.reason.range' };
 function alignAvailability(layer) {
     if (!layer) return 'layer.align.notAchievable';
     if (layer.isTruchet === true) return 'layer.align.reason.truchet';
-    if (layer.shape === currentShape) return null;
-    const r = alignLayerToBaseShape(alignBaseNow(), layer.shape, layerGridSpecOf(layer), { canvasW, canvasH });
-    if (r.achievable) return null;
-    return { 'square-hex': 'layer.align.reason.squareHex', 'alt-net': 'layer.align.reason.altNet', size: 'layer.align.reason.size', lage: 'layer.align.reason.lage' }[r.reason] || 'layer.align.notAchievable';
+    const r = layer.shape === currentShape
+        ? alignLayerSameShape(alignBaseNow(), layerGridSpecOf(layer), { canvasW, canvasH })
+        : alignLayerToBaseShape(alignBaseNow(), layer.shape, layerGridSpecOf(layer), { canvasW, canvasH });
+    if (r.achievable || r.reason === 'alt-net-fallback') return null;
+    return ALIGN_REASON_KEYS[r.reason] || 'layer.align.notAchievable';
+}
+// Task 206 (P1): the message after an alignment - the class of the two meshes (alignMeshClass, core/forms.js): the same shape and an equal mesh 'the whole area',
+// triangle <-> hexagon after their ratio, triangle <-> square the bottom edge.
+function alignDoneKey(baseShape, OB, layerShape, OE) {
+    const c = alignMeshClass(baseShape, OB, layerShape, OE);
+    return { equal: 'layer.align.done.grid', baseOnLayer: 'layer.align.done.baseOnLayer', layerOnBase: 'layer.align.done.layerOnBase', partial: 'layer.align.done.partial', edge: 'layer.align.done.edge' }[c] || 'layer.align.done.grid';
+}
+// Task 206 (Angleichen P2): the active layer at another size with its ordnung KEPT - the layer part of resizeBase() (core/state.js) for one layer. The grid is rebuilt from
+// the same spec (the same node ids in the same order, scaled about the base centroid by fOld / fNew), so the lines and the redo stack stay as they are; free ends are
+// scaled the same way; the face colours move with their faces (_mapTrailKeys / _rekeyColors); a playback layer's morph caches are read afresh. `place` ({ offsetX,
+// offsetY, rotation }) is set BEFORE the new faces are read (the layer's face sheet depends on it). -> { kept, lost, total } of the real colours.
+function rescaleActiveLayer(fNew, place) {
+    if (activeLayer === 'base') return null;
+    const layer = additionalLayers[activeLayer];
+    if (!layer) return null;
+    const ratio = layer.shapeSizeFactor / fNew, c = centroid;
+    const scale = (p) => ({ x: c.x + (p.x - c.x) * ratio, y: c.y + (p.y - c.y) * ratio });
+    const hasStore = (st) => st instanceof Map && st.size > 0;
+    const oldSnap = hasStore(layer.faceAssignments) ? _sheetFaceSnapshot(layer.connections, layer.nodes, faceSheetOverrideOfLayer(layer)) : null;
+    const g = layerGridForSpec(outerCorners, centroid, currentShape, shapeSizeFactor, fNew, layerGridSpecOf(layer), layer.shape, canvasW, canvasH);
+    const freeL = (layer.nodes || []).filter(n => n.free).map(n => Object.assign({}, n, scale(n)));
+    layer.shapeSizeFactor = fNew;
+    layer.nodes = g.nodes.concat(freeL); layer.centroid = g.centroid; layer.outerCorners = g.outerCorners;
+    if (place) Object.assign(layer, place);
+    if (layer.isTimelinePlayback) { layer._morphNodes = null; layer._morphConnections = null; }
+    let res = { kept: 0, lost: 0, total: 0 };
+    if (layer.faceAssignments !== undefined || layer.facePalette !== undefined) {
+        const map = hasStore(layer.faceAssignments) ? _mapTrailKeys(oldSnap, _sheetFaceSnapshot(layer.connections, layer.nodes, faceSheetOverrideOfLayer(layer)), scale) : new Map();
+        const k = _rekeyColors(layer.faceAssignments, layer.facePalette, map, oldSnap ? oldSnap.keys : null);
+        if (layer.faceAssignments !== undefined) layer.faceAssignments = k.store;
+        if (layer.facePalette !== undefined) layer.facePalette = k.palette;
+        res = { kept: k.kept, lost: k.lost, total: k.total };
+    }
+    if (typeof applyTimelineFrame === 'function') applyTimelineFrame();   // a keyframe of this layer resolves afresh (a no-op without a timeline)
+    return res;
 }
 
 function updateActiveLayerGrid(patch) {

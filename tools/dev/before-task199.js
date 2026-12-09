@@ -7,6 +7,7 @@
  * Self-proof: tools/dev/test-before-truchet.js applies it before beforeTruchet() and still compares with b3651870 byte for byte.
  * Task 200 re-derived hunk 4 (the same generator; only its text changed): it now also holds task 200's layerSizeDisplay (one decimal from 10 on) and its comment lines, so the old pins
  * see sketch.js without both steps of item 3 (199 and 200). The other three hunks are unchanged.
+ * Task 206: before-task206.js is applied first (inside beforeTask199), so the pins see sketch.js without task 206 too; the four pairs here are unchanged.
  */
 const HUNKS = { 'sketch.js': [
  {
@@ -29,7 +30,7 @@ const HUNKS = { 'sketch.js': [
 function beforeTask199(text, file) {
     const hunks = HUNKS[file];
     if (!hunks) return text;
-    let t = text;
+    let t = require('./before-task206.js')(text, file);   // task 206: its hunks are removed first (before-task206.js), so the task-199 pairs below meet the text they were made from
     for (const h of hunks) {
         const n = t.split(h.a).length - 1;
         if (n !== 1) throw new Error('beforeTask199: a task-199 hunk of ' + file + ' is found ' + n + ' times (expected once): ' + JSON.stringify(h.a.slice(0, 80)));
