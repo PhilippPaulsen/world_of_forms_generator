@@ -158,6 +158,38 @@ console.log('\n== 1b-1: the layer controls reuse the Form row\'s patterns ==');
     check('the panel restates the three Form-row rules that are scoped to .nav-row or lose inside .control-group: the icon button size, the stepper\'s number field, the cluster gap; the fold numerals use the button default font like the Farbe numerals', /#layer-more-panel \.icon-btn,\s*#layer-more-panel \.layer-fold-btn \{[^}]*width: var\(--target\)[^}]*height: var\(--target\)/.test(css) && /#layer-more-panel \.stepper input\[type="number"\] \{[^}]*width: 2\.4ch[^}]*border: 0/.test(css) && /#layer-more-panel \.nav-cluster \{ gap: var\(--gap\); \}/.test(css) && /#layer-more-panel \.layer-fold-btn \{ font-size: 13\.3333px; font-weight: 400; \}/.test(css));
 }
 
+// task 200: the layer size field - at most four characters shown, the desktop field widened only for a size with decimals, and the stepper's shown() so a blur keeps the decimals
+console.log('\n== the size field (task 200) ==');
+T('size-field', () => {
+    const fn = topFn(SKETCH, 'layerSizeDisplay') || (/^function layerSizeDisplay\(f\) \{[^\n]*\}$/m.exec(SKETCH) || [null])[0];
+    check('layerSizeDisplay is a top-level one-line function of sketch.js', !!fn);
+    if (!fn) return;
+    const sb = {}; vm.createContext(sb); vm.runInContext(fn, sb);
+    const f = x => String(vm.runInContext('layerSizeDisplay', sb)(x));
+    const cases = [[3, '3'], [3.464101615137755, '3.46'], [2.598076211353316, '2.6'], [10.392304845413264, '10.4'], [9.999, '10'], [9.237604307034013, '9.24'], [3.0000000000004, '3']];
+    check('two decimals below 10, one from 10 on, a whole number without a decimal point (3, 3.46, 2.6, 10.4, 10, 9.24, 3)', cases.every(([x, t]) => f(x) === t), cases.map(([x]) => f(x)).join(' '));
+    const aligned = []; for (let fB = 1; fB <= 9; fB++) aligned.push(2 * fB / Math.sqrt(3), fB * Math.sqrt(3) / 2, fB);
+    check('every aligned size of base sizes 1..9 (triangle<->hexagon, edge) is shown in at most four characters', aligned.every(x => f(x).length <= 4), aligned.map(f).filter(t => t.length > 4).join(' ') || 'all <= 4');
+    const LAYER_JS = read('UI_LAYER_JS', 'ui-layer.js'), code = LAYER_JS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    check('ui-layer.js: the size stepper passes shown: sizeShown, and sizeShown reads layerSizeDisplay(layer.shapeSizeFactor) (no layer: null, the stepper\'s own rule)', /UI\.stepper\(sizeInput\.closest\('\.stepper'\), \{ input: sizeInput, compute: sizeCompute, range: sizeRange, shown: sizeShown \}\)/.test(code) && /function sizeShown\(\) \{ const L = layer\(\); return L && typeof layerSizeDisplay === 'function' \? String\(layerSizeDisplay\(L\.shapeSizeFactor\)\) : null; \}/.test(code));
+    check('ui-layer.js: the node-count stepper passes no shown (its whole-number rule is unchanged)', /UI\.stepper\(nodeInput\.closest\('\.stepper'\), \{ input: nodeInput, compute: nodeCompute, range: nodeRange \}\)/.test(code));
+    const sf = (/function syncFrac\(\) \{[\s\S]*?\n  \}/.exec(LAYER_JS) || [null])[0];
+    check('ui-layer.js: syncFrac() is registered as a sync callback of its own (UI.onSync(syncFrac); the old sync line is unchanged)', !!sf && /UI\.onSync\(syncFrac\);/.test(code) && /UI\.onSync\(function \(\) \{ steppers\.forEach\(function \(s\) \{ s\.refresh\(\); \}\); syncLage\(\); \}\);/.test(code));
+    if (sf) {
+        const attrs = {}; let writes = 0;
+        const input = { value: '3', getAttribute: k => (k in attrs ? attrs[k] : null), setAttribute: (k, v) => { writes++; attrs[k] = v; }, removeAttribute: k => { writes++; delete attrs[k]; } };
+        const sb2 = { sizeInput: input }; vm.createContext(sb2); vm.runInContext(sf, sb2); const run = () => vm.runInContext('syncFrac()', sb2);
+        run(); const a = 'data-frac' in attrs;
+        input.value = '3.46'; run(); const b = 'data-frac' in attrs; run(); const w2 = writes;
+        input.value = '10,4'; run(); const c = 'data-frac' in attrs;
+        input.value = '4'; run(); const d = 'data-frac' in attrs;
+        check('syncFrac: data-frac only for a value with a decimal point or comma (3 no, 3.46 yes, 10,4 yes, 4 no), written only on change', !a && b && c && !d && w2 === 1 && writes === 2, [a, b, c, d, writes].join());
+    }
+    const rule = /^html:not\(\.ph\) #layer-more-panel \.stepper input#layer-shape-size-input\[data-frac\] \{ width: 3\.4ch; \}$/m;
+    check('style.css: the widened rule is 3.4ch, only for [data-frac], only outside html.ph', rule.test(CSS));
+    check('style.css: the 2.4ch rule of the layer steppers is unchanged, and no phone rule mentions data-frac', /#layer-more-panel \.stepper input\[type="number"\] \{\n  width: 2\.4ch;/.test(CSS) && !/html\.ph[^{\n]*data-frac/.test(CSS));
+});
+
 console.log(`\n${checks - failures}/${checks} checks passed`);
 console.log(failures ? 'FAIL' : 'PASS');
 process.exit(failures ? 1 : 0);
