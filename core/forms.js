@@ -544,6 +544,59 @@ function alignLayerToBaseShape(base, layerShape, layerSpec, view) {
     return { achievable: true, shapeSizeFactor: fL, offsetX: snap(P.x - Q.x), offsetY: snap(P.y - Q.y), rotation: 0, kind };
 }
 
+// Task 205 (plan _Plaene/Angleichen-P1-P2-Plan.md 2.1, option C): a layer of the SAME shape aligned to the base, its ordnung KEPT. Pure: reads only
+// its arguments, writes nothing (alignLayerToBase() above stays for its old tests; the button switches in task 206).
+//   base      { shape, gridSpec, shapeSizeFactor, outerCorners, centroid, altNet } of the base, as for alignLayerToBaseShape (a size X != Y is
+//             NOT refused: the cell of the base is the one tile at shapeSizeFactor = min(X, Y), the lattice is the same)
+//   layerSpec the layer's GridSpec (same shape, lage 1); view { canvasW, canvasH, shortSide }
+// -> { achievable: true, shapeSizeFactor, offsetX, offsetY, rotation: 0, kind: 'grid' }
+//  | { achievable: false, reason: 'invalid' | 'lage' | 'alt-net-fallback' | 'range' }
+// 'alt-net-fallback' is no refusal: under an alternative net the kernel does not compute (the layer's node count does not follow its ordnung there,
+// task 205 check), the button takes the old way alignLayerToBase().
+// The size is the ONE expression fB * OB / OE (the base mesh = the layer mesh, m = 1), never rewritten: the stored double must not change with a refactor.
+// The offset: layerGrid() builds the layer around the base centroid with the base's orientation, so both lattices have the same two step vectors;
+// the difference of a base node and a layer node (corner 0 of each) is reduced in the layer's lattice coordinates to [-1/2, 1/2) (a rest within
+// 1e-9 of +1/2 counts as -1/2, so the choice is deterministic), i.e. at most one mesh. Zero exactly when OB = OE mod 3 (triangle), mod 2 (square),
+// always for the hexagon (centred lattice). A rest below 1e-9 (lattice units, then px) is 0. Range: 1 <= fE <= 100 (the size field's floor, the
+// session validator's ceiling for layers[].shapeSizeFactor).
+function alignLayerSameShape(base, layerSpec, view) {
+    const no = reason => ({ achievable: false, reason });
+    if (!base || GRID_SHAPES.indexOf(base.shape) < 0 || !layerSpec || layerSpec.shape !== base.shape || !base.gridSpec || base.gridSpec.shape !== base.shape) return no('invalid');
+    if (!validateGridSpec(layerSpec).ok || !validateGridSpec(base.gridSpec).ok) return no('invalid');
+    const fB = base.shapeSizeFactor;
+    if (typeof fB !== 'number' || !isFinite(fB) || fB <= 0 || !Array.isArray(base.outerCorners) || !base.centroid || !view) return no('invalid');
+    if (base.gridSpec.lage !== 1 || layerSpec.lage !== 1) return no('lage');
+    if (base.altNet) return no('alt-net-fallback');
+    const OB = base.gridSpec.ordnung, OE = layerSpec.ordnung;
+    const fE = fB * OB / OE;
+    if (!(fE >= 1 && fE <= 100)) return no('range');
+    const shape = base.shape, n = OE;
+    const L = layerGrid(base.outerCorners, base.centroid, shape, fB, fE, toLegacy(layerSpec), shape, view.canvasW, view.canvasH, view.shortSide);
+    const lc = L.outerCorners, step = (p, q) => ({ x: (q.x - p.x) / n, y: (q.y - p.y) / n });
+    const u = step(lc[0], lc[1]), v = shape === 'square' ? step(lc[0], lc[3]) : step(lc[shape === 'hex' ? 1 : 0], lc[2]);
+    const dx = base.outerCorners[0].x - lc[0].x, dy = base.outerCorners[0].y - lc[0].y, det = u.x * v.y - u.y * v.x;
+    const reduce = t => { let r = t - Math.round(t); if (r >= 0.5 - 1e-9) r -= 1; return Math.abs(r) < 1e-9 ? 0 : r; };
+    const a = reduce((dx * v.y - dy * v.x) / det), b = reduce((u.x * dy - u.y * dx) / det);
+    const snap = t => (Math.abs(t) < 1e-9 ? 0 : t);
+    return { achievable: true, shapeSizeFactor: fE, offsetX: snap(a * u.x + b * v.x), offsetY: snap(a * u.y + b * v.y), rotation: 0, kind: 'grid' };
+}
+
+// Task 205 (plan 1, P1): how the two meshes relate after the button aligned a layer of layerShape / ordnung OE to a base of baseShape / ordnung OB.
+// q = base mesh / layer mesh, in integers (numerator / denominator, never a float): triangle <- hexagon q = 2 OE / OB, hexagon <- triangle
+// q = OE / (2 OB) (the hexagon side is half the triangle edge, alignLayerToBaseShape). -> 'equal' (q = 1; always for the same shape, alignLayerSameShape),
+// 'baseOnLayer' (q a whole number > 1: the layer is finer, every base node lies on it), 'layerOnBase' (1 / q a whole number > 1), 'partial',
+// 'edge' (triangle <-> square: one shared row) or null (square <-> hexagon or invalid input: no alignment).
+function alignMeshClass(baseShape, OB, layerShape, OE) {
+    if (GRID_SHAPES.indexOf(baseShape) < 0 || GRID_SHAPES.indexOf(layerShape) < 0 || !Number.isInteger(OB) || !Number.isInteger(OE) || OB < 1 || OE < 1) return null;
+    if (baseShape === layerShape) return 'equal';
+    if (baseShape === 'square' || layerShape === 'square') return baseShape === 'hex' || layerShape === 'hex' ? null : 'edge';
+    const num = baseShape === 'triangle' ? 2 * OE : OE, den = baseShape === 'triangle' ? OB : 2 * OB;
+    if (num === den) return 'equal';
+    if (num % den === 0) return 'baseOnLayer';
+    if (den % num === 0) return 'layerOnBase';
+    return 'partial';
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // GridSpec facade (task 057, G2). A GridSpec {shape, ordnung, lage} names a grid by its order (mesh divisions per edge for
 // triangle/square, rings for hex) and position (lage). This is a thin wrapper over the three Lage-1 builders above; their
