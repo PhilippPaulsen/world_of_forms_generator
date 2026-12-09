@@ -1449,7 +1449,7 @@ function hexTrace(primitives,n,keyOnly=false){
     for(const [eid,v] of byCarrier[cid])events.set(eid,{t:eventTimes[eid],v});
     carriers.set(carrierNames[cid],events);
   }
-  const traces=[],anchors=new Map(),supports=[];
+  const traces=[],anchors=new Map(),supports=[],midSource=[];
   for(const [key,events] of carriers){
     let level=0,previous=0;const runs=[];
     for(const {t,v} of [...events.values()].sort((a,b)=>signBig(a.t[0]*b.t[1]-b.t[0]*a.t[1]))){
@@ -1471,6 +1471,8 @@ function hexTrace(primitives,n,keyOnly=false){
       // Ein Ende am rechten Periodenrand ist auch dann ein Eckmerkmal, wenn
       // am linken Rand kein Intervall beginnt. Beide einseitigen Werte prüfen.
       if(before!==after)breaks.push('0/1');
+      // Task 211: Rohdaten für die Intervallmitten (hexMidpoints), gerechnet wird erst bei Bedarf in hexDetect.
+      midSource.push({line:key.startsWith('line|'),A,B,c,w,axis,period,cyclic,before,after});
       for(const at of breaks){
         const [v,d]=at.split('/').map(BigInt);
         const p=axis===0?point(B*w*v,c*d-A*w*v,B*w*d):point(c*d-B*w*v,A*w*v,A*w*d);
@@ -1478,7 +1480,7 @@ function hexTrace(primitives,n,keyOnly=false){
       }
     }
   }
-  return {key:traces.sort().join(';'),points:[...anchors.values()],supports};
+  return {key:traces.sort().join(';'),points:[...anchors.values()],supports,midSource};
 }
 function hexFoldPoint(p,n){
   const [x,y,w]=p,N=BigInt(n),den=3n*N*w;
@@ -1576,6 +1578,38 @@ function hexSymmetryClosure(n,limit){
     }
   };
 }
+// Task 211: Intervallmitten der Grundspur als zweiter Vorfilter. Eine Symmetrie bildet je Träger Bruchstellen auf Bruchstellen und damit die Mitten
+// der Intervalle mit Wert ≠ 0 auf ebensolche Mitten ab (Linien auf Linien, Flächen auf Flächen; das Vorzeichen eines Flächenträgers wird nicht verglichen).
+// Notwendige Bedingung: ein Kandidat, der eine Mitte nicht auf eine Mitte abbildet, ist keine Symmetrie. Träger ohne Bruchstelle liefern keine Mitte.
+// Ein Durchlauf je Träger über die sortierten Läufe; Wert eines Intervalls = Wert nach seiner linken Bruchstelle; das letzte Intervall läuft über die Periode.
+// Rückfall: DETECT_MIDS=false; Tests: globalThis.TRUCHET_DETECT_MIDS=false (aus), TRUCHET_DETECT_VERIFY (spurt jede Verwerfung nach), TRUCHET_DETECT_MIDS_STATS (Zähler).
+const DETECT_MIDS=true;
+function hexMidpoints(source,n,stats){
+  const count=k=>{if(stats)stats[k]=(stats[k]||0)+1;};
+  const line=new Map(),face=new Map();
+  count('computed');
+  for(const {line:isLine,A,B,c,w,axis,period,cyclic,before,after} of source){
+    const marks=[];
+    if(before!==after)marks.push([0n,1n,after]);
+    for(const [at,value] of cyclic){
+      if(at==='0/1'||at===period+'/1')continue;
+      const [v,d]=at.split('/').map(BigInt);marks.push([v,d,value]);
+    }
+    if(!marks.length){count('noBreak');continue;}
+    if(marks.length===1)count('single');
+    for(let j=0;j<marks.length;j++){
+      const [v1,d1,value]=marks[j];
+      if(value==='0')continue;
+      let [v2,d2]=marks[(j+1)%marks.length];
+      if(j+1===marks.length){v2+=period*d2;count('wrap');}
+      if(value==='-1')count('negative');
+      const v=v1*d2+v2*d1,d=2n*d1*d2;
+      const q=hexFoldPoint(axis===0?point(B*w*v,c*d-A*w*v,B*w*d):point(c*d-B*w*v,A*w*v,A*w*d),n);
+      (isLine?line:face).set(q.join(),q);
+    }
+  }
+  return {line:[...line.values()],lineKeys:new Set(line.keys()),face:[...face.values()],faceKeys:new Set(face.keys())};
+}
 function hexDetect(pieces,n){
   const base=hexTrace(pieces,n),anchors=base.points;
   if(!anchors.length){
@@ -1604,6 +1638,9 @@ function hexDetect(pieces,n){
   const keys=new Set(anchors.map(p=>p.join())),found=[];
   const useClosure=DETECT_CLOSURE&&globalThis.TRUCHET_DETECT_CLOSURE!==false,verify=globalThis.TRUCHET_DETECT_VERIFY===true;
   const group=useClosure?hexSymmetryClosure(n,12*anchors.length):null;
+  // Task 211: Mittenfilter erst nach der ersten Ablehnung durch eine volle Spur (im Hauptfall ohne Ablehnungen wird nie gerechnet).
+  const useMids=DETECT_MIDS&&globalThis.TRUCHET_DETECT_MIDS!==false,stats=globalThis.TRUCHET_DETECT_MIDS_STATS;
+  let mids=null,rejected=0;
   for(let k=0;k<12;k++){
     const image=anchors.map(p=>affine(p,d6[k]));
     for(const dest of anchors){
@@ -1616,7 +1653,19 @@ function hexDetect(pieces,n){
         }
         found.push({k,t});continue;
       }
+      if(useMids&&rejected){
+        mids??=hexMidpoints(base.midSource,n,stats);
+        const off=(list,set)=>!list.every(p=>set.has(hexFoldPoint(psum(affine(p,d6[k]),t),n).join()));
+        if(off(mids.line,mids.lineKeys)||off(mids.face,mids.faceKeys)){
+          if(stats)stats.rejected=(stats.rejected||0)+1;
+          if(verify&&hexTrace(movedTrace(pieces,d6[k],t),n,true).key===base.key){
+            globalThis.TRUCHET_DETECT_MIDS_FAILS=(globalThis.TRUCHET_DETECT_MIDS_FAILS||0)+1;throw Error('mids');
+          }
+          continue;
+        }
+      }
       if(hexTrace(movedTrace(pieces,d6[k],t),n,true).key===base.key){found.push({k,t});group?.add(k,t);}
+      else rejected++;
     }
   }
   if(!found.some(({k})=>k===0))throw Error('partition');
