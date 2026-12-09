@@ -51,8 +51,16 @@ function world(withMarkup) {
     const dict = require('../../ui-i18n.js').DICT;
     check('the texts exist in both languages (clear, reset, confirm.cancel)', ['confirm.cancel', 'clear.title', 'clear.text', 'clear.confirm', 'reset.title', 'reset.text', 'reset.confirm'].every(k => dict[k] && dict[k].de && dict[k].en));
     check('the texts say it cannot be undone (Clear and Reset)', /nicht rückgängig/.test(dict['clear.text'].de) && /cannot be undone/.test(dict['clear.text'].en) && /nicht rückgängig/.test(dict['reset.text'].de) && /cannot be undone/.test(dict['reset.text'].en));
-    let diff = ''; try { diff = execSync('git diff --stat main -- sketch.js core/', { cwd: ROOT }).toString().trim(); } catch (e) { diff = 'git?'; }
-    check('sketch.js and core/ are untouched by the task (the guard lives in ui-rail.js, so the pinned files stay)', diff === '', diff);
+    // task 200: pinned against af6c829d without the task-200 hunk (layerSizeDisplay, three lines) (was git diff --stat main -- sketch.js core/)
+    let diff = ''; try { diff = execSync('git diff --stat main -- core/', { cwd: ROOT }).toString().trim(); } catch (e) { diff = 'git?'; }
+    let skSame = false, skWhy = ''; try {
+        const T200_NEW = "// Task 200: at most four characters - two decimals below 10, one from 10 on (the one case: a triangle base of size 9 aligns a hexagon layer to 10.39, shown 10.4), so the\n// number fits the phone's 40 px field at 320 and the desktop field widened to 3.4ch (ui-layer.js data-frac).\nfunction layerSizeDisplay(f) { const v = +f; return +v.toFixed(Math.abs(v) >= 10 ? 1 : 2); }";
+        const T200_OLD = 'function layerSizeDisplay(f) { return +(+f).toFixed(2); }';
+        const sk = fs.readFileSync(path.join(ROOT, 'sketch.js'), 'utf8'), ref = execSync('git show af6c829d:sketch.js', { cwd: ROOT, maxBuffer: 64 << 20 }).toString();
+        const back = sk.split(T200_NEW).length === 2 ? sk.replace(T200_NEW, T200_OLD) : (sk === ref ? sk : null);
+        skSame = back === ref; skWhy = back === null ? 'the task-200 hunk is not found once' : (skSame ? '' : 'sketch.js differs from af6c829d beyond the task-200 hunk');
+    } catch (e) { skWhy = 'git? ' + e.message; }
+    check('sketch.js and core/ are untouched by the task (the guard lives in ui-rail.js, so the pinned files stay); task 200: sketch.js pinned against af6c829d without the task-200 hunk (was git diff main)', diff === '' && skSame, diff + ' ' + skWhy);
     console.log(`\n${checks - failures}/${checks} checks passed`);
     console.log(failures === 0 ? 'PASS' : 'FAIL');
     process.exit(failures === 0 ? 0 : 1);
