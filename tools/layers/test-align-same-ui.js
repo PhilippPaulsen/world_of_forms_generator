@@ -3,7 +3,7 @@
  * Task 206 (Angleichen P1 + P2, step 2 of 3): the button's same-shape way in sketch.js - rescaleActiveLayer(), alignAvailability(), alignDoneKey() - and
  * the four new dictionary keys (plan _Plaene/Angleichen-P1-P2-Plan.md 1, 2.2, 2.3, 4; option C). The sketch.js functions run in a real state world
  * (tools/session/scenarios.js), taken from the source text as they are.
- *   (1) the handler: same shape -> alignLayerSameShape + rescaleActiveLayer, no question, message done.grid; alt net -> the old way with the question
+ *   (1) the handler (and the lock refresh of the layer ordnung field): same shape -> alignLayerSameShape + rescaleActiveLayer, no question, message done.grid; alt net -> the old way with the question
  *       layer.align.confirm and no success message; another shape -> the message after alignMeshClass
  *   (2) the lines, the redo stack and the node ids stay; the grid is the fresh grid at the new size; free ends are scaled about the centroid;
  *       the offset is set (also 0), rotation 0; 100 / 100 on the lattices; triangle / square / hexagon, a 3 x 4 base included
@@ -77,6 +77,12 @@ function suite(fns) {
             && /UI\.notifyClear\('align'\)/.test(fallback) && !/say\('align', UI\.t\('layer\.align\.done/.test(fallback));
         check('(1) another shape: the message after alignDoneKey(currentShape, base ordnung, layer shape, layer ordnung); the task-199 question stays',
             /say\('align', UI\.t\(alignDoneKey\(currentShape, baseGridSpecNow\(\)\.ordnung, layer\.shape, layerGridSpecOf\(layer\)\.ordnung\)\), 'info'\)/.test(other) && /text: UI\.t\('layer\.align\.confirm'\)/.test(other) && !/r\.kind === 'grid' \?/.test(other));
+    }
+
+    {
+        const h0 = SKETCH.indexOf('layerNodeCountInput.input(() => {'), h = SKETCH.slice(h0, SKETCH.indexOf('\n        });', h0));
+        check('(1) the layer ordnung field reads the button lock afresh after updateActiveLayerGrid (range depends on the layer ordnung)',
+            /updateActiveLayerGrid\(\{ ordnung: v \}\);[\s\S]*if \(alignBtn && window\.UI\) \{ const why = alignAvailability\(additionalLayers\[activeLayer\]\); UI\.setDisabled\(alignBtn\.elt, why \? UI\.t\(why\) : null\); \}\s*redraw\(\);/.test(h));
     }
 
     // (2) lines, redo, ids, grid, free ends, offset, coincidence

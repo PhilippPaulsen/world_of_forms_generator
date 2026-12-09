@@ -1952,6 +1952,8 @@ function setup() {
                 layerNodeCountInput.value(v);
             }
             updateActiveLayerGrid({ ordnung: v });
+            // task 206: the same-shape align depends on the layer's ordnung (range): its lock is read afresh here, as updateOffsetControls() does on a layer switch
+            if (alignBtn && window.UI) { const why = alignAvailability(additionalLayers[activeLayer]); UI.setDisabled(alignBtn.elt, why ? UI.t(why) : null); }
             redraw();
         });
     }
