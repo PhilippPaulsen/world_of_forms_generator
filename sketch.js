@@ -2889,7 +2889,9 @@ function removeLayer(index) {
 // the base's (which has its own Shape Size/Node Count controls).
 // Item 3 (task 199): the layer size as its field SHOWS it - at most two decimals, a whole number without a comma (the offset fields show the stored value as before). Display only: the stored
 // value stays the unrounded double (an aligned size such as 2 * 3 / sqrt(3) = 3.4641..., a size change that left 3.0000000000004).
-function layerSizeDisplay(f) { return +(+f).toFixed(2); }
+// Task 200: at most four characters - two decimals below 10, one from 10 on (the one case: a triangle base of size 9 aligns a hexagon layer to 10.39, shown 10.4), so the
+// number fits the phone's 40 px field at 320 and the desktop field widened to 3.4ch (ui-layer.js data-frac).
+function layerSizeDisplay(f) { const v = +f; return +v.toFixed(Math.abs(v) >= 10 ? 1 : 2); }
 // Item 3: the base as alignLayerToBaseShape() (core/forms.js) reads it - the live grid, whether it is an alt-net construction, whether it is non-square.
 function alignBaseNow() {
     return { shape: currentShape, gridSpec: baseGridSpecNow(), shapeSizeFactor, outerCorners, centroid, altNet: !!altNetSeed, nonSquare: !gridIsSquare() };

@@ -58,10 +58,19 @@
     return { to: to };
   }
   function sizeRange() { return { min: 1, max: 9, minMsg: T['reason.size.min'], maxMsg: T['reason.size.max'] }; }
+  // task 200: what the size field shows after a change or a blur - the stored size as sketch.js shows it (layerSizeDisplay: 3.46 for an aligned 3.4641...), not the whole number
+  // UI.stepper's normalise would write (3), which also made the down chevron step from 3 instead of 3.46. Without a layer (or before setup()) the stepper's own rule applies.
+  function sizeShown() { const L = layer(); return L && typeof layerSizeDisplay === 'function' ? String(layerSizeDisplay(L.shapeSizeFactor)) : null; }
+  // task 200: a size with decimals marks the field data-frac; outside the phone layout style.css widens it from 2.4ch to 3.4ch (whole sizes keep 2.4ch: the layout of before).
+  // Written only on change (the sync runs on every draw()).
+  function syncFrac() {
+    const frac = /[.,]/.test(sizeInput.value);
+    if (frac !== (sizeInput.getAttribute('data-frac') !== null)) { if (frac) sizeInput.setAttribute('data-frac', ''); else sizeInput.removeAttribute('data-frac'); }
+  }
 
   const steppers = [
     UI.stepper(nodeInput.closest('.stepper'), { input: nodeInput, compute: nodeCompute, range: nodeRange }),
-    UI.stepper(sizeInput.closest('.stepper'), { input: sizeInput, compute: sizeCompute, range: sizeRange }),
+    UI.stepper(sizeInput.closest('.stepper'), { input: sizeInput, compute: sizeCompute, range: sizeRange, shown: sizeShown }),
   ];
 
   // shape and fold: aria-pressed follows the 'active' class that sketch.js's handlers (and updateOffsetControls) set
@@ -96,4 +105,5 @@
   }
 
   UI.onSync(function () { steppers.forEach(function (s) { s.refresh(); }); syncLage(); });
+  UI.onSync(syncFrac);   // task 200: its own sync callback (the line above stays as it was)
 })();
