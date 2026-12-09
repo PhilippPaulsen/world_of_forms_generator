@@ -499,6 +499,51 @@ function alignLayerToBase(baseShapeSizeFactor, baseNodeCount, layerCurrentShapeS
     return { achievable: false };
 }
 
+// Item 3 (task 198): aligns a layer of ANOTHER shape to the base, by size and offset only (no grid builder changes, rotation 0).
+// Pure: reads only its arguments, writes nothing. The caller applies the result to layer.shapeSizeFactor / offsetX / offsetY / rotation.
+//   base      { shape, gridSpec, shapeSizeFactor, outerCorners, centroid, altNet, nonSquare }   (altNet: built from altNetSeed; nonSquare: size {x, y} with x != y)
+//   layerShape the layer's shape; layerSpec its GridSpec (the ordnung is kept, only lage 1 is aligned)
+//   view      { canvasW, canvasH, shortSide } as layerGrid() takes them
+// -> { achievable: true, shapeSizeFactor, offsetX, offsetY, rotation: 0, kind: 'grid' | 'edge' }
+//  | { achievable: false, reason: 'invalid' | 'same-shape' | 'square-hex' | 'alt-net' | 'size' | 'lage' | 'range' }
+// The pairs (the whole lattice coincides for triangle and hexagon; triangle and square share one row; square and hexagon never
+// share more than one row, see _Plaene/Konzept-formgroessen.md 3.2, and are refused):
+//   triangle <- hex:      hexagon side = a/2 (long diagonal = the triangle's base), its centre on the middle of the base
+//   hex <- triangle:      the triangle's base on the hexagon's long diagonal, the middle of that base on the hexagon's centre
+//   triangle <- square:   same edge a, the bottom edges coincide (bottom left corner on bottom left corner)
+//   square <- triangle:   the same, the other way round
+// The size is the ONE expression below, never rewritten (2 * fB / Math.sqrt(3) and fB * (2 / Math.sqrt(3)) differ in the last bit for
+// fB = 3, 6, 9; the stored double must not change with a refactor). The offset is P - Q of the real corners (layerGrid() builds the
+// layer around the base centroid, as addLayer does), not a closed formula, so it holds for any canvas; a rest below 1e-9 px is 0.
+// The result is the stored value: saved and loaded as it is (JSON round-trips a double exactly), never rounded and never recomputed on load.
+function alignLayerToBaseShape(base, layerShape, layerSpec, view) {
+    const no = reason => ({ achievable: false, reason });
+    if (!base || GRID_SHAPES.indexOf(base.shape) < 0 || GRID_SHAPES.indexOf(layerShape) < 0) return no('invalid');
+    if (layerShape === base.shape) return no('same-shape');
+    if ((base.shape === 'square' && layerShape === 'hex') || (base.shape === 'hex' && layerShape === 'square')) return no('square-hex');
+    if (base.altNet) return no('alt-net');
+    if (base.nonSquare) return no('size');
+    if (!layerSpec || layerSpec.shape !== layerShape) return no('invalid');
+    if ((base.gridSpec ? base.gridSpec.lage : 1) !== 1 || layerSpec.lage !== 1) return no('lage');
+    if (!validateGridSpec(layerSpec).ok) return no('invalid');
+    const fB = base.shapeSizeFactor;
+    if (typeof fB !== 'number' || !isFinite(fB) || fB <= 0 || !Array.isArray(base.outerCorners) || !base.centroid || !view) return no('invalid');
+    let fL;
+    if (base.shape === 'triangle' && layerShape === 'hex') fL = 2 * fB / Math.sqrt(3);
+    else if (base.shape === 'hex' && layerShape === 'triangle') fL = fB * Math.sqrt(3) / 2;
+    else fL = fB;
+    if (fL > 100) return no('range');   // the session validator's ceiling for layers[].shapeSizeFactor
+    const L = layerGrid(base.outerCorners, base.centroid, base.shape, fB, fL, toLegacy(layerSpec), layerShape, view.canvasW, view.canvasH, view.shortSide);
+    const bc = base.outerCorners, lc = L.outerCorners, mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+    let P, Q, kind;
+    if (base.shape === 'triangle' && layerShape === 'hex') { P = mid(bc[1], bc[2]); Q = mid(lc[2], lc[5]); kind = 'grid'; }
+    else if (base.shape === 'hex' && layerShape === 'triangle') { P = mid(bc[2], bc[5]); Q = mid(lc[1], lc[2]); kind = 'grid'; }
+    else if (base.shape === 'triangle') { P = bc[1]; Q = lc[3]; kind = 'edge'; }   // <- square
+    else { P = bc[3]; Q = lc[1]; kind = 'edge'; }                                  // square <- triangle
+    const snap = v => (Math.abs(v) < 1e-9 ? 0 : v);
+    return { achievable: true, shapeSizeFactor: fL, offsetX: snap(P.x - Q.x), offsetY: snap(P.y - Q.y), rotation: 0, kind };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // GridSpec facade (task 057, G2). A GridSpec {shape, ordnung, lage} names a grid by its order (mesh divisions per edge for
 // triangle/square, rings for hex) and position (lage). This is a thin wrapper over the three Lage-1 builders above; their
