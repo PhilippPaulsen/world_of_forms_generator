@@ -284,6 +284,8 @@
    *            wraps but does not write the value back); max itself is not a value.
    *   round    the number of decimals the next value is rounded to (no 0.1 + 0.2 = 0.30000000000000004).
    *   format   format(value) -> the string written into the input (default String(value)). The readers parse it, so it must stay a plain number ("0.35", not "0.35 px").
+   *   shown    shown() -> the text the typable field shows after a change or a blur (task 200; default: the whole number, "3.5" -> "3"). For a field whose stored value may have
+   *            decimals the typing does not produce (the layer size after "Align to base": 3.46); an empty or non-string answer falls back to the whole number.
    *   `readonly: true` also makes the input of a stepper that has a compute() readonly (the layer sheet's number fields will use it). The existing steppers that pass noTyping with a compute() (the
    *   Netz and Farbe ones) are NOT made readonly: the Farbe hue field has always been typable at a mouse.
    *   A stepper whose ROOT is aria-disabled (UI.setDisabled(root, reason); the phone layout does it for a stepper whose block is hidden) does nothing: compute() is not asked, a step is refused with the
@@ -384,8 +386,11 @@
         if (isNaN(v)) { if (!isNaN(last)) input.value = String(last); }
         else if (String(v) !== input.value) input.value = String(v); // "3.5" -> "3"
       };
-      input.addEventListener('change', normalise);
-      input.addEventListener('blur', normalise);
+      // task 200: opts.shown() (optional) - the text the field must show after a change or a blur, read from the stored value (the layer size: 3.46 for an aligned 3.4641...);
+      // a stepper without it keeps normalise exactly as before ("3.5" -> "3"). An empty or non-string answer falls back to normalise.
+      const settle = typeof opts.shown === 'function' ? function () { const s = opts.shown(); if (typeof s === 'string' && s !== '') { if (input.value !== s) input.value = s; } else normalise(); } : normalise;
+      input.addEventListener('change', settle);
+      input.addEventListener('blur', settle);
     }
     function step(dir) {
       const r = compute(dir);

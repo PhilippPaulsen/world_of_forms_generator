@@ -217,6 +217,30 @@ T('bindExact', () => {
 });
 
 console.log('\n== source ==');
+// task 200: the optional shown() of the typed-value handling (the layer size after "Align to base" keeps its decimals on change / blur); without it normalise is as before
+console.log('\n== shown (task 200) ==');
+T('shown', () => {
+    const a = build({ opts: { compute: dir => ({ to: 1 }) }, start: 5, type: 'number' });
+    a.input.value = '3.5'; a.input.dispatch('blur');
+    const blurOld = a.input.value; a.input.value = '3.5'; a.input.dispatch('change');
+    check('without shown: change and blur still write the whole number ("3.5" -> "3"), as before', blurOld === '3' && a.input.value === '3', blurOld + ' / ' + a.input.value);
+    let calls = 0;
+    const b = build({ opts: { compute: dir => ({ to: 1 }), shown: () => { calls++; return '3.46'; } }, start: 3, type: 'number' });
+    b.input.value = '3'; b.input.dispatch('blur'); const afterBlur = b.input.value;
+    b.input.value = '3'; b.input.dispatch('change');
+    check('with shown: blur and change write the text shown() gives ("3" -> "3.46"), one call each', afterBlur === '3.46' && b.input.value === '3.46' && calls === 2, afterBlur + ' / ' + b.input.value + ' / ' + calls);
+    b.input.value = '7'; b.input.dispatch('input');
+    check('with shown: typing ("input") does not call shown() and is handled as before', calls === 2 && b.input.value === '7');
+    const c = build({ opts: { compute: dir => ({ to: 1 }), shown: () => null }, start: 4, type: 'number' });
+    c.input.value = '3.5'; c.input.dispatch('blur'); const cv = c.input.value;
+    c.input.value = ''; c.input.dispatch('blur');
+    check('shown() without an answer (null / empty) falls back to normalise: "3.5" -> "3", an emptied field gets the last value back', cv === '3' && c.input.value === '4', cv + ' / ' + c.input.value);
+    const d = build({ opts: { compute: dir => ({ to: 1 }), shown: () => '3.46' }, start: 3, type: 'number' });
+    d.input.value = '3.46'; const evBefore = d.events.length; d.input.dispatch('blur');
+    check('with shown: a field that already shows the text is not rewritten and no event is dispatched', d.input.value === '3.46' && d.events.length === evBefore);
+    check('the doc line names the option (ui.js, the option list)', /\*\s+shown\s+shown\(\) -> the text the typable field shows/.test(UI_SRC));
+});
+
 T('source', () => {
     const src = UI_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     const body = src.slice(src.indexOf('function stepRule('), src.indexOf('// ---- aria-pressed'));

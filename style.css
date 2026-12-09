@@ -278,6 +278,9 @@ label { touch-action: manipulation; }
   -moz-appearance: textfield;
   appearance: textfield;
 }
+/* task 200: the layer size with decimals (an aligned 3.46; ui-layer.js sets data-frac) is 3.4ch wide outside the phone layout (html.ph has its own --target / 40px field);
+   whole sizes keep 2.4ch, the layout of before */
+html:not(.ph) #layer-more-panel .stepper input#layer-shape-size-input[data-frac] { width: 3.4ch; }
 
 /* LABEL RULE: every <label> inside a .control-group is hidden with
    display:none. The interface is icon/numeral based. Consequences for
