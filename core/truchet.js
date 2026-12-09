@@ -1546,6 +1546,36 @@ function hexClass(found,n){
   const dir=j=>hexDirections[j>>1];
   return name+'_'+(name==='pmg'?dir(axes[0]):dir(k));
 }
+// Task 197: Gruppenabschluss der bestätigten Symmetrien. Die Symmetrien des Torusmusters (Periode nL) bilden eine endliche Gruppe; liegt ein Kandidat (k,t)
+// im Erzeugnis schon per Spur bestätigter Elemente, ist er sicher eine Symmetrie. Komposition wie product(): (a∘b) = (M_a·M_b, fold(M_a·t_b + t_a)).
+// Schlüssel k|t mit t aus hexFoldPoint (kanonischer Vertreter, gekürzt). Rückfall: DETECT_CLOSURE=false; Tests: globalThis.TRUCHET_DETECT_CLOSURE/_VERIFY.
+const DETECT_CLOSURE=true;
+const d6Index=new Map(d6.map((m,k)=>[m.slice(0,4).join(),k]));
+function hexSymmetryClosure(n,limit){
+  const key=(k,t)=>k+'|'+t.join(),id={k:0,t:hexFoldPoint(point(0n,0n,1n),n)};
+  const members=new Map([[key(id.k,id.t),id]]),gens=[];let off=false;
+  const mul=(a,b)=>{
+    const k=d6Index.get(product(d6[a.k],d6[b.k]).slice(0,4).join());
+    return k===undefined?null:{k,t:hexFoldPoint(psum(affine(b.t,d6[a.k]),a.t),n)};
+  };
+  return {
+    has:(k,t)=>!off&&members.has(key(k,t)),
+    add(k,t){
+      if(off||members.has(key(k,t)))return;
+      gens.push({k,t});
+      const queue=[...members.values()];
+      while(queue.length){
+        const x=queue.shift();
+        for(const s of gens){
+          const y=mul(x,s);
+          if(!y||members.size>limit){off=true;return;}
+          const ky=key(y.k,y.t);
+          if(!members.has(ky)){members.set(ky,y);queue.push(y);}
+        }
+      }
+    }
+  };
+}
 function hexDetect(pieces,n){
   const base=hexTrace(pieces,n),anchors=base.points;
   if(!anchors.length){
@@ -1572,12 +1602,21 @@ function hexDetect(pieces,n){
     if(!anchors.length)return base.key?'continuous-line':'continuous-plane';
   }
   const keys=new Set(anchors.map(p=>p.join())),found=[];
+  const useClosure=DETECT_CLOSURE&&globalThis.TRUCHET_DETECT_CLOSURE!==false,verify=globalThis.TRUCHET_DETECT_VERIFY===true;
+  const group=useClosure?hexSymmetryClosure(n,12*anchors.length):null;
   for(let k=0;k<12;k++){
     const image=anchors.map(p=>affine(p,d6[k]));
     for(const dest of anchors){
       const t=hexFoldPoint(pdiff(dest,image[0]),n);
       if(!image.every(p=>keys.has(hexFoldPoint(psum(p,t),n).join())))continue;
-      if(hexTrace(movedTrace(pieces,d6[k],t),n,true).key===base.key)found.push({k,t});
+      if(group&&group.has(k,t)){
+        if(verify){
+          globalThis.TRUCHET_DETECT_VERIFY_SKIPS=(globalThis.TRUCHET_DETECT_VERIFY_SKIPS||0)+1;
+          if(hexTrace(movedTrace(pieces,d6[k],t),n,true).key!==base.key){globalThis.TRUCHET_DETECT_VERIFY_FAILS=(globalThis.TRUCHET_DETECT_VERIFY_FAILS||0)+1;throw Error('closure');}
+        }
+        found.push({k,t});continue;
+      }
+      if(hexTrace(movedTrace(pieces,d6[k],t),n,true).key===base.key){found.push({k,t});group?.add(k,t);}
     }
   }
   if(!found.some(({k})=>k===0))throw Error('partition');
