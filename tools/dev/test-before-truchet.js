@@ -18,7 +18,7 @@ check('the hunk counts are 13 / 2 / 2 / 4 / 6 (a changed count means the pairs w
 if (!git) check('the base commit ' + BASE + ' is not available here: the byte comparison is SKIPPED', true);
 else {
     for (const f of FILES) {
-        const cur = fs.readFileSync(path.join(ROOT, f), 'utf8'), base = execFileSync('git', ['show', BASE + ':' + f], { cwd: ROOT, maxBuffer: 1 << 28 }).toString();
+        const cur = require('./before-task199.js')(fs.readFileSync(path.join(ROOT, f), 'utf8'), f) /* task 199: its sketch.js hunks are removed first (before-task199.js), the rest still against b3651870 */, base = execFileSync('git', ['show', BASE + ':' + f], { cwd: ROOT, maxBuffer: 1 << 28 }).toString();
         const r = throws(() => N(cur, f));
         check(f + ': beforeTruchet(file) is the file of ' + BASE + ', byte for byte', r === null && N(cur, f) === base, r || (N(cur, f).length + ' / ' + base.length + ' chars'));
     }
