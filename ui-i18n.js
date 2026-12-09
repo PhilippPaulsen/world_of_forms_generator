@@ -53,6 +53,7 @@
     'layer.node.less': { de: 'Ebene: Ordnung niedriger', en: 'Layer: lower order' },
     'layer.node.more': { de: 'Ebene: Ordnung höher', en: 'Layer: higher order' },
     'layer.shape.group': { de: 'Ebene: Form', en: 'Layer: shape' },
+    'layer.shape.hex': { de: 'Sechseck', en: 'Hexagon' },
     'layer.shape.square': { de: 'Quadrat', en: 'Square' },
     'layer.shape.triangle': { de: 'Dreieck', en: 'Triangle' },
     'layer.size.group': { de: 'Ebene: Größe', en: 'Layer: size' },
