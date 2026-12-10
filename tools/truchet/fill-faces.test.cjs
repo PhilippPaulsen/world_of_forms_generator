@@ -92,7 +92,7 @@ for (const shape of SHAPES) {
   });
 }
 
-test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz (Einzel/Kachel, 3C; Feld behält den Füllpass), Raum-Morph, andere Ebene mit Flächen; danach wieder da', () => {
+test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz (Einzel/Kachel; Feld und 3C behalten den Füllpass), Raum-Morph, andere Ebene mit Flächen; danach wieder da', () => {
   for (const shape of SHAPES) {
     const ctx = scene(shape);
     assert.equal(fp(ctx), true, shape);
@@ -106,7 +106,12 @@ test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz
     off('showFaces = false', 'showFaces = true', 'Flächenfüllung aus');
     off('baseAutoFill = false', 'baseAutoFill = true', 'Auto-Fill aus');
     off('activeNetWarp = { field: false }', 'activeNetWarp = null', 'Netz aktiv');   // Einzel/Kachel (field null): gesperrt
-    off('activeNetWarp = { field: { Rt: 1, h: 0 }, projective: {} }', 'activeNetWarp = null', 'Netz 3C');   // Auftrag 221: 3C bleibt gesperrt
+    // Auftrag 224b: 3C (field und projective) behält den Füllpass wie das Feld (Pin aus 221 von aus auf an)
+    ctx.run('activeNetWarp = { field: { Rt: 1, h: 0 }, projective: {} }; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Netz 3C');
+    assert.equal(ctx.run('Truchet.state.layer && !!Truchet.state.layer.fillFaces'), true, shape + ': Netz 3C (Feld erhalten)');
+    ctx.run('activeNetWarp = null; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': nach dem Netz 3C');
     // Auftrag 221: Feld (Netzart 1) behält den Füllpass, die Flächen bleiben erhalten
     ctx.run('activeNetWarp = { field: { Rt: 1, h: 0 } }; Truchet.sync()');
     assert.equal(fp(ctx), true, shape + ': Feld-Netz');
@@ -323,7 +328,7 @@ const OFFGRID = {
   square: { quarterOnSquare: true, group: 'p1', quarterSize: 3 },
 };
 const SINUS = "{ x: { kind: 'trig', w: -0.5 }, y: 'same', repeat: false, domain: 'field' }";
-function offGridScene(shape, netFirst) {
+function offGridScene(shape, netFirst, net) {
   let ctx;
   if (shape === 'square') {
     ctx = load(world('square', 3, 4, 'none'));
@@ -334,7 +339,7 @@ function offGridScene(shape, netFirst) {
     ctx.run('connections = ' + JSON.stringify(f.geometry.edges));
   }
   ctx.run('showFaces = true; baseAutoFill = true');
-  if (netFirst) ctx.run('baseNetTransform = ' + SINUS);   // wie Neuladen einer Sitzung mit Netz: das Netz steht vor dem Aufbau
+  if (netFirst) ctx.run('baseNetTransform = ' + (net || SINUS));   // wie Neuladen einer Sitzung mit Netz: das Netz steht vor dem Aufbau
   ctx.run('Truchet.configure(' + JSON.stringify(OFFGRID[shape]) + ')');
   assert.equal(ctx.get('Truchet.state.error'), '', shape);
   assert.equal(ctx.run('layerGridMatchesBase(Truchet.state.layer)'), false, shape + ': Ebene liegt nicht auf dem Basisgitter');
@@ -369,5 +374,35 @@ test('Auftrag 224: Füllpass unter Feld-Netz übersteht Neuberechnung (Auto-Fill
     c2.run('baseNetTransform = null; Truchet.sync()');
     assert.equal(fp(c2), true, shape + ': Aufbau unter Netz, dann Netz aus');
     assert.equal(ffCount(c2), ref, shape + ': Aufbau unter Netz, dann Netz aus, gleiche Flächen');
+  }
+});
+
+// Auftrag 224b: dieselben Fälle unter 3C a2 b8 (Möbius-Netz der Form; field und projective gesetzt).
+const C3 = shape => JSON.stringify({ kind: 'projective', a: 2, b: 8, format: 'full', family: { triangle: '\u25b3N', hex: '*N', square: '\u25a1N' }[shape] });
+test('Auftrag 224b: Füllpass unter 3C a2 b8: an, übersteht Neuberechnung (Auto-Fill, Farbe, Aufbau mit Netz) und Netz aus', () => {
+  for (const shape of SHAPES) {
+    const ctx = offGridScene(shape, false);
+    ctx.run('Truchet.sync(); Truchet.sync()');
+    const ref = ffCount(ctx);
+    assert.ok(ref > 0, shape + ': Flächen ohne Netz');
+    ctx.run('baseNetTransform = ' + C3(shape) + '; Truchet.sync()');
+    assert.equal(ctx.run('!!netWarpBaseNow() && !!netWarpBaseNow().projective && !!netWarpBaseNow().field'), true, shape + ': 3C aktiv');
+    assert.equal(fp(ctx), true, shape + ': 3C an');
+    assert.equal(ffCount(ctx), ref, shape + ': 3C an, gleiche Flächen');
+    ctx.run('baseAutoFill = false; Truchet.sync(); baseAutoFill = true; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Auto-Fill aus/an unter 3C');
+    assert.equal(ffCount(ctx), ref, shape + ': Auto-Fill aus/an unter 3C, gleiche Flächen');
+    ctx.run('for (const [k, a] of [...baseFaceAssignments]) { const d = a.displayColor || [200, 100, 50]; setFaceAssignment(baseFaceAssignments, k, { ...a, displayColor: [d[2], d[0], d[1]] }); }');
+    ctx.run('Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Farbe geändert unter 3C');
+    ctx.run('baseNetTransform = null; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': 3C aus');
+    assert.equal(ffCount(ctx), ref, shape + ': 3C aus, gleiche Flächen');
+    const c2 = offGridScene(shape, true, C3(shape));
+    c2.run('Truchet.sync()');
+    assert.equal(fp(c2), true, shape + ': Aufbau unter 3C');
+    assert.equal(ffCount(c2), ref, shape + ': Aufbau unter 3C, gleiche Flächen');
+    c2.run('baseNetTransform = null; Truchet.sync()');
+    assert.equal(fp(c2), true, shape + ': Aufbau unter 3C, dann Netz aus');
   }
 });

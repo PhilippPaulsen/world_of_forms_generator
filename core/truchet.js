@@ -2678,14 +2678,14 @@ function fillFrame(L){
   };
   return half(pts).concat(half(pts.slice().reverse()));
 }
-// Auftrag 221: Feld-Netz (Netzart 1): field gesetzt, nicht projektiv (3C trägt field und projective, Einzel/Kachel field null).
-function fieldNetFill(){const nw=(typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow());return !!(nw&&nw.field&&!nw.projective);}
+// Auftrag 221: Feld-Netz (Netzart 1): field gesetzt. Auftrag 224b: auch 3C (trägt field und projective; die Füllflächen sind seit 224a netzunabhängig, das Netz wirkt beim Zeichnen je Ecke). Einzel/Kachel: field null, gesperrt.
+function fieldNetFill(){const nw=(typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow());return !!(nw&&nw.field);}
 function fillEligible(L){
   if(!state||state.error||state.restoring||!L||!L.quarterFaces||!L.connections||!L.nodes)return false;
   if(showFaces!==true||baseAutoFill!==true)return false;                                       // Entscheidung 1; ohne Auto-Fill kein Hintergrund (heutiger Weg)
   if(typeof curveType!=='undefined'&&curveType.kind!=='straight')return false;
   if(spatialMorph.enabled)return false;                                                        // Raum-Morph: die Ebene ist geparkt
-  if(!fieldNetFill())if((typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow()))return false;   // Auftrag 221: unter einem Feld (Netzart 1) Füllpass; Einzel/Kachel und 3C wie bisher (Netzerkennung wörtlich wie viewAnchor)
+  if(!fieldNetFill())if((typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow()))return false;   // Auftrag 221/224b: unter einem Feld (Netzart 1) und unter 3C Füllpass; Einzel/Kachel wie bisher (Netzerkennung wörtlich wie viewAnchor)
   if(L.rotation||L.shape!==currentShape)return false;                                        // Maschengröße der Ebene ≠ Basis ist der Normalfall (quarter() in tiling.js)
   if(typeof layerShowsFaces==='function'&&additionalLayers.some(l=>l!==L&&l.enabled&&layerShowsFaces(l)))return false; // andere Ebene mit Flächen: heutiger Weg
   return true;
