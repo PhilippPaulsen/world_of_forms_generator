@@ -796,13 +796,17 @@ function tileTriangle(cellFaces, layerCellFaces, override) {
     // (as in coveredRectCorners()). Under a Field the test runs in the warp's frame coordinates: F maps each axis on its own and
     // monotonically, so the preimage of the canvas box is a box (its corners through invertNetWarp()), and a disc box that misses it
     // is drawn outside the canvas (an F-image of a box is a parallelogram, so chords stay inside it). Any other warp (3C), a segment
-    // collector and curved lines: no skip. drawAdditionalLayers() is never skipped.
+    // collector and curved lines: no skip. drawAdditionalLayers() is never skipped. Only while the managed Truchet layer exists (as tileHex()'s
+    // skip; without it every drawn call stays as before), and never for an empty layer without faces (the morph's tile recorder needs every tile).
     const outside = (() => {
-        if (segmentCollector || (activeNetWarp && !(activeNetWarp.field && !activeNetWarp.projective))) return null;
+        if (typeof Truchet === 'undefined' || !Truchet.state || !Truchet.state.layer) return null;
+        if (!cellFaces && override && (!override.connections || override.connections.length === 0)) return null;
+        if (typeof segmentCollector !== 'undefined' && segmentCollector) return null;
+        if (typeof activeNetWarp !== 'undefined' && activeNetWarp && !(activeNetWarp.field && !activeNetWarp.projective)) return null;
         const shift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
         const m = 2 + (typeof lineStyle !== 'undefined' && lineStyle && lineStyle.weight > 0 ? lineStyle.weight : 2);
         const x0 = -m - (shift?.x || 0), y0 = -m - (shift?.y || 0), x1 = width + m - (shift?.x || 0), y1 = height + m - (shift?.y || 0);
-        const w = activeNetWarp;
+        const w = typeof activeNetWarp !== 'undefined' ? activeNetWarp : null;
         if (!w) return (c, r) => c.x + r < x0 || c.x - r > x1 || c.y + r < y0 || c.y - r > y1;
         const F = w.frame || w, box = pts => pts.map(p => netWarpTileCoords(w, p)).reduce((a, q) => [Math.min(a[0], q.s), Math.max(a[1], q.s), Math.min(a[2], q.t), Math.max(a[3], q.t)], [Infinity, -Infinity, Infinity, -Infinity]);
         const C = box([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
