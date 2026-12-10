@@ -43,10 +43,10 @@
   element('cancel').addEventListener('click',()=>{discard();Truchet.cancel();});
   let lastAxis='';
   const families=()=>currentShape==='triangle'?Truchet.triangleFamilies:currentShape==='hex'?Truchet.hexFamilies:Truchet.squareOrientations;
-  const isImpossible=reason=>['even','fixed','diagonal','seam','composition'].includes(reason);
+  const isImpossible=reason=>['even','fixed','norotile','diagonal','seam','composition'].includes(reason);
   const reasons={
     faceMap:'truchet.hexFaceMap',ok:'truchet.feasible', fixed:'truchet.fixed', seam:'truchet.seam', capacity:'truchet.capacity',
-    partition:'truchet.partition', diagonal:'truchet.diagonal', even:'truchet.even', nodes:'truchet.nodes', limit:'truchet.limit', composition:'truchet.composition',
+    partition:'truchet.partition', diagonal:'truchet.diagonal', even:'truchet.even', nodes:'truchet.nodes', limit:'truchet.limit', norotile:'truchet.norotile', composition:'truchet.composition',
     empty:'truchet.empty', curve:'truchet.curve'
   };
   const makeId=(family,axis)=>axis?family+'_'+axis:family;
@@ -383,6 +383,7 @@
     else if (quarter && state.error==='fixed') message=UI.t('truchet.fixed');
     else if (quarter && state.error==='seam') message=UI.t('truchet.seam');
     else if (quarter && state.error==='limit') message=UI.t('truchet.limit');
+    else if (quarter && state.error==='norotile') message=UI.t('truchet.norotile');
     else if (quarter && state.error==='nodes') message=UI.t('truchet.nodes');
     else if (quarter && state.error==='capacity') message=UI.t('truchet.capacity');
     else if (state.error === 'empty') message = UI.t('truchet.empty');

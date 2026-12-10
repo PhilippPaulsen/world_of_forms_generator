@@ -583,7 +583,9 @@ function solveQuarter(states,group,size,seed,free,accept){
     }catch(error){if(!['diagonal','fixed','seam','composition'].includes(error.message))throw error;}
   }
   // Nur bei zwei Plätzen pro Achse sind wirklich alle Einbettungen aufgezählt.
-  throw Error(size>2?'limit':compositeRejected?'composition':fixed?'fixed':'seam');
+  // Ungerade Masche: Jedes Drehzentrum liegt auf einer Kachelmitte. Ohne drehsymmetrische Kachel gab es
+  // in keiner Phase Domänen (0 Versuche), das ist kein Suchlimit. Nur die Meldung unterscheidet sich.
+  throw Error(size>2?(fixed&&size%2===1&&attempts===0?'norotile':'limit'):compositeRejected?'composition':fixed?'fixed':'seam');
 }
 // Alle affinen Deckabbildungen einer Richtung auf dem periodischen Platzgitter.
 // Die Projektion von t auf die Achse ist v. Das Quadrat der Operation ist T(2v).
