@@ -20,6 +20,9 @@ The standing rules for every session in this repo, once. Detail and history: `do
   `reports/last-green.json` (local, ignored).
 - `tools/proof.sh L1 NNN`: `test-p5-names.js` and the two protected netwarp tests (61 and 57, each alone).
 - `tools/guard.sh BASIS` when a task says `sketch.js` and `core/` stay unchanged.
+- Whether a task leaves `sketch.js` / `core/` untouched is checked at task time with `tools/guard.sh BASIS`
+  (BASIS = the task's merge base) and named in the report; a permanent test never pins the scope of one task
+  (task 219: such a check in `tools/ui/test-confirm-dialog.js` had to be re-pinned after every approved change).
 - A new test is a `tools/<dir>/test-*.js` that exits non-zero on failure; the glob picks it up.
 - Clean-export check before a merge or when a page or script tag changes (`git archive HEAD`, serve, check
   `index.html`, `gallery.html`, `color-harmony/ui/index.html`).
