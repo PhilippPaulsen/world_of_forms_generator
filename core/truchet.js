@@ -2417,6 +2417,7 @@ function squareAnchor(ops,size){
 // Ansichtsvektor = Canvas-Mitte − Anker. kind: 'element' (Drehzentrum bzw. Achse), 'centroid' (p1: Schwerpunkt der Ausgangsmasche, kein Element) oder 'cell' (Zellmitte, Anker [0,0] bei Hex).
 function viewAnchor(){
   if(!state?.layer || state.restoring || typeof spatialMorph!=='undefined'&&spatialMorph.enabled)return null;
+  if((typeof activeNetWarp!=='undefined'&&activeNetWarp)||(typeof netWarpBaseNow==='function'&&netWarpBaseNow()))return null;   // Auftrag 217: unter einem Netz keine Ansichtsverschiebung (gleiche Prüfung wie fillEligible)
   const layer=state.layer,result=layer.quarterResult;
   if(!layer.isTruchet || !result)return null;
   let dx=0,dy=0,kind='element';
