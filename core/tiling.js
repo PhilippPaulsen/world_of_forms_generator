@@ -789,6 +789,36 @@ function tileTriangle(cellFaces, layerCellFaces, override) {
     // origin is B, not centroid - latticeIJBounds() is origin-agnostic,
     // so B is passed directly as the origin here.
     const b = latticeIJBounds(v1, v2, B, coveredRectCorners(), 4);
+    // Task 229 (plan 228): a tile whose face fills or lines lie entirely outside the canvas does not draw them (95 % of the tiles of a
+    // Truchet fill pass did). Extent: a disc around the tile centre whose radius is the farthest node from the shared centroid - toTileLocal()
+    // (flip, rotation) and the cell symmetry keep that distance; the nodes of the face set passed in and of the drawn cell count
+    // separately (a layer or the fill pass brings its own, never the base corners). The canvas is moved against the Truchet view shift
+    // (as in coveredRectCorners()). Under a Field the test runs in the warp's frame coordinates: F maps each axis on its own and
+    // monotonically, so the preimage of the canvas box is a box (its corners through invertNetWarp()), and a disc box that misses it
+    // is drawn outside the canvas (an F-image of a box is a parallelogram, so chords stay inside it). Any other warp (3C), a segment
+    // collector and curved lines: no skip. drawAdditionalLayers() is never skipped. Only while the managed Truchet layer exists (as tileHex()'s
+    // skip; without it every drawn call stays as before), and never for an empty layer without faces (the morph's tile recorder needs every tile).
+    const outside = (() => {
+        if (typeof Truchet === 'undefined' || !Truchet.state || !Truchet.state.layer) return null;
+        if (!cellFaces && override && (!override.connections || override.connections.length === 0)) return null;
+        if (typeof segmentCollector !== 'undefined' && segmentCollector) return null;
+        if (typeof activeNetWarp !== 'undefined' && activeNetWarp && !(activeNetWarp.field && !activeNetWarp.projective)) return null;
+        const shift = typeof Truchet !== 'undefined' ? Truchet.appliedViewShift() : null;
+        const m = 2 + (typeof lineStyle !== 'undefined' && lineStyle && lineStyle.weight > 0 ? lineStyle.weight : 2);
+        const x0 = -m - (shift?.x || 0), y0 = -m - (shift?.y || 0), x1 = width + m - (shift?.x || 0), y1 = height + m - (shift?.y || 0);
+        const w = typeof activeNetWarp !== 'undefined' ? activeNetWarp : null;
+        if (!w) return (c, r) => c.x + r < x0 || c.x - r > x1 || c.y + r < y0 || c.y - r > y1;
+        const F = w.frame || w, box = pts => pts.map(p => netWarpTileCoords(w, p)).reduce((a, q) => [Math.min(a[0], q.s), Math.max(a[1], q.s), Math.min(a[2], q.t), Math.max(a[3], q.t)], [Infinity, -Infinity, Infinity, -Infinity]);
+        const C = box([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
+        const at = (s, t) => ({ x: F.c0.x + s * F.v1.x + t * F.v2.x, y: F.c0.y + s * F.v1.y + t * F.v2.y });
+        const P = box([at(C[0], C[2]), at(C[1], C[2]), at(C[1], C[3]), at(C[0], C[3])].map(p => invertNetWarp(w, p)));
+        const ks = Math.hypot(F.v2.x, F.v2.y) / Math.abs(F.det), kt = Math.hypot(F.v1.x, F.v1.y) / Math.abs(F.det);
+        return (c, r) => { const q = netWarpTileCoords(w, c), ds = r * ks, dt = r * kt; return q.s + ds < P[0] || q.s - ds > P[1] || q.t + dt < P[2] || q.t - dt > P[3]; };
+    })();
+    const reach = list => { let r = 0; for (const n of list) { const d = Math.hypot(n.x - centroid.x, n.y - centroid.y); if (d > r) r = d; } return r; };
+    const rFill = outside && cellFaces && cellFaces.nodes ? reach(cellFaces.nodes) : null;
+    const rLine = outside && curveType.kind === 'straight' && !_fillPassOnly ? reach(nodeArr) : null;
+    const fillOut = c => rFill !== null && outside(c, rFill), lineOut = c => rLine !== null && outside(c, rLine);
 
     for (let j = b.jMin; j <= b.jMax; j++) {
         for (let i = b.iMin; i <= b.iMax; i++) {
@@ -799,15 +829,15 @@ function tileTriangle(cellFaces, layerCellFaces, override) {
 
             // Aufrechtes Dreieck
             const centerUp = { x: anchor.x + upOffset.x + layerOffsetX, y: anchor.y + upOffset.y + layerOffsetY };
-            if (cellFaces) drawFaceFillsAtTile(cellFaces, centerUp, false);
-            drawShapeCell(connSet, centerUp, false, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
+            if (cellFaces && !fillOut(centerUp)) drawFaceFillsAtTile(cellFaces, centerUp, false);
+            if (!lineOut(centerUp)) drawShapeCell(connSet, centerUp, false, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
             if (!override) drawAdditionalLayers(centerUp, false, layerCellFaces);
 
             // Umgedrehtes Dreieck
             if (fullCell) continue;
             const centerDown = { x: anchor.x + downOffset.x + layerOffsetX, y: anchor.y + downOffset.y + layerOffsetY };
-            if (cellFaces) drawFaceFillsAtTile(cellFaces, centerDown, true);
-            drawShapeCell(connSet, centerDown, true, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
+            if (cellFaces && !fillOut(centerDown)) drawFaceFillsAtTile(cellFaces, centerDown, true);
+            if (!lineOut(centerDown)) drawShapeCell(connSet, centerDown, true, nodeArr, rotationDeg, mirrorAxisOverride, shapeOverride, symmetryModeOverride);
             if (!override) drawAdditionalLayers(centerDown, true, layerCellFaces);
         }
     }
