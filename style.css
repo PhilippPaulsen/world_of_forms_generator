@@ -1401,6 +1401,8 @@ html[data-tab="farbe"] #btn-gallery { display: none; }
 /* task 144: the name field of the Download dialog (ui-export.js): label above, one full-width field, 16px so that iOS does not zoom in */
 .dialog-content .export-name-row { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
 .dialog-content .export-name-row label { font-size: var(--size-small, 14px); color: var(--color-secondary); }
+.dialog-content .export-meta-row { margin: 0 0 12px; font-size: var(--size-small, 14px); }   /* task 240 */
+.dialog-content .export-meta-row label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .dialog-content .export-name-row input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-text); border-radius: var(--radius, 4px); }
 @media (hover: hover) {
   .dialog-content .restart-actions button:hover { background: var(--hover-bg); }

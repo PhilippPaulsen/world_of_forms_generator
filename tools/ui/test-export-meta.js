@@ -1,7 +1,7 @@
 /*
  * tools/ui/test-export-meta.js - task 240: the origin note in the PNG and SVG files of the Download dialog (export-meta.js).
  *   1. the note: content, ASCII, no time stamp;  2. SVG: the block, where it goes, nothing else changes;  3. PNG: tEXt chunks after IHDR, CRC, the rest byte-equal;
- *   4. the switch: off = the old functions of core/export.js, on = the note.
+ *   4. the switch: off = the old functions of core/export.js, on = the note;  5. the dialog: markup, i18n, load order.
  */
 'use strict';
 const fs = require('fs');
@@ -93,6 +93,13 @@ function browser(embed) {
     check('loading the file twice does not wrap twice', off.calls.join() === 'svg,png,svg');
 }
 
+console.log('== 5. the dialog ==');
+{
+    const html = read('index.html'), dict = require('../../ui-i18n.js').DICT;
+    check('the checkbox #export-meta (checked) sits right below the name row, before the format buttons', /<p class="export-name-row">[\s\S]*?<\/p>\s*(?:<!--[^>]*-->\s*)?<p class="export-meta-row"><label[^>]*><input type="checkbox" id="export-meta" checked>\s*<span data-i18n="export\.meta\.label">[^<]+<\/span><\/label><\/p>\s*<div class="format-options">/.test(html));
+    check('the key exists in both languages', dict['export.meta.label'] && dict['export.meta.label'].de === 'Metadaten einbetten' && !!dict['export.meta.label'].en);
+    check('export-meta.js is loaded after core/export.js and ui-export.js, with the page version', /core\/export\.js\?v=(\w+)"><\/script>[\s\S]*?ui-export\.js\?v=\1"><\/script>\s*<script src="export-meta\.js\?v=\1"><\/script>/.test(html));
+}
 console.log(`\n${checks - failures}/${checks} checks passed`);
 console.log(failures === 0 ? 'PASS' : 'FAIL');
 process.exit(failures === 0 ? 0 : 1);

@@ -1430,6 +1430,8 @@
       <!-- task 144: the name of the files (and the title in the JSON); empty = world_of_forms.*; ui-export.js -->
       <p class="export-name-row"><label for="export-name" data-i18n="export.name.label">Name (optional)</label>
         <input type="text" id="export-name" maxlength="80" autocomplete="off" spellcheck="false"></p>
+      <!-- task 240: the origin note in the PNG and SVG files (default on, not saved in the session); export-meta.js -->
+      <p class="export-meta-row"><label><input type="checkbox" id="export-meta" checked> <span data-i18n="export.meta.label">Metadaten einbetten</span></label></p>
       <div class="format-options">
         <button id="export-png" class="format-btn" title="Export as PNG">PNG</button>
         <button id="export-json" class="format-btn" title="Export as JSON" data-level="advanced">JSON</button>
@@ -1825,6 +1827,7 @@
   <script src="ui-rail.js?v=20270122drei"></script>
   <script src="ui-lines.js?v=20270122drei"></script>
   <script src="ui-export.js?v=20270122drei"></script>
+  <script src="export-meta.js?v=20270122drei"></script>
   <!-- The phone layout (phone layout, commit 1a): the DATA, then the ENGINE. Both load after every ui-*.js (the strips are built, the handlers are bound) and before the window load event, which is when p5 runs setup().
        The engine applies on the first 'tabchange' (nav.js, on DOMContentLoaded) and re-parents existing controls below 768px; see ui-phone.js. -->
   <!-- Commit 2 (the Farbe tab): the chip view of the face trails (the "Spuren" sub-tab). It reads the hidden model #face-colors-list and makes #ph-trail-chips / #ph-trail-stepper in a hidden holder; the engine moves them

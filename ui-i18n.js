@@ -458,6 +458,8 @@
     // task 144: the name of the files in the Download dialog
     'export.name.label': { de: 'Name (optional)', en: 'Name (optional)' },
     'export.name.placeholder': { de: 'world_of_forms', en: 'world_of_forms' },
+    // task 240: the switch for the origin note in the PNG and SVG files
+    'export.meta.label': { de: 'Metadaten einbetten', en: 'Embed metadata' },
     'lines.toggle': { de: 'Linien an/aus', en: 'Lines on/off' },
     // task 143: the confirmation of Clear and Reset Color (UI.confirm)
     'confirm.cancel': { de: 'Abbrechen', en: 'Cancel' },
