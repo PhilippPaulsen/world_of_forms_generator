@@ -92,7 +92,7 @@ for (const shape of SHAPES) {
   });
 }
 
-test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz, Raum-Morph, andere Ebene mit Flächen; danach wieder da', () => {
+test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz (Einzel/Kachel, 3C; Feld behält den Füllpass), Raum-Morph, andere Ebene mit Flächen; danach wieder da', () => {
   for (const shape of SHAPES) {
     const ctx = scene(shape);
     assert.equal(fp(ctx), true, shape);
@@ -105,7 +105,14 @@ test('keine Vervollständigung: Flächenfüllung aus, Auto-Fill aus, Kurve, Netz
     };
     off('showFaces = false', 'showFaces = true', 'Flächenfüllung aus');
     off('baseAutoFill = false', 'baseAutoFill = true', 'Auto-Fill aus');
-    off('activeNetWarp = { field: false }', 'activeNetWarp = null', 'Netz aktiv');
+    off('activeNetWarp = { field: false }', 'activeNetWarp = null', 'Netz aktiv');   // Einzel/Kachel (field null): gesperrt
+    off('activeNetWarp = { field: { Rt: 1, h: 0 }, projective: {} }', 'activeNetWarp = null', 'Netz 3C');   // Auftrag 221: 3C bleibt gesperrt
+    // Auftrag 221: Feld (Netzart 1) behält den Füllpass, die Flächen bleiben erhalten
+    ctx.run('activeNetWarp = { field: { Rt: 1, h: 0 } }; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Feld-Netz');
+    assert.equal(ctx.run('Truchet.state.layer && !!Truchet.state.layer.fillFaces'), true, shape + ': Feld-Netz (Feld erhalten)');
+    ctx.run('activeNetWarp = null; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': nach dem Feld-Netz');
     off('Truchet.state.layer.rotation = 30', 'Truchet.state.layer.rotation = 0', 'gedrehte Ebene');
     ctx.run("additionalLayers.push({ connections: [], redoStack: [], offsetX: 0, offsetY: 0, rotation: 0, shape: currentShape, symmetryMode: 'none', enabled: true, showFaces: true, shapeSizeFactor, nodes: [], centroid, outerCorners })");
     ctx.run('Truchet.sync()');
