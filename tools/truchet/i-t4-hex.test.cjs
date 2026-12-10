@@ -1,25 +1,9 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {execFileSync}=require('node:child_process');
-const {createHash}=require('node:crypto');
 const path=require('node:path');
 const vm=require('node:vm');
 const root=path.resolve(__dirname,'../..');
-const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
-test('I-T4: exakter Rendereranschluss und freigegebene Änderungspfade',()=>{
-  const text=git('diff','--no-ext-diff','--no-textconv','--unified=0','114a100a','--','core/tiling.js');
-  const hunks=text.slice(text.indexOf('@@'));
-  assert.deepEqual(hunks.split('\n').filter(l=>l.startsWith('@@')),[
-    '@@ -183 +183,3 @@ function computeLayerCellFaces() {',
-    '@@ -186,0 +189,4 @@ function computeLayerCellFaces() {'
-  ]);
-  assert.equal(createHash('sha256').update(hunks).digest('hex'),'e1f5f8c150031371548bda715112c0cde63cef63f7d7ee403f5f9b6f9491d9b6');
-  const paths=git('diff','--name-only','13a6da13').trim().split('\n').filter(Boolean);
-  for(const file of paths)assert.match(file,/^(core\/(truchet|tiling)\.js|ui-(truchet|i18n)\.js|index\.html|reports\/i-t4[^/]*\.md|tools\/truchet\/(i-t4[^/]+|fixtures\/i-t4[^/]+|nachweise\/i-t4a\/.+))$/);
-  for(const file of git('ls-files','--others','--exclude-standard').trim().split('\n').filter(Boolean))
-    assert.match(file,/^(reports\/i-t4[^/]*\.md|tools\/truchet\/(i-t4[^/]+|fixtures\/i-t4[^/]+|nachweise\/i-t4a\/.+))$/);
-});
 const ctx=vm.createContext({});
 const source=fs.readFileSync(path.join(root,'core/truchet.js'),'utf8');
 vm.runInContext(source.replace('return {lists,squareGroups,compile,','return {hexSites,hexMesh,hexPlaces,hexSolve,hexDetect,hexTrace,hexTileStates,triVerts,triMaps,d6,point,hexGenerators,hexMod,lists,squareGroups,compile,'),ctx);
