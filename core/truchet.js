@@ -2704,7 +2704,7 @@ function completeFillFaces(){
   const store=faces=>Object.defineProperty(L,'fillFaces',{value:{ref:L.quarterFaces,sig:fillSig(L),faces},writable:true,configurable:true,enumerable:false});
   const bg=backgroundColorOfBase();
   if(bg===null)return store(null);                                                             // Basis ohne Rahmenflächen: nichts zu ergänzen
-  const own=computeCellFaces(L.connections,L.nodes,null,null,{...faceSheetOverrideOfLayer(L),outerCorners:fillFrame(L)},{autoFill:true});
+  const own=computeCellFaces(L.connections,L.nodes,null,null,{...faceSheetOverrideOfLayer(L),outerCorners:fillFrame(L),gridMatchesBase:true},{autoFill:true});   // Auftrag 224: Regelraum-Daten (Linien ohne Netz gesammelt, faces.js), das Netz wirkt erst beim Zeichnen je Ecke; sonst sperrte netWarpBlocksFaces die Ebene unter jedem Netz und null blieb im Cache (fillSig ohne Netz)
   if(!own||!own.faces||!own.faces.length)return store(null);
   const q=L.quarterFaces,PF=L.paintFaces||null;
   // Auch bei voller Abdeckung durch die Quellflächen bleibt der Füllpass aktiv (C8): fillPass() zeichnet vor den Linien (_fillPassOnly), der alte Weg zeichnete die Flächen über die Linien.

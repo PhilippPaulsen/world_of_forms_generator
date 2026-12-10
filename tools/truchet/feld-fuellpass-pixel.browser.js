@@ -76,6 +76,112 @@
     row.ok = row.pctAutoFillOn <= LIMIT && row.fillPassOn === true && row.fillPass3C === false;
     return row;
   }
+  // Auftrag 224 (Regression aus 221): Füllpass nach Neuberechnung unter dem Netz. Ebene außerhalb des Basisgitters (sonst gibt es die Lücke nicht):
+  // Dreieck wie oben (Masche 3), Sechseck Masche 3 statt 1, Quadrat Masche 3 statt 2.
+  //   await fuellpassZustaende()                       -> Zustände a frisch, b Farbe, c Flächenfüllung aus/an, e Netz aus, je Form
+  //   fuellpassVorNeuladen('hex'); dann Seite neu laden, Datei neu einspritzen, await fuellpassNachNeuladen()   -> d Neuladen, danach e
+  // Messgrößen je Zustand: Füllpass an; "Basislinien verdeckt" (Linienpixel des Bildes nur Basis, Truchet und Flächen aus, unter demselben Netz,
+  // die im Bild hell sind; Ziel 0 %, Toleranz LIMIT); Bild gegen Referenz (unter Netz: Flächen ohne Netz gerechnet, dann Netz an, der Weg aus 221;
+  // ohne Netz: frisch gerechnet ohne Netz), Ziel <= LIMIT. Die Referenzen werden im selben Tab erzeugt, nach der Messung des Zustands.
+  const SCENES224 = {
+    triangle: SCENES.triangle,
+    square: { ...SCENES.square, tr: { group: 'p1', quarterSize: 3, seed: 0 } },   // p4 und p2 mit Masche 3 erreichen auf dieser Szene das Suchlimit
+    hex: { ...SCENES.hex, tr: { ...SCENES.hex.tr, hexSize: 3 } },
+  };
+  const NET224 = () => SIN(-0.5);
+  const coveredPct = (A, base) => {
+    let n = 0, c = 0;
+    for (let i = 0; i < A.length; i += 4) {
+      if (base[i] + base[i + 1] + base[i + 2] >= 60) continue;
+      n++; if (A[i] + A[i + 1] + A[i + 2] > 300) c++;
+    }
+    return n ? +(100 * c / n).toFixed(3) : null;
+  };
+  const baseOnly = () => {
+    const L = Truchet.state.layer, en = L.enabled, sf = showFaces;
+    L.enabled = false; showFaces = false; redraw(); const B = snap();
+    L.enabled = en; showFaces = sf; redraw(); return B;
+  };
+  const recomputeAutoFill = () => { baseAutoFill = false; Truchet.sync(); baseAutoFill = true; Truchet.sync(); };
+  const refUnderNet = async () => { netArtSet('off'); recomputeAutoFill(); baseNetTransform = NET224(); Truchet.sync(); await settle(10000); return snap(); };
+  const measure = async ref => { await settle(10000); const A = snap(); return { A, fillPass: !!Truchet.fillPass(), coveredPct: coveredPct(A, baseOnly()), diffPct: ref ? diffPct(A, ref) : null }; };
+  const strip = r => { const o = { ...r }; delete o.A; return o; };
+  const okRow = r => r.fillPass === true && r.coveredPct <= LIMIT && (r.diffPct === null || r.diffPct <= LIMIT);
+  async function scene224(shape) {
+    const keep = SCENES[shape]; SCENES[shape] = SCENES224[shape];
+    try { return await scene(shape); } finally { SCENES[shape] = keep; }
+  }
+  async function states224(shape) {
+    const row = { ready: await scene224(shape) };
+    if (row.ready !== true) return row;
+    row.gridMatchesBase = layerGridMatchesBase(Truchet.state.layer);
+    const orig = Truchet.appliedViewShift; Truchet.appliedViewShift = () => null;
+    try {
+      netArtSet('off'); await settle(10000); const refNoNet = snap();
+      baseNetTransform = NET224(); Truchet.sync(); await settle(10000); const refNet = snap();
+      row.a_frisch = strip(await measure(refNet));
+      const saved = [...baseFaceAssignments].map(([k, a]) => [k, a]);
+      for (const [k, a] of saved) { const d = a.displayColor || [200, 100, 50]; setFaceAssignment(baseFaceAssignments, k, { ...a, displayColor: [d[2], d[0], d[1]] }); }
+      Truchet.sync();
+      for (const [k, a] of saved) setFaceAssignment(baseFaceAssignments, k, a);
+      Truchet.sync();   // umfärben und zurück: zweimal neu gerechnet unter dem Netz, am Ende die alten Zuordnungen
+      row.b_farbe = strip(await measure(refNet));
+      await refUnderNet();   // Ausgangslage wie a, auch auf main (Flächen ohne Netz gerechnet)
+      recomputeAutoFill();
+      row.c_flaechenfuellung = strip(await measure(refNet));
+      netArtSet('off'); Truchet.sync();
+      row.e_netzAus = strip(await measure(refNoNet));
+    } finally { Truchet.appliedViewShift = orig; baseAutoFill = true; netArtSet('off'); redraw(); }
+    row.ok = ['a_frisch', 'b_farbe', 'c_flaechenfuellung', 'e_netzAus'].every(k => okRow(row[k]));
+    return row;
+  }
+  window.fuellpassZustaende = async function () {
+    const out = {};
+    for (const shape of Object.keys(SCENES224)) out[shape] = await states224(shape);
+    out.limitPct = LIMIT;
+    out.ok = Object.keys(SCENES224).every(s => out[s].ok === true);
+    return out;
+  };
+  // Neuladen, Phase 1: Szene aufbauen, Netz an, warten, bis die Sitzung das Netz trägt; die Marke 'fuellpass224' nennt die Form.
+  window.fuellpassVorNeuladen = async function (shape) {
+    const ready = await scene224(shape);
+    if (ready !== true) return { ready };
+    baseNetTransform = NET224(); Truchet.sync(); redraw();
+    const t0 = performance.now(); let saved = false;
+    while (performance.now() - t0 < 15000 && !saved) { await new Promise(r => setTimeout(r, 500)); redraw(); saved = (sessionStorage.getItem('wof:session') || '').includes('trig'); }   // der Schnappschuss liegt als JSON-Text im Umschlag (Anführungszeichen maskiert)
+    sessionStorage.setItem('fuellpass224', shape);
+    return { ready, gridMatchesBase: layerGridMatchesBase(Truchet.state.layer), sessionHasNet: saved };
+  };
+  // Neuladen, Phase 2 (nach dem Neuladen und erneutem Einspritzen): d messen, dann e (Netz aus), dann die Referenzen im selben Tab.
+  window.fuellpassNachNeuladen = async function () {
+    const shape = sessionStorage.getItem('fuellpass224'); sessionStorage.removeItem('fuellpass224');
+    const row = { shape, restoredShape: typeof currentShape !== 'undefined' ? currentShape : null };
+    const t0 = performance.now();
+    while (performance.now() - t0 < 30000) {
+      const s = Truchet.state;
+      if (s && s.layer && s.layer.quarterResult && !s.phase) break;
+      await new Promise(r => setTimeout(r, 200));
+    }
+    await new Promise(r => setTimeout(r, 3000));   // nach dem Laden ändert sich das Bild einmal um gut 4 % (gemessen etwa 2 s nach dem Laden, Füllpass dabei unverändert an; wie in 221): erst danach messen
+    row.layer = !!(Truchet.state && Truchet.state.layer && Truchet.state.layer.quarterResult);
+    row.netRestored = !!(typeof netWarpBaseNow === 'function' && netWarpBaseNow() && netWarpBaseNow().field);
+    if (!row.layer || !row.netRestored) { row.ok = false; return row; }
+    const orig = Truchet.appliedViewShift; Truchet.appliedViewShift = () => null;
+    try {
+      const d = await measure(null);
+      netArtSet('off'); Truchet.sync();
+      const e = await measure(null);
+      recomputeAutoFill(); await settle(10000); const refNoNet = snap();
+      const refNet = await refUnderNet();
+      d.diffPct = diffPct(d.A, refNet); e.diffPct = diffPct(e.A, refNoNet);
+      row.d_neuladen = strip(d); row.e_netzAus = strip(e);
+    } finally { Truchet.appliedViewShift = orig; baseAutoFill = true; netArtSet('off'); redraw(); }
+    // d: Füllpass an und Basislinien verdeckt <= LIMIT. Die Bildabweichung zur Referenz wird nur angezeigt (diffPctInfo): nach dem Neuladen weicht das Bild
+    // der Truchet-Ebene auch auf main und auf dem alten Weg ab (Dreieck 2,77 %), Ebenendaten, Netzrahmen und Ansichtsanker sind dabei gleich (Auftrag 224, offen).
+    row.d_neuladen.diffPctInfo = row.d_neuladen.diffPct; row.d_neuladen.diffPct = null;
+    row.ok = okRow(row.d_neuladen) && okRow(row.e_netzAus);
+    return row;
+  };
   window.feldFuellpassPixel = async function () {
     const out = {};
     for (const shape of Object.keys(SCENES)) out[shape] = await one(shape);
