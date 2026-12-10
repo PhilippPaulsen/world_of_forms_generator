@@ -314,3 +314,60 @@ for (const [shape, cfg] of U1_CASES) {
     }
   });
 }
+
+// Auftrag 224 (Regression aus 221): Ebene außerhalb des Basisgitters (Masche 3; Quadrat Masche 3, nicht 2). Unter einem Feld-Netz sperrte netWarpBlocksFaces
+// die eigene Flächensuche der Ebene, null blieb im Cache (fillSig ohne Netz): Füllpass weg nach jeder Neuberechnung unter dem Netz, auch nach dem Abschalten.
+const OFFGRID = {
+  triangle: { quarterOnSquare: true, group: 'p2', triangleSize: 3, free: true, seed: 2 },
+  hex: { quarterOnSquare: true, group: 'p3', hexSize: 3, free: true },
+  square: { quarterOnSquare: true, group: 'p1', quarterSize: 3 },
+};
+const SINUS = "{ x: { kind: 'trig', w: -0.5 }, y: 'same', repeat: false, domain: 'field' }";
+function offGridScene(shape, netFirst) {
+  let ctx;
+  if (shape === 'square') {
+    ctx = load(world('square', 3, 4, 'none'));
+    ctx.run('connections = [[2,5],[4,5],[5,6],[5,8]]');
+  } else {
+    const f = JSON.parse(fs.readFileSync(path.join(FIX, 'i-t4-' + shape + '-drehling.json'), 'utf8')), m = f.meta;
+    ctx = load(world(m.shapeType, m.grid.ordnung, m.shapeSizeFactor, m.symmetryMode));
+    ctx.run('connections = ' + JSON.stringify(f.geometry.edges));
+  }
+  ctx.run('showFaces = true; baseAutoFill = true');
+  if (netFirst) ctx.run('baseNetTransform = ' + SINUS);   // wie Neuladen einer Sitzung mit Netz: das Netz steht vor dem Aufbau
+  ctx.run('Truchet.configure(' + JSON.stringify(OFFGRID[shape]) + ')');
+  assert.equal(ctx.get('Truchet.state.error'), '', shape);
+  assert.equal(ctx.run('layerGridMatchesBase(Truchet.state.layer)'), false, shape + ': Ebene liegt nicht auf dem Basisgitter');
+  return ctx;
+}
+const ffCount = ctx => ctx.run('(()=>{const F=Truchet.state.layer.fillFaces;return F&&F.faces?F.faces.faces.length:null})()');
+test('Auftrag 224: Füllpass unter Feld-Netz übersteht Neuberechnung (Auto-Fill, Farbe, Aufbau mit Netz) und Netz aus', () => {
+  for (const shape of SHAPES) {
+    const ctx = offGridScene(shape, false);
+    ctx.run('Truchet.sync(); Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': ohne Netz');
+    const ref = ffCount(ctx);
+    assert.ok(ref > 0, shape + ': Flächen ohne Netz');
+    ctx.run('baseNetTransform = ' + SINUS + '; Truchet.sync()');
+    assert.equal(ctx.run('!!netWarpBaseNow() && !!netWarpBaseNow().field'), true, shape + ': Feld-Netz aktiv');
+    assert.equal(fp(ctx), true, shape + ': frisch, Netz danach an');
+    ctx.run('baseAutoFill = false; Truchet.sync(); baseAutoFill = true; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Auto-Fill aus/an unter Netz');
+    assert.equal(ffCount(ctx), ref, shape + ': Auto-Fill aus/an unter Netz, gleiche Flächen');
+    ctx.run('for (const [k, a] of [...baseFaceAssignments]) { const d = a.displayColor || [200, 100, 50]; setFaceAssignment(baseFaceAssignments, k, { ...a, displayColor: [d[2], d[0], d[1]] }); }');
+    ctx.run('Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Farbe geändert unter Netz');
+    assert.equal(ffCount(ctx), ref, shape + ': Farbe geändert unter Netz, gleiche Flächen');
+    ctx.run('baseNetTransform = null; Truchet.sync()');
+    assert.equal(fp(ctx), true, shape + ': Netz aus');
+    assert.equal(ffCount(ctx), ref, shape + ': Netz aus, gleiche Flächen');
+    // Aufbau mit schon gesetztem Netz (Neuladen)
+    const c2 = offGridScene(shape, true);
+    c2.run('Truchet.sync()');
+    assert.equal(fp(c2), true, shape + ': Aufbau unter Netz');
+    assert.equal(ffCount(c2), ref, shape + ': Aufbau unter Netz, gleiche Flächen');
+    c2.run('baseNetTransform = null; Truchet.sync()');
+    assert.equal(fp(c2), true, shape + ': Aufbau unter Netz, dann Netz aus');
+    assert.equal(ffCount(c2), ref, shape + ': Aufbau unter Netz, dann Netz aus, gleiche Flächen');
+  }
+});
