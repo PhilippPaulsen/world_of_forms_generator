@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // tools/i18n/export-untranslated.js - exports the user-visible German strings that do not run through
 // ui-i18n.js (task 040, read-only: it reads the sources and writes only the JSON).
-//   node tools/i18n/export-untranslated.js            writes tools/i18n/untranslated-de.json
+//   node tools/i18n/export-untranslated.js            prints the counts only (= --summary; task 219: no write by default)
+//   node tools/i18n/export-untranslated.js --write    writes tools/i18n/untranslated-de.json (local, ignored by git since task 219)
 //   node tools/i18n/export-untranslated.js --stdout   prints the JSON instead
-//   node tools/i18n/export-untranslated.js --summary  prints the counts only
 //
 // Scanned: index.html (text, title, aria-label, placeholder, alt without data-i18n*), sketch.js, ui*.js, core/*.js.
 // Group "gallery" (own page, listed apart): gallery.html, gallery.js, gallery-render.js, nav.js.
@@ -248,6 +248,6 @@ const summary = {
     existingKey: out.filter(e => e.existingKey).length, coveredFallbackLiterals: covered.length, tableKeyNotInDict: out.filter(e => e.tableKey).length, viaI18nNearby: out.filter(e => e.viaI18nNearby).length
 };
 const doc = { generator: 'tools/i18n/export-untranslated.js', note: 'Heuristic export (task 040): review before use. Placeholders ({n}, ${...}) and composed strings (composed: true) must be translated whole, with the same placeholders. needsCode: the English needs a code change (hard string in JS), not only an entry in ui-i18n.js.', summary, entries: out };
-if (process.argv.includes('--summary')) console.log(JSON.stringify(summary, null, 1));
+if (process.argv.includes('--write')) { fs.writeFileSync(path.join(__dirname, 'untranslated-de.json'), JSON.stringify(doc, null, 1) + '\n'); console.log(JSON.stringify(summary)); }
 else if (process.argv.includes('--stdout')) console.log(JSON.stringify(doc, null, 1));
-else { fs.writeFileSync(path.join(__dirname, 'untranslated-de.json'), JSON.stringify(doc, null, 1) + '\n'); console.log(JSON.stringify(summary)); }
+else console.log(JSON.stringify(summary, null, 1));   // task 219: the default is the summary (it was the write)

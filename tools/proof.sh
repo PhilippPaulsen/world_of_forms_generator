@@ -5,8 +5,13 @@
 #   L1  tools/ui/test-p5-names.js and the two protected netwarp tests, each with
 #       its own expected count (test-timeline-net-workflow.js 61,
 #       test-netwarp-timelinenet.js 57; a different count is a FAIL)
-#   L2  the fast variant of the full command (the three slow suites skipped)
-#   L3  the full command (every tools/*/test-*.js + the four Farborgel suites)
+#   L2  the fast variant of the full command (the three slow suites skipped) + the Truchet
+#       block without detektor-abschluss and detektor-mitten (task 219)
+#   L3  the full command (every tools/*/test-*.js + the four Farborgel suites) + the whole
+#       Truchet block: tools/truchet/*.test.cjs (node:test, task 219)
+#
+# A *.test.cjs runs as `node --test --test-reporter=tap FILE`; its note is the TAP count
+# "N/(N+M) subtests passed" from `# pass N` / `# fail M`; a non-zero exit is a FAIL as usual.
 #
 # Raw output of each file goes to reports/logs/NNN-LEVEL-<file>.log, one line per
 # file (status, file, its "x/y checks passed" line or its last line) to
@@ -29,6 +34,7 @@ logdir="reports/logs"
 mkdir -p "$logdir"
 
 SUITES="tools/*/test-*.js color-harmony/test.js color-harmony/ui/test.mjs color-harmony/ui/composition.test.mjs color-harmony/ui/integration.test.mjs"
+TRUCHET="tools/truchet/*.test.cjs"   # task 219: node:test files; L2 skips the two detector tests (about 50 s)
 
 files=""
 case "$level" in
@@ -37,8 +43,12 @@ case "$level" in
   L2) for f in $SUITES; do
         case "$f" in *test-inherit-hook.js|*test-spread.js|*test-inherit.js) continue;; esac
         files="$files $f"
+      done
+      for f in $TRUCHET; do
+        case "$f" in *detektor-abschluss.test.cjs|*detektor-mitten.test.cjs) continue;; esac
+        files="$files $f"
       done ;;
-  L3) for f in $SUITES; do files="$files $f"; done ;;
+  L3) for f in $SUITES $TRUCHET; do files="$files $f"; done ;;
 esac
 
 expect_count() {   # L1 only: the protected counts
@@ -60,6 +70,11 @@ for f in $files; do
   if [ "$level" = L0 ]; then
     node --check "$f" >"$log" 2>&1; rc=$?
     note="syntax"
+  elif case "$f" in *.test.cjs) true;; *) false;; esac; then
+    node --test --test-reporter=tap "$f" >"$log" 2>&1; rc=$?
+    tp="$(grep -E '^# pass [0-9]+$' "$log" | tail -1 | awk '{print $3}')"
+    tf="$(grep -E '^# fail [0-9]+$' "$log" | tail -1 | awk '{print $3}')"
+    if [ -n "$tp" ] && [ -n "$tf" ]; then note="$tp/$((tp + tf)) subtests passed"; else note="$(tail -1 "$log")"; fi
   else
     node "$f" >"$log" 2>&1; rc=$?
     note="$(grep -E '[0-9]+/[0-9]+ checks passed' "$log" | tail -1)"

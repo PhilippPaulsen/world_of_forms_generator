@@ -13,14 +13,20 @@ The standing rules for every session in this repo, once. Detail and history: `do
 ## Proof
 - At the start: if HEAD equals the commit in `reports/last-green.json`, the run before the change is skipped.
 - Before a commit: the level the task names (`tools/proof.sh Lx NNN`), not automatically the full suite.
-- L3 (the full suite, about ten minutes) only when the task names L3. L2 skips the three slow
-  face/inherit suites, which guard `core/faces.js` and `core/facecolor.js`.
+- L3 (the full suite, about 32 minutes (1948 s, 219 files), measured in task 219) only when the task names L3. L2 (about 24 minutes, 1462 s, 214 files)
+  skips the three slow face/inherit suites, which guard `core/faces.js` and `core/facecolor.js`, and the two
+  Truchet detector tests (`detektor-abschluss`, `detektor-mitten`, about 50 s together).
 - `proof.sh` prints only FAILED lines, the protected counts, `files` and `overall`; the line per file is in
   `reports/logs/NNN-summary.txt`, `VERBOSE=1` prints it. A PASS at L2 / L3 on a clean tree writes
   `reports/last-green.json` (local, ignored).
 - `tools/proof.sh L1 NNN`: `test-p5-names.js` and the two protected netwarp tests (61 and 57, each alone).
 - `tools/guard.sh BASIS` when a task says `sketch.js` and `core/` stay unchanged.
+- Whether a task leaves `sketch.js` / `core/` untouched is checked at task time with `tools/guard.sh BASIS`
+  (BASIS = the task's merge base) and named in the report; a permanent test never pins the scope of one task
+  (task 219: such a check in `tools/ui/test-confirm-dialog.js` had to be re-pinned after every approved change).
 - A new test is a `tools/<dir>/test-*.js` that exits non-zero on failure; the glob picks it up.
+  Truchet tests are `tools/truchet/*.test.cjs` (`node:test`); `proof.sh` runs them with `node --test` and counts
+  the TAP `# pass` / `# fail` lines (task 219).
 - Clean-export check before a merge or when a page or script tag changes (`git archive HEAD`, serve, check
   `index.html`, `gallery.html`, `color-harmony/ui/index.html`).
 
