@@ -73,7 +73,7 @@
       baseAutoFill = true; netArtSet('3c', shape === 'hex' ? { a: 2, b: 7, format: 'full' } : { a: 2, b: 8, format: 'full' }); redraw();
       row.fillPass3C = !!Truchet.fillPass();
     } finally { Truchet.appliedViewShift = orig; baseAutoFill = true; netArtSet('off'); redraw(); }
-    row.ok = row.pctAutoFillOn <= LIMIT && row.fillPassOn === true && row.fillPass3C === false;
+    row.ok = row.pctAutoFillOn <= LIMIT && row.fillPassOn === true && row.fillPass3C === true;   // Auftrag 224b: 3C hat den Füllpass (vorher gesperrt)
     return row;
   }
   // Auftrag 224 (Regression aus 221): Füllpass nach Neuberechnung unter dem Netz. Ebene außerhalb des Basisgitters (sonst gibt es die Lücke nicht):
@@ -181,6 +181,37 @@
     row.d_neuladen.diffPctInfo = row.d_neuladen.diffPct; row.d_neuladen.diffPct = null;
     row.ok = okRow(row.d_neuladen) && okRow(row.e_netzAus);
     return row;
+  };
+  // Auftrag 224b: 3C. Szenen wie oben (Dreieck Masche 3, Sechseck Masche 3), Netz 3C a/b (volles Format). Zustände a frisch (Aufbau ohne Netz, dann 3C an),
+  // c Flächenfüllung aus/an unter 3C, e Netz aus. Messgrößen wie oben; Referenz unter 3C: Flächen ohne Netz gerechnet, dann 3C an.
+  // Bekannte Ausnahme (Auftrag 223, Fix C, nicht Teil von 224b): Dreieck a = 1 lässt Randfüllungen weg (Kachel-Aussortierung mit Basis-Ecken); das verdeckt keine Linien.
+  //   await fuellpass3C()   -> { 'triangle a2b8': {...}, 'triangle a1b8': {...}, 'hex a2b8': {...}, 'hex a4b6': {...}, ok }
+  const CASES3C = [['triangle', 2, 8], ['triangle', 1, 8], ['hex', 2, 8], ['hex', 4, 6]];
+  async function states3C(shape, a, b) {
+    const row = { ready: await scene224(shape) };
+    if (row.ready !== true) return row;
+    row.gridMatchesBase = layerGridMatchesBase(Truchet.state.layer);
+    const on = () => { netArtSet('3c', { a, b, format: 'full' }); Truchet.sync(); };
+    const orig = Truchet.appliedViewShift; Truchet.appliedViewShift = () => null;
+    try {
+      netArtSet('off'); await settle(10000); const refNoNet = snap();
+      on(); await settle(10000); const refNet = snap();
+      row.projective = !!(netWarpBaseNow() && netWarpBaseNow().projective);
+      row.a_frisch = strip(await measure(refNet));
+      recomputeAutoFill();
+      row.c_flaechenfuellung = strip(await measure(refNet));
+      netArtSet('off'); Truchet.sync();
+      row.e_netzAus = strip(await measure(refNoNet));
+    } finally { Truchet.appliedViewShift = orig; baseAutoFill = true; netArtSet('off'); redraw(); }
+    row.ok = row.projective === true && ['a_frisch', 'c_flaechenfuellung', 'e_netzAus'].every(k => okRow(row[k]));
+    return row;
+  }
+  window.fuellpass3C = async function () {
+    const out = {};
+    for (const [shape, a, b] of CASES3C) out[shape + ' a' + a + 'b' + b] = await states3C(shape, a, b);
+    out.limitPct = LIMIT;
+    out.ok = CASES3C.every(([shape, a, b]) => out[shape + ' a' + a + 'b' + b].ok === true);
+    return out;
   };
   window.feldFuellpassPixel = async function () {
     const out = {};
