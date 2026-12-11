@@ -1,5 +1,5 @@
 /*
- * tools/ui/test-session-open.js - task 269 (P3d-1): the reader of session-open.js (a session inside a PNG; the writer is export-meta.js, task 266).
+ * tools/ui/test-ui-session-open.js - task 269 (P3d-1): the reader of ui-session-open.js (a session inside a PNG; the writer is export-meta.js, task 266).
  *   1. real chunks (exportMetaSessionChunk of export-meta.js, a real session text of the real core files): flag 0 and flag 1 give the same text, the snapshot is what parseSession gives;
  *   2. the failures of plan 268 section 2, one code each: size, JSON file, no PNG, cut off, wrong length, wrong CRC, no chunk, wrong flag / method, bad UTF-8, bad zlib, too large, foreign schema, no DecompressionStream;
  *   3. the order of chunks: behind IDAT, two of the same name (the first counts), a damaged IDAT does not matter (only the chosen chunk's CRC is checked);
@@ -8,7 +8,7 @@
  *   6. the round trip in Node with the real core files: state -> snapshot -> chunk -> PNG -> reader -> parseSession -> planSessionRestore -> applySessionSnapshot -> collect -> serialize;
  *   7. a measurement of planSessionRestore on hostile but valid sessions (reported, no limit set);
  *   8. the file itself: pure, no DOM, no eval, not loaded by any page yet (P3d-2 adds the tag).
- *   node tools/ui/test-session-open.js
+ *   node tools/ui/test-ui-session-open.js
  */
 'use strict';
 const fs = require('fs');
@@ -46,7 +46,7 @@ function readerWorld(o) {
     Object.assign(w.sb, { TextDecoder, Uint8Array });
     if (!(o && o.noInflate)) w.sb.DecompressionStream = DecompressionStream;
     if (o && o.truchet) w.run(read('core/truchet.js'));   // validateSession reads settings.truchet only when Truchet is loaded: the page loads core/truchet.js before this file
-    w.run(read('session-open.js'));
+    w.run(read('ui-session-open.js'));
     w.open = (bytes, opts) => w.sb.sessionOpenRead(bytes, opts);
     return w;
 }
@@ -313,7 +313,7 @@ const brief = r => r.ok ? 'ok' : r.code;
             const tsrc = SCENES[SCENES.length - 1].build(); tsrc.run(read('export-meta.js')); Object.assign(tsrc.sb, { TextEncoder, Uint8Array, Uint32Array });
             const tx = tsrc.sb.exportMetaSessionText(undefined).text, f = png(IHDR, sess(tx, 0), IDAT, IEND);
             const without = await R.open(f), withT = await RT.open(f);
-            check('load order: with Truchet loaded the block settings.truchet is kept, without it it is dropped silently (P3d-2 must load session-open.js after core/truchet.js)', withT.ok && !!withT.snapshot.settings.truchet && without.ok && !without.snapshot.settings.truchet);
+            check('load order: with Truchet loaded the block settings.truchet is kept, without it it is dropped silently (P3d-2 must load ui-session-open.js after core/truchet.js)', withT.ok && !!withT.snapshot.settings.truchet && without.ok && !without.snapshot.settings.truchet);
         }
         // uiMode and the name: the text carries uiMode, so a plain apply WOULD switch the interface; the snapshot of the reader is a copy that may be overridden before apply (P3d-2)
         {
@@ -362,15 +362,15 @@ const brief = r => r.ok ? 'ok' : r.code;
     // ---- 8. the file ----
     console.log('\n== 8. the file itself ==');
     {
-        const src = read('session-open.js');
+        const src = read('ui-session-open.js');
         const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ [^\n]*$/gm, '');
         check('no DOM, no p5, no storage: no document, window, localStorage, sessionStorage, createCanvas', !/\b(document|window|localStorage|sessionStorage|createCanvas|navigator|location)\b/.test(code));
         check('nothing is executed from the file: no eval, no Function constructor, no setTimeout, no innerHTML, no import()', !/\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(|setTimeout|innerHTML|insertAdjacentHTML|\bimport\s*\(|document\.write/.test(code));
         check('the only parser of the text is parseSession (and one JSON.parse on the failure path for the schema number)', (code.match(/JSON\.parse/g) || []).length === 1 && /parseSession\(text\)/.test(code));
         check('the name is only tested against ".json", never copied (opts.name appears once, in the ending test)', (code.match(/o\.name/g) || []).length === 2 && /\\\.json\$\/i\.test\(o\.name\)/.test(code));
-        check('no page loads it yet (P3d-2 adds the tag): no script tag in index.html, gallery.html, color-harmony/ui/index.html', ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].every(f => !read(f).includes('session-open.js')));
+        check('no page loads it yet (P3d-2 adds the tag): no script tag in index.html, gallery.html, color-harmony/ui/index.html', ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].every(f => !read(f).includes('ui-session-open.js')));
         check('the file starts no p5 names (setup, draw, preload) and has no top-level let/const that a second load would clash with (var and function only)', !/^(let|const|class)\s/m.test(src) && !/\b(function\s+(setup|draw|preload)|var\s+(setup|draw))\b/.test(src));
-        check('loading it twice into one context works (var and function only)', (() => { const w = readerWorld(); try { w.run(read('session-open.js')); return true; } catch (e) { return false; } })());
+        check('loading it twice into one context works (var and function only)', (() => { const w = readerWorld(); try { w.run(read('ui-session-open.js')); return true; } catch (e) { return false; } })());
     }
 
     console.log(`\n${checks - failures}/${checks} checks passed`);

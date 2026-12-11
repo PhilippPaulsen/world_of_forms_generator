@@ -1,5 +1,5 @@
 /*
- * session-open.js - task 269 (P3d-1): the READER for a session inside a PNG (the writer is export-meta.js, task 266). Pure: no DOM, no p5, no storage, no file name in any text.
+ * ui-session-open.js - task 269 (P3d-1): the READER for a session inside a PNG (the writer is export-meta.js, task 266). Pure: no DOM, no p5, no storage, no file name in any text.
  * It loads in the browser (classic script, AFTER core/session.js) and in Node (the tests load it into a vm context with the real core files).
  *
  *   sessionOpenRead(bytes, opts) -> Promise of
