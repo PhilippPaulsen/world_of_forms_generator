@@ -82,7 +82,7 @@ function browser(embed) {
     const on = browser(true);
     check('the switch starts on', on.box.checked === true && vm.runInContext('exportEmbedMeta', on.ctx) === true);
     vm.runInContext('exportSVG()', on.ctx);
-    check('on: the SVG is downloaded with the note, under the default name', on.downloads.length === 1 && on.downloads[0].content === pure.exportMetaSvg(SVG0) && on.downloads[0].name === 'world_of_forms.svg' && on.calls.length === 0);
+    check('on: the SVG is downloaded with the note (task 263: as XMP; no name without exportSignatureNow), under the default name', on.downloads.length === 1 && on.downloads[0].content === pure.exportMetaSvg(SVG0, Object.assign({}, M, { xmp: true })) && on.downloads[0].name === 'world_of_forms.svg' && on.calls.length === 0);
     vm.runInContext('exportPNG()', on.ctx);
     check('on, without a canvas: the PNG falls back to the old export', on.calls.join() === 'png');
     const off = browser(false);

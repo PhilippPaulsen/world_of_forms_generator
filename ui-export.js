@@ -27,6 +27,28 @@
 })();
 
 /*
+ * Task 263: the name of the current pattern, read-only (no state is written): { form, stem } or { reason } (lines, layers, net, symmetry, free, long). One function for the "Name aus Muster" button
+ * below and for export-meta.js (the XMP title and identifier and the JSON field meta.signature of the Download dialog), so the rule exists once. Needs core/signature.js; never throws.
+ */
+function exportSignatureNow() {
+  try {
+    if (typeof sigFormFromConnections !== 'function') return { reason: 'free' };
+    // a press on the dialog over a node starts a line in the sketch (mousePressed has no dialog guard, not ours to change): the unfinished line [id] is no line of the pattern
+    const conns = Array.isArray(connections) ? connections.filter(c => Array.isArray(c) && c.length === 2) : [];
+    if (conns.length === 0) return { reason: 'lines' };
+    if (additionalLayers.length > 0) return { reason: 'layers' };
+    const net = typeof netTransformNow === 'function' ? netTransformNow() : baseNetTransform;
+    if (net || altNetSeed) return { reason: 'net' };
+    const spec = baseGridSpecNow();
+    if (!isMainGroupMode(spec.shape, symmetryMode) && !isRotationMode(spec.shape, symmetryMode)) return { reason: 'symmetry' };
+    const form = sigFormFromConnections(spec, conns, symmetryMode);
+    if (!form) return { reason: 'free' };
+    const stem = sigStemOf(form);
+    if (stem.length > 60) return { reason: 'long' };   // exportFileBase cuts at 60 characters
+    return { form, stem };
+  } catch (e) { return { reason: 'free' }; }
+}
+/*
  * Task 259 (P2): "Name aus Muster" under the name field. Reads the BASE sheet (never writes any state but exportName): the file form of the signature (core/signature.js, sigStemOf: a form that
  * ends in a bar gets the tail _x + check value so that exportFileBase keeps it) goes into the field, through the field's own input event (the autosave marks itself dirty as when typing).
  * No name is offered (aria-disabled, the reason in the title AND in the note) for: no lines, layers (Truchet lies in one), a net other than net type 1, a symmetry that is neither the whole main group
@@ -36,26 +58,9 @@
 (function () {
   const input = document.getElementById('export-name'), btn = document.getElementById('export-name-from-pattern'), note = document.getElementById('export-signature-note'), overlay = document.getElementById('export-overlay');
   if (!input || !btn || !note || typeof exportName === 'undefined' || typeof sigFormFromConnections !== 'function') return;
-  const STEM_MAX = 60;
   const WHY = { lines: 'export.sig.no.lines', layers: 'export.sig.no.layers', net: 'export.sig.no.net', symmetry: 'export.sig.no.symmetry', free: 'export.sig.no.free', long: 'export.sig.no.long' };
   const tr = (key, params) => (typeof UI !== 'undefined' && UI.t ? UI.t(key, params) : key);
-  function current() {
-    try {
-      // a press on the dialog over a node starts a line in the sketch (mousePressed has no dialog guard, not ours to change): the unfinished line [id] is no line of the pattern
-      const conns = Array.isArray(connections) ? connections.filter(c => Array.isArray(c) && c.length === 2) : [];
-      if (conns.length === 0) return { reason: 'lines' };
-      if (additionalLayers.length > 0) return { reason: 'layers' };
-      const net = typeof netTransformNow === 'function' ? netTransformNow() : baseNetTransform;
-      if (net || altNetSeed) return { reason: 'net' };
-      const spec = baseGridSpecNow();
-      if (!isMainGroupMode(spec.shape, symmetryMode) && !isRotationMode(spec.shape, symmetryMode)) return { reason: 'symmetry' };
-      const form = sigFormFromConnections(spec, conns, symmetryMode);
-      if (!form) return { reason: 'free' };
-      const stem = sigStemOf(form);
-      if (stem.length > STEM_MAX) return { reason: 'long' };
-      return { form, stem };
-    } catch (e) { return { reason: 'free' }; }
-  }
+  const current = exportSignatureNow;
   let shown = null, last = null;
   function render() {
     const c = current(), lang = (typeof window !== 'undefined' && window.uiI18n) ? window.uiI18n.lang : '';
