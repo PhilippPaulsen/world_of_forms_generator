@@ -43,6 +43,18 @@ The standing rules for every session in this repo, once. Detail and history: `do
 - Baseline files `tools/ui/baseline-*.json` are history once superseded: never edit them, record a new one
   (`docs/baselines.md`).
 
+## Image comparison across a reload (task 250)
+- Measurement trap, not an app bug: Chrome switches a canvas from GPU to software rasterising after repeated
+  `getImageData` reads; the anti-aliased line edges differ (about 4 to 5 % of the pixels in Truchet pictures).
+- Compare pictures before and after a reload or a state change only through `toDataURL` plus a helper canvas
+  `getContext('2d', { willReadFrequently: true })`, or read and warm both sides equally often. Never compare a
+  "before" taken after many `getImageData` calls with a fresh "after".
+- Evidence and script: `Berichte-Truchet/250-reload-abweichung-analyse.md` (the report of task 250) and
+  `reports/250-bilder/reload-abweichung.browser.js` (branch `task/250-reload-abweichung`, not on `main`;
+  copy in `Berichte-Truchet/250-bilder/`).
+- Addition to LEHRE-1: a pixel difference above about 1 % with otherwise equal drawing commands is checked for
+  this effect first (count or hash the command sequence of two draws).
+
 ## Reports
 - A task `tasks/NNN-*.md` ends with `reports/NNN.md`: status, commit, `git diff --stat`, proof output,
   deviations. Raw logs stay in `reports/logs/` (not committed).
