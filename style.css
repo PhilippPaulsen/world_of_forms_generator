@@ -960,6 +960,11 @@ html[data-mode="simple"] [data-level="advanced"] { display: none !important; }
   overflow-wrap: anywhere;
 }
 .notice .notice-close { flex: none; width: var(--target); height: var(--target); margin: -6px -10px -6px 0; box-sizing: border-box; }   /* `.notice .` out-ranks index.html's inline .icon-btn { width: 40px; height: 40px } */
+/* task 283: the optional action of a notice (UI.notify opts.action): one text button between the text and the close button, the height of the close button, the same border as the other text buttons. */
+.notice .notice-action { flex: none; min-height: var(--target); box-sizing: border-box; padding: 0 12px; margin: -6px 0; background: transparent; color: var(--color-text); border: 1px solid var(--color-text); border-radius: var(--radius); font: inherit; cursor: pointer; }
+.notice .notice-action:hover { background: var(--hover-bg); }
+/* task 283: a file is dragged over the page (ui-open-file.js): the canvas shows where it would be opened. A class on the container, no layout change. */
+#canvas-container.open-drop-target { outline: 2px dashed var(--color-text); outline-offset: -2px; }
 
 /* === UI rework 4c: Netz row ===============================================
    Aus | Sin | Tan | Geo, the strength stepper, More. Same rules as the Form row: every control is --target high, a

@@ -187,9 +187,9 @@ const settle = () => new Promise(r => setTimeout(r, 60));
         check('the label texts are the agreed ones', dict['export.session.label'].de === 'Sitzung ins PNG einbetten (wieder ladbar)' && dict['export.session.label'].en === 'Embed session in PNG (reloadable)');
         check('{kb} is in the done text of both languages', /\{kb\}/.test(dict['export.session.done'].de) && /\{kb\}/.test(dict['export.session.done'].en));
         const pages = ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => read(f));
-        const count = pages.map(t => (t.match(/20270129ses/g) || []).length), old = pages.map(t => (t.match(/20270128xmp/g) || []).length);
-        check('cache name 20270129ses: 58 + 12 + 21 = 91 places, the old name nowhere', count.join() === '58,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
-        check('the new name is larger than the old one', '20270129ses' > '20270128xmp');
+        const count = pages.map(t => (t.match(/20270130open/g) || []).length), old = pages.map(t => (t.match(/20270129ses/g) || []).length);
+        check('cache name 20270130open: 60 + 12 + 21 = 93 places (task 283: two new tags), the old name nowhere', count.join() === '60,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
+        check('the new name is larger than the old one', '20270130open' > '20270129ses');
     }
     console.log(`\n${checks - failures}/${checks} checks passed`);
     console.log(failures === 0 ? 'PASS' : 'FAIL');

@@ -368,7 +368,7 @@ const brief = r => r.ok ? 'ok' : r.code;
         check('nothing is executed from the file: no eval, no Function constructor, no setTimeout, no innerHTML, no import()', !/\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(|setTimeout|innerHTML|insertAdjacentHTML|\bimport\s*\(|document\.write/.test(code));
         check('the only parser of the text is parseSession (and one JSON.parse on the failure path for the schema number)', (code.match(/JSON\.parse/g) || []).length === 1 && /parseSession\(text\)/.test(code));
         check('the name is only tested against ".json", never copied (opts.name appears once, in the ending test)', (code.match(/o\.name/g) || []).length === 2 && /\\\.json\$\/i\.test\(o\.name\)/.test(code));
-        check('no page loads it yet (P3d-2 adds the tag): no script tag in index.html, gallery.html, color-harmony/ui/index.html', ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].every(f => !read(f).includes('ui-session-open.js')));
+        check('task 283: only index.html loads it (after core/session.js and core/truchet.js, see test-open-file.js); gallery.html and the Harmony page do not', read('index.html').includes('ui-session-open.js') && ['gallery.html', 'color-harmony/ui/index.html'].every(f => !read(f).includes('ui-session-open.js')));
         check('the file starts no p5 names (setup, draw, preload) and has no top-level let/const that a second load would clash with (var and function only)', !/^(let|const|class)\s/m.test(src) && !/\b(function\s+(setup|draw|preload)|var\s+(setup|draw))\b/.test(src));
         check('loading it twice into one context works (var and function only)', (() => { const w = readerWorld(); try { w.run(read('ui-session-open.js')); return true; } catch (e) { return false; } })());
     }

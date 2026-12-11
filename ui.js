@@ -3,13 +3,15 @@
  * state is read or written here.
  *
  *   UI.notify(text, opts)           the ONE notification component: a fixed-position message in the always-rendered live region #ui-notices (it never moves the
- *                                   layout). opts { key, kind: 'info' | 'warn' | 'error', ttl, sticky }. With a key a showing notice is updated in place; once it was
+ *                                   layout). opts { key, kind: 'info' | 'warn' | 'error', ttl, sticky, action: { label, onClick } }. With a key a showing notice is updated in place; once it was
  *                                   dismissed or has expired the same key is NOT shown again until UI.notifyClear(key) (once per condition). At most two are visible
  *                                   (a third replaces the oldest); under the phone layout (html.ph) ONE (a new one replaces the showing one). The duration is clamp(3000 + 50 x length, 4000, 9000) ms unless ttl is given; the timer is
  *                                   stopped while the pointer is over a notice or the focus is inside it and restarts on leave. A text of 60 or more characters,
  *                                   or a sticky notice, has a close button; Escape closes the newest; a press outside notices closes the non-sticky ones. A notice that holds
  *                                   the focus and is closed by the person (its close button, Escape) gives the focus back to the element that had it before, else to the
  *                                   newest remaining notice's close button; an expiry never moves the focus, and a notice never takes it when it appears.
+ *                                   action (task 283, additive): ONE text button after the text ("Rückgängig"). A press closes the notice, then calls onClick; the button is set from the
+ *                                   label and onClick alone (textContent), a notice without it is built exactly as before. Updating a keyed notice replaces or removes its action.
  *   UI.notifyClear(key)             the condition ended: closes that notice if it is showing and forgets the key (it may show again)
  *   UI.toast(text, ms)              a thin wrapper: UI.notify(text, { ttl: ms }); every older call site keeps working
  *   UI.t(key, params)               a string of the bilingual dictionary (ui-i18n.js) in the current language; UI.lang is 'de' or 'en' (?lang=en in the URL, nothing saved), UI.setLang(l) switches,
@@ -134,11 +136,30 @@
       n.closeBtn = null;
     }
   }
+  // task 283: the optional action button, between the text and the close button. Built from `action.label` through textContent; a click closes the notice (by the person: the focus goes back) and then runs onClick.
+  function syncAction(n, action) {
+    const ok = !!action && typeof action.label === 'string' && action.label !== '' && typeof action.onClick === 'function';
+    if (!ok) {
+      n.action = null;
+      if (n.actionBtn) { n.el.removeChild(n.actionBtn); n.actionBtn = null; }
+      return;
+    }
+    if (!n.actionBtn) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'notice-action';
+      b.addEventListener('click', function () { const a = n.action; removeNotice(n, true); if (a) { try { a.onClick(); } catch (e) { if (typeof console !== 'undefined') console.warn('[notice] action failed: ' + (e && e.message)); } } });
+      n.el.insertBefore(b, n.textEl.nextSibling);
+      n.actionBtn = b;
+    }
+    n.action = action;
+    n.actionBtn.textContent = action.label;
+  }
   function buildNotice() {
     const el = document.createElement('div'), textEl = document.createElement('span');
     textEl.className = 'notice-text';
     el.appendChild(textEl);
-    const n = { el: el, textEl: textEl, closeBtn: null, key: null, sticky: false, ttl: undefined, timer: null, hover: false, focus: false };
+    const n = { el: el, textEl: textEl, closeBtn: null, actionBtn: null, action: null, key: null, sticky: false, ttl: undefined, timer: null, hover: false, focus: false };
     // the timer stops while the pointer is over the notice or the focus is inside it, and restarts (the full duration) when both have left
     el.addEventListener('pointerenter', function () { n.hover = true; stopTimer(n); });
     el.addEventListener('pointerleave', function () { n.hover = false; startTimer(n); });
@@ -169,6 +190,7 @@
     n.el.setAttribute('title', String(text));   // the text is clamped to three lines: the full text is the title
     n.sticky = !!opts.sticky;
     n.ttl = opts.ttl;
+    syncAction(n, opts.action);
     syncClose(n);
     startTimer(n);   // new or updated in place: the timer starts again
     return n.el;

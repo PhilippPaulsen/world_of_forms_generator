@@ -105,13 +105,18 @@
   function api() { return root.layerApi; }
   function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
-  // ---- the confirmation dialog (shared with the diamonds of ui-layers.js): timelineConfirm({ title, text, confirmLabel, onConfirm, returnFocus }) ----
+  // ---- the confirmation dialog (shared with the diamonds of ui-layers.js): timelineConfirm({ title, text, confirmLabel, onConfirm, onCancel, returnFocus }) ----   (task 283: onCancel, additive, runs on Cancel, Escape and a close that is not a confirm)
   const overlay = document.getElementById('timeline-confirm-overlay'), cancelBtn = document.getElementById('cancel-timeline-confirm'), confirmBtn = document.getElementById('confirm-timeline-confirm');
   const titleEl = document.getElementById('timeline-confirm-title'), textEl = document.getElementById('timeline-confirm-text');
   let pending = null, wasCancelled = true;
   if (overlay && cancelBtn && confirmBtn) {
     UI.dialog(overlay, { setAttribute: function () { }, focus: function () { const p = pending; pending = null; if (p && p.returnFocus) p.returnFocus(); } }, cancelBtn);
-    cancelBtn.addEventListener('click', function () { wasCancelled = true; overlay.classList.add('hidden'); });
+    cancelBtn.addEventListener('click', function () {
+      wasCancelled = true;
+      const p = pending;
+      overlay.classList.add('hidden');
+      if (p && typeof p.onCancel === 'function') { try { p.onCancel(); } catch (e) { /* a caller's cleanup must not keep the dialog open */ } }
+    });
     confirmBtn.addEventListener('click', function () {
       wasCancelled = false;
       const p = pending;

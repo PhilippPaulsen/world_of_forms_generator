@@ -1,0 +1,267 @@
+/*
+ * ui-open-file.js - task 283 (P3d-2): open a session from a PNG (the writer is export-meta.js, the reader ui-session-open.js, plan 268). Surface only: it reads no p5 object and writes no global itself.
+ * Every global it touches goes through the public functions of core/session*.js: collectSessionState, buildSessionSnapshot, serializeSession, parseSession, planSessionRestore, applySessionSnapshot.
+ *
+ * THREE ENTRANCES, ONE FUNCTION (openFile): the "Öffnen" button of the rail "Mehr" (#btn-open-session with the hidden #open-session-input, Erweitert only: data-level="advanced"),
+ * a drop anywhere on the document (only when dataTransfer.types holds "Files"; always preventDefault, or the browser would replace the page by the picture; the hint is the class
+ * .open-drop-target on #canvas-container alone) and a paste on the document (only when clipboardData.files holds a PNG, the target is no field and no dialog is open). Drop and paste work
+ * in both modes; only the button is Erweitert. One load at a time (busy), also while the question is open.
+ *
+ * ORDER (nothing about the work changes before the last step; every failure is a message and the end):
+ *   size (file.size) -> bytes -> sessionOpenRead -> planSessionRestore -> the old state as TEXT (undo) -> the question (timelineConfirm, always) -> on "Laden": the download dialog closes, the
+ *   snapshot's settings.uiMode and settings.exportName become the person's own (the snapshot is the validated COPY, never the parsed object), planSessionRestore again, applySessionSnapshot with an
+ *   onFailure that only warns (the startup path files the autosave session in the quarantine: never here), resyncFailed -> the writer flushes and the page loads once more (as the startup path does).
+ * UNDO: one step, in memory, lost by a reload (deliberately: no second sessionStorage key). The notice "Sitzung geladen." carries the action "Rückgängig"; if the work differs from what the load
+ * produced (compared as session text with uiMode, name and savedAt left out) a second question asks first. No keyboard shortcut (Strg/Cmd+Z means #btn-undo, the last line).
+ * Messages: keys open.* of ui-i18n.js, kind "error", textContent only (UI.notify), never the file name, never a detail of the file; the details go to console.warn.
+ * window.sessionOpenFile = { open(file), undo(), canUndo(), busy() } is the seam of the tests and of the browser check.
+ */
+(function (root) {
+    'use strict';
+    if (typeof document === 'undefined' || !root.UI || typeof root.UI.notify !== 'function') return;
+    const UI = root.UI;
+    const NOTE_KEY = 'open-session';
+    const ERR = {   // the code of ui-session-open.js / planSessionRestore / applySessionSnapshot -> the key of its text
+        'file-too-large': 'open.err.fileTooLarge', 'json-file': 'open.err.jsonFile', 'not-png': 'open.err.notPng', 'chunk-corrupt': 'open.err.chunkCorrupt', 'no-session': 'open.err.noSession',
+        'session-too-large': 'open.err.sessionTooLarge', 'no-inflate': 'open.err.noInflate', 'invalid': 'open.err.invalid', 'error': 'open.err.error',
+        'grid-mismatch': 'open.err.gridMismatch', 'canvas-mismatch': 'open.err.canvasMismatch', 'plan-error': 'open.err.planError', 'apply-failed': 'open.err.applyFailed',
+    };
+    let busy = false;
+    let undoStore = null;   // { undoText, loadedKey }: ONE step
+
+    function t(key, params) { return UI.t(key, params); }
+    function warn(msg) { try { console.warn('[session] load from image: ' + msg); } catch (e) { /* no console */ } }
+    function haveCore() {
+        return typeof sessionOpenRead === 'function' && typeof sessionOpenSizeOk === 'function' && typeof planSessionRestore === 'function' && typeof applySessionSnapshot === 'function'
+            && typeof collectSessionState === 'function' && typeof buildSessionSnapshot === 'function' && typeof serializeSession === 'function' && typeof parseSession === 'function';
+    }
+    function liveCanvas() { return { canvasW: typeof canvasW !== 'undefined' ? canvasW : undefined, canvasH: typeof canvasH !== 'undefined' ? canvasH : undefined }; }
+
+    // ---- messages --------------------------------------------------------------------------------------------------------------------------------
+    function messageFor(code, info) {
+        if (code === 'foreign-schema') {
+            let which = 'other';
+            const found = info && typeof info.foundSchema === 'number' ? info.foundSchema : null;
+            const mine = info && info.parseCode === 'trail-key-version' ? (typeof SESSION_TRAIL_KEY_VERSION === 'number' ? SESSION_TRAIL_KEY_VERSION : null) : (typeof SESSION_SCHEMA_VERSION === 'number' ? SESSION_SCHEMA_VERSION : null);
+            if (found !== null && mine !== null && found !== mine) which = found > mine ? 'newer' : 'older';
+            return t('open.err.foreignSchema.' + which);
+        }
+        return t(ERR[code] || ERR.error);
+    }
+    function fail(code, info, action) {
+        warn(code + (info && typeof info.detail === 'string' ? ': ' + info.detail : ''));
+        UI.notify(messageFor(code, info), { kind: 'error', sticky: !!action, action: action });
+        return { ok: false, code: code };
+    }
+
+    // ---- the work as text ------------------------------------------------------------------------------------------------------------------------
+    // neutral = the comparison form: no uiMode, no name, no savedAt (the person's own, kept on a load and on an undo). null = it could not be written.
+    function snapshotText(neutral) {
+        try {
+            const st = collectSessionState(root.symmetryUi, { buildSizes: true });
+            if (neutral) { st.uiMode = 'advanced'; st.exportName = ''; }
+            const ser = serializeSession(buildSessionSnapshot(st, neutral ? 0 : Date.now()));
+            return ser.ok ? ser.text : null;
+        } catch (e) { return null; }
+    }
+    function restorable(text) {   // the same check the writer makes: a text that cannot be read back again is no undo
+        try {
+            const p = parseSession(text);
+            if (!p.ok) return false;
+            return planSessionRestore(p.snapshot, liveCanvas()).ok === true;
+        } catch (e) { return false; }
+    }
+
+    // ---- applying --------------------------------------------------------------------------------------------------------------------------------
+    function closeDownloadDialogs() {
+        const o = document.getElementById('export-overlay');
+        if (o && o.classList && !o.classList.contains('hidden')) o.classList.add('hidden');
+    }
+    // the validated snapshot (a copy) -> applied with the person's own uiMode and name. -> { ok: true } | { ok: false, code, info }
+    function applyValidated(snapshot) {
+        const planned = planSessionRestore(snapshot, liveCanvas());
+        if (!planned.ok) return { ok: false, code: planned.code, info: planned };
+        snapshot.settings.uiMode = typeof uiMode !== 'undefined' ? uiMode : snapshot.settings.uiMode;
+        snapshot.settings.exportName = typeof exportName !== 'undefined' ? exportName : snapshot.settings.exportName;
+        const applied = applySessionSnapshot(snapshot, planned.plan, root.sessionUi, {
+            onFailure: function (error, info) { warn('apply-failed: ' + info.step + ': ' + info.detail); },   // NEVER the quarantine: the autosave session is the person's own work
+        });
+        if (applied.ok) return { ok: true };
+        if (applied.resyncFailed) {   // the globals are back, the controls could not be set: flush the (old) state and load the page again, as the startup does
+            try { if (root.sessionWriter) root.sessionWriter.flush(); } catch (e) { /* the reload happens anyway */ }
+            try { root.location.reload(); } catch (e) { /* no reload possible */ }
+        }
+        return { ok: false, code: 'apply-failed', info: applied };
+    }
+    function applyText(text) {
+        const p = parseSession(text);
+        if (!p.ok) return { ok: false, code: 'invalid', info: p };
+        return applyValidated(p.snapshot);
+    }
+
+    // the one confirmation dialog is shared (ui-timeline.js): while another question is open a second one would replace it
+    function otherQuestionOpen() {
+        const o = document.getElementById('timeline-confirm-overlay');
+        return !!(o && o.classList && !o.classList.contains('hidden'));
+    }
+
+    // ---- the focus -------------------------------------------------------------------------------------------------------------------------------
+    function focusBack(el) {
+        try {
+            if (el && el.isConnected !== false && !el.disabled && !el.hidden && typeof el.focus === 'function' && el !== document.body) el.focus();
+        } catch (e) { /* the focus is a courtesy */ }
+    }
+    const input = document.getElementById('open-session-input');
+    function release(origin) {
+        busy = false;
+        if (input) input.value = '';   // the same file can be chosen again
+        focusBack(origin);
+    }
+
+    // ---- loading ---------------------------------------------------------------------------------------------------------------------------------
+    function describe(snapshot) {
+        const shape = snapshot && snapshot.settings ? snapshot.settings.shape : '';
+        return t('open.confirm.what', {
+            shape: shape === 'hex' || shape === 'square' || shape === 'triangle' ? t('shape.' + shape) : '?',
+            layers: snapshot && Array.isArray(snapshot.layers) ? snapshot.layers.length : 0,
+            timeline: snapshot && snapshot.timeline ? t('open.confirm.yes') : t('open.confirm.no'),
+        });
+    }
+    function afterLoad(oldText) {
+        undoStore = oldText ? { undoText: oldText, loadedKey: snapshotText(true) } : null;
+        if (undoStore && undoStore.loadedKey === null) undoStore = null;
+        UI.notifyClear(NOTE_KEY);
+        UI.notify(t('open.done'), { key: NOTE_KEY, kind: 'info', sticky: !!undoStore, action: undoStore ? { label: t('open.undo'), onClick: undo } : undefined });
+    }
+    // -> a promise of { ok, code } (the answer of the question is not awaited: the busy lock lives until it is answered)
+    async function openFile(file, from) {
+        if (busy || otherQuestionOpen()) { UI.notify(t('open.busy'), { kind: 'info' }); return { ok: false, code: 'busy' }; }
+        busy = true;
+        const origin = from || document.activeElement;
+        let waiting = false;
+        try {
+            if (!file) return { ok: false, code: 'error' };
+            if (!haveCore()) return fail('error', { detail: 'the session files are not loaded' });
+            if (!sessionOpenSizeOk(file.size)) return fail('file-too-large', { detail: 'file.size' });
+            let bytes;
+            try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { return fail('error', { detail: 'the file could not be read' }); }
+            const r = await sessionOpenRead(bytes, { name: file.name, size: file.size });
+            if (!r.ok) return fail(r.code, r);
+            const planned = planSessionRestore(r.snapshot, liveCanvas());
+            if (!planned.ok) return fail(planned.code, planned);
+            const oldText = snapshotText(false);
+            const canUndo = oldText !== null && restorable(oldText);
+            if (typeof root.timelineConfirm !== 'function') return fail('error', { detail: 'no confirmation dialog' }, undefined);
+            waiting = true;
+            let confirmed = false;
+            root.timelineConfirm({
+                title: t('open.confirm.title'),
+                text: t(canUndo ? 'open.confirm.text' : 'open.confirm.text.noundo', { what: describe(r.snapshot) }),
+                confirmLabel: t('open.confirm.go'),
+                onConfirm: function () {
+                    confirmed = true;
+                    try {
+                        closeDownloadDialogs();
+                        const done = applyValidated(r.snapshot);
+                        if (done.ok) afterLoad(canUndo ? oldText : null); else fail(done.code, done.info);
+                    } catch (e) { fail('apply-failed', { detail: e && e.message }); }
+                    release(origin);
+                },
+                onCancel: function () { if (!confirmed) release(origin); },
+                returnFocus: function () { focusBack(origin); },
+            });
+            return { ok: true, code: 'asked' };
+        } catch (e) {
+            return fail('error', { detail: e && e.message ? String(e.message).slice(0, 200) : 'unexpected failure' });
+        } finally {
+            if (!waiting) release(origin);
+        }
+    }
+
+    // ---- undo ------------------------------------------------------------------------------------------------------------------------------------
+    function undo() {
+        if (busy || otherQuestionOpen()) { UI.notify(t('open.busy'), { kind: 'info' }); return false; }
+        if (!undoStore || !haveCore()) return false;
+        busy = true;
+        const origin = document.activeElement;
+        const store = undoStore;
+        function run() {
+            let ok = false;
+            try {
+                closeDownloadDialogs();
+                const done = applyText(store.undoText);
+                if (done.ok) { ok = true; undoStore = null; UI.notifyClear(NOTE_KEY); UI.notify(t('open.undone'), { key: NOTE_KEY, kind: 'info' }); }
+                else fail(done.code, done.info, { label: t('open.undo'), onClick: undo });   // the apply rolled back: the step stays, the notice offers it again
+            } catch (e) { fail('apply-failed', { detail: e && e.message }, { label: t('open.undo'), onClick: undo }); }
+            release(origin);
+            return ok;
+        }
+        const now = snapshotText(true);
+        if (now !== null && now === store.loadedKey) return run();
+        if (typeof root.timelineConfirm !== 'function') { release(origin); fail('error', { detail: 'no confirmation dialog' }); return false; }
+        let confirmed = false;
+        root.timelineConfirm({
+            title: t('open.undo.title'), text: t('open.undo.text'), confirmLabel: t('open.undo.go'),
+            onConfirm: function () { confirmed = true; run(); },
+            onCancel: function () { if (!confirmed) release(origin); },
+            returnFocus: function () { focusBack(origin); },
+        });
+        return true;
+    }
+
+    // ---- the entrances ---------------------------------------------------------------------------------------------------------------------------
+    const btn = document.getElementById('btn-open-session');
+    if (btn && input) {
+        btn.addEventListener('click', function () {
+            if (busy) { UI.notify(t('open.busy'), { kind: 'info' }); return; }
+            input.value = '';
+            input.click();
+        });
+        input.addEventListener('change', function () {
+            const f = input.files && input.files[0];
+            if (f) openFile(f, btn);
+        });
+    }
+    function hasFiles(dt) {
+        if (!dt || !dt.types) return false;
+        for (let i = 0; i < dt.types.length; i++) if (dt.types[i] === 'Files') return true;
+        return false;
+    }
+    const zone = document.getElementById('canvas-container');
+    function hint(on) { if (zone && zone.classList) { if (on) zone.classList.add('open-drop-target'); else zone.classList.remove('open-drop-target'); } }
+    function over(e) {
+        if (!hasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        try { e.dataTransfer.dropEffect = 'copy'; } catch (x) { /* read-only in some browsers */ }
+        hint(true);
+    }
+    document.addEventListener('dragenter', over);
+    document.addEventListener('dragover', over);
+    document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) hint(false); });
+    document.addEventListener('dragend', function () { hint(false); });
+    document.addEventListener('drop', function (e) {
+        if (!hasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        hint(false);
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) openFile(f);
+    });
+    function isField(el) {
+        if (!el || !el.tagName) return false;
+        const tag = String(el.tagName).toUpperCase();
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
+    }
+    function dialogOpen() { return !!document.querySelector('.dialog-overlay:not(.hidden)'); }
+    document.addEventListener('paste', function (e) {
+        const files = e.clipboardData && e.clipboardData.files;
+        if (!files || !files.length) return;   // text stays untouched
+        let png = null;
+        for (let i = 0; i < files.length && !png; i++) if (files[i] && files[i].type === 'image/png') png = files[i];
+        if (!png) return;
+        if (isField(e.target) || dialogOpen()) return;
+        e.preventDefault();
+        openFile(png);
+    });
+
+    root.sessionOpenFile = { open: openFile, undo: undo, canUndo: function () { return !!undoStore; }, busy: function () { return busy; } };
+})(typeof window !== 'undefined' ? window : globalThis);
