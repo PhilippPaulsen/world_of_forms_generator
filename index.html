@@ -8,7 +8,7 @@
   <!-- Typeface, tokens, body font stack and .control-group live in
        style.css (UI rework Phase 0); do not redeclare them below. -->
   <link rel="preload" href="https://bachmann-paulsen.de/fonts/suisseintl-book.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20270129ses">
+  <link rel="stylesheet" href="style.css?v=20270130open">
   <!-- Cache-busting for the ES-module graph behind core/farborgel-selection.mjs (below). The <script src> tags in
        this file carry ?v= by hand-bump (CLAUDE.md), but a module's own `import ... from './x.mjs'` cannot: this
        import map is the one place that gives every module in that graph the same ?v= as everything else (bump it
@@ -19,11 +19,11 @@
   <script type="importmap">
     {
     "imports": {
-      "./color-harmony/ui/composition.mjs": "./color-harmony/ui/composition.mjs?v=20270129ses",
-      "./color-harmony/ui/HarmonySelection.mjs": "./color-harmony/ui/HarmonySelection.mjs?v=20270129ses",
-      "./color-harmony/ui/DisplayCalibration.mjs": "./color-harmony/ui/DisplayCalibration.mjs?v=20270129ses",
-      "./color-harmony/ui/FullColorCalibration.mjs": "./color-harmony/ui/FullColorCalibration.mjs?v=20270129ses",
-      "./core/farborgel-engine.mjs": "./core/farborgel-engine.mjs?v=20270129ses"
+      "./color-harmony/ui/composition.mjs": "./color-harmony/ui/composition.mjs?v=20270130open",
+      "./color-harmony/ui/HarmonySelection.mjs": "./color-harmony/ui/HarmonySelection.mjs?v=20270130open",
+      "./color-harmony/ui/DisplayCalibration.mjs": "./color-harmony/ui/DisplayCalibration.mjs?v=20270130open",
+      "./color-harmony/ui/FullColorCalibration.mjs": "./color-harmony/ui/FullColorCalibration.mjs?v=20270130open",
+      "./core/farborgel-engine.mjs": "./core/farborgel-engine.mjs?v=20270130open"
     }
     }
   </script>
@@ -1730,6 +1730,13 @@
       <span class="more-sep" aria-hidden="true"></span>
       <!-- Phase 3 autosave (P2): forget this tab's saved session and start blank - asks first (#restart-overlay, below). Icon only (a file with a plus: a new page); the name is
            the aria-label. Not on the Farbe tab: the whole rail "Mehr" is hidden there (style.css) - switch to Form or Netz. -->
+      <!-- Task 283 (P3d-2): open a session from a PNG (ui-open-file.js). Icon only, the name is the aria-label; Erweitert only (drop and paste work in both modes). The file input is hidden, the button opens it. -->
+      <button id="btn-open-session" class="icon-btn" type="button" title="Sitzung aus Bild öffnen" aria-label="Sitzung aus Bild öffnen" data-i18n="open.button" data-level="advanced">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+      </button>
+      <input id="open-session-input" type="file" accept="image/png" hidden tabindex="-1" aria-hidden="true">
       <button id="btn-restart" class="icon-btn" type="button" title="Neu anfangen" aria-label="Neu anfangen" data-i18n="restart.open" data-level="advanced">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -1793,65 +1800,67 @@
        and the reasons of disabled controls, the stepper limits, ... all arrive here; nothing moves the layout. -->
   <div id="ui-notices" class="notices" role="status" aria-live="polite"></div>
 
-  <script src="vendor/p5-1.9.0.js?v=20270129ses"></script>
-  <script src="core/forms.js?v=20270129ses"></script>
-  <script src="core/state.js?v=20270129ses"></script>
-  <script src="core/symmetry.js?v=20270129ses"></script>
-  <script src="core/curves.js?v=20270129ses"></script>
-  <script src="core/netwarp.js?v=20270129ses"></script>
-  <script src="core/tiling.js?v=20270129ses"></script>
-  <script src="core/faces.js?v=20270129ses"></script>
-  <script src="core/orbits.js?v=20270129ses"></script>
-  <script src="core/glossary.js?v=20270129ses"></script>
-  <script src="core/catalog.js?v=20270129ses"></script>
-  <script src="core/signature.js?v=20270129ses"></script>
-  <script src="core/color.js?v=20270129ses"></script>
-  <script src="core/facecolor.js?v=20270129ses"></script>
-  <script src="core/farborgel-bridge.js?v=20270129ses"></script>
-  <script src="core/export.js?v=20270129ses"></script>
-  <script src="core/anim-export.js?v=20270129ses"></script>
-  <script src="core/symmetry-toggles.js?v=20270129ses"></script>
-  <script src="core/spatial-morph.js?v=20270129ses"></script>
-  <script src="core/spatial-morph-render.js?v=20270129ses"></script>
-  <script src="core/truchet.js?v=20270129ses"></script>
-  <script src="core/session.js?v=20270129ses"></script>
-  <script src="core/session-apply.js?v=20270129ses"></script>
-  <script src="core/session-store.js?v=20270129ses"></script>
-  <script src="core/session-writer.js?v=20270129ses"></script>
-  <script src="core/pointer-tap.js?v=20270129ses"></script>
-  <script src="core/pick-node.js?v=20270129ses"></script>
-  <script src="sketch.js?v=20270129ses"></script>
-  <script src="nav.js?v=20270129ses"></script>
-  <script src="ui-i18n.js?v=20270129ses"></script>
-  <script src="ui.js?v=20270129ses"></script>
-  <script src="ui-mode.js?v=20270129ses"></script>
-  <script src="ui-form.js?v=20270129ses"></script>
-  <script src="ui-layer.js?v=20270129ses"></script>
-  <script src="ui-timeline.js?v=20270129ses"></script>
-  <script src="ui-layers.js?v=20270129ses"></script>
-  <script src="ui-morph.js?v=20270129ses"></script>
-  <script src="ui-truchet.js?v=20270129ses"></script>
-  <script src="ui-net-readout.js?v=20270129ses"></script>
-  <script src="ui-net-art.js?v=20270129ses"></script>
-  <script src="ui-net.js?v=20270129ses"></script>
-  <script src="ui-farbe.js?v=20270129ses"></script>
-  <script src="ui-rail.js?v=20270129ses"></script>
-  <script src="ui-lines.js?v=20270129ses"></script>
-  <script src="ui-export.js?v=20270129ses"></script>
-  <script src="export-meta.js?v=20270129ses"></script>
+  <script src="vendor/p5-1.9.0.js?v=20270130open"></script>
+  <script src="core/forms.js?v=20270130open"></script>
+  <script src="core/state.js?v=20270130open"></script>
+  <script src="core/symmetry.js?v=20270130open"></script>
+  <script src="core/curves.js?v=20270130open"></script>
+  <script src="core/netwarp.js?v=20270130open"></script>
+  <script src="core/tiling.js?v=20270130open"></script>
+  <script src="core/faces.js?v=20270130open"></script>
+  <script src="core/orbits.js?v=20270130open"></script>
+  <script src="core/glossary.js?v=20270130open"></script>
+  <script src="core/catalog.js?v=20270130open"></script>
+  <script src="core/signature.js?v=20270130open"></script>
+  <script src="core/color.js?v=20270130open"></script>
+  <script src="core/facecolor.js?v=20270130open"></script>
+  <script src="core/farborgel-bridge.js?v=20270130open"></script>
+  <script src="core/export.js?v=20270130open"></script>
+  <script src="core/anim-export.js?v=20270130open"></script>
+  <script src="core/symmetry-toggles.js?v=20270130open"></script>
+  <script src="core/spatial-morph.js?v=20270130open"></script>
+  <script src="core/spatial-morph-render.js?v=20270130open"></script>
+  <script src="core/truchet.js?v=20270130open"></script>
+  <script src="core/session.js?v=20270130open"></script>
+  <script src="core/session-apply.js?v=20270130open"></script>
+  <script src="core/session-store.js?v=20270130open"></script>
+  <script src="core/session-writer.js?v=20270130open"></script>
+  <script src="ui-session-open.js?v=20270130open"></script>
+  <script src="core/pointer-tap.js?v=20270130open"></script>
+  <script src="core/pick-node.js?v=20270130open"></script>
+  <script src="sketch.js?v=20270130open"></script>
+  <script src="nav.js?v=20270130open"></script>
+  <script src="ui-i18n.js?v=20270130open"></script>
+  <script src="ui.js?v=20270130open"></script>
+  <script src="ui-mode.js?v=20270130open"></script>
+  <script src="ui-form.js?v=20270130open"></script>
+  <script src="ui-layer.js?v=20270130open"></script>
+  <script src="ui-timeline.js?v=20270130open"></script>
+  <script src="ui-layers.js?v=20270130open"></script>
+  <script src="ui-open-file.js?v=20270130open"></script>
+  <script src="ui-morph.js?v=20270130open"></script>
+  <script src="ui-truchet.js?v=20270130open"></script>
+  <script src="ui-net-readout.js?v=20270130open"></script>
+  <script src="ui-net-art.js?v=20270130open"></script>
+  <script src="ui-net.js?v=20270130open"></script>
+  <script src="ui-farbe.js?v=20270130open"></script>
+  <script src="ui-rail.js?v=20270130open"></script>
+  <script src="ui-lines.js?v=20270130open"></script>
+  <script src="ui-export.js?v=20270130open"></script>
+  <script src="export-meta.js?v=20270130open"></script>
   <!-- The phone layout (phone layout, commit 1a): the DATA, then the ENGINE. Both load after every ui-*.js (the strips are built, the handlers are bound) and before the window load event, which is when p5 runs setup().
        The engine applies on the first 'tabchange' (nav.js, on DOMContentLoaded) and re-parents existing controls below 768px; see ui-phone.js. -->
   <!-- Commit 2 (the Farbe tab): the chip view of the face trails (the "Spuren" sub-tab). It reads the hidden model #face-colors-list and makes #ph-trail-chips / #ph-trail-stepper in a hidden holder; the engine moves them
        into the panel. It must load after ui-farbe.js (UI.onSync order: the model rows are rebuilt first) and before ui-phone-config.js. -->
-  <script src="ui-phone-chips.js?v=20270129ses"></script>
-  <script src="ui-phone-timeline.js?v=20270129ses"></script>
-  <script src="ui-phone-pairing.js?v=20270129ses"></script>
-  <script src="ui-phone-config.js?v=20270129ses"></script>
-  <script src="ui-phone.js?v=20270129ses"></script>
+  <script src="ui-phone-chips.js?v=20270130open"></script>
+  <script src="ui-phone-timeline.js?v=20270130open"></script>
+  <script src="ui-phone-pairing.js?v=20270130open"></script>
+  <script src="ui-phone-config.js?v=20270130open"></script>
+  <script src="ui-phone.js?v=20270130open"></script>
   <!-- Group D Phase B4: exposes window.farborgelBuildHarmonySelection (core/farborgel-selection.mjs)
        for ui-farbe.js/sketch.js (classic scripts) to call - a module script coexists fine with the
        classic p5-bootstrap scripts above (real-browser verified, no conflicts). -->
-  <script type="module" src="core/farborgel-selection.mjs?v=20270129ses"></script>
+  <script type="module" src="core/farborgel-selection.mjs?v=20270130open"></script>
   <!-- Dark Mode toggle removed from UI - body never gets the .dark class,
        so the app stays permanently in Light Mode (the var(--background)/
        var(--text) defaults in :root). The body.dark CSS variable overrides
