@@ -458,6 +458,18 @@
     // task 144: the name of the files in the Download dialog
     'export.name.label': { de: 'Name (optional)', en: 'Name (optional)' },
     'export.name.placeholder': { de: 'world_of_forms', en: 'world_of_forms' },
+    // task 259 (P2): the name from the pattern (the file form of the signature, core/signature.js)
+    'export.name.fromPattern': { de: 'Name aus Muster', en: 'Name from pattern' },
+    'export.sig.display': { de: 'Anzeige: {name}', en: 'Display: {name}' },
+    'export.sig.file': { de: 'Dateiname: {name}', en: 'File name: {name}' },
+    'export.sig.scope': { de: 'Nur die Form, ohne Kurve, Größe und Farbe.', en: 'The form only, without curve, size and color.' },
+    'export.sig.stale': { de: 'Der Name passt nicht mehr zum Muster.', en: 'The name no longer matches the pattern.' },
+    'export.sig.no.lines': { de: 'Noch keine Linien gezeichnet.', en: 'No lines drawn yet.' },
+    'export.sig.no.layers': { de: 'Ebenen hat der Name noch nicht.', en: 'The name does not cover layers yet.' },
+    'export.sig.no.net': { de: 'Nur Netzart 1: andere Netze hat der Name noch nicht.', en: 'Net type 1 only: the name does not cover other nets yet.' },
+    'export.sig.no.symmetry': { de: 'Reduzierte Symmetrien haben noch keinen Namen.', en: 'Reduced symmetries have no name yet.' },
+    'export.sig.no.free': { de: 'Freie Endpunkte und Linien außerhalb des Gitters haben keinen Namen.', en: 'Free endpoints and lines off the grid have no name.' },
+    'export.sig.no.long': { de: 'Zu viele Linien für einen Dateinamen.', en: 'Too many lines for a file name.' },
     // task 240: the switch for the origin note in the PNG and SVG files
     'export.meta.label': { de: 'Metadaten einbetten', en: 'Embed metadata' },
     'lines.toggle': { de: 'Linien an/aus', en: 'Lines on/off' },
