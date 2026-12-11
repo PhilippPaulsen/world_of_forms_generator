@@ -472,6 +472,12 @@
     'export.sig.no.long': { de: 'Zu viele Linien für einen Dateinamen.', en: 'Too many lines for a file name.' },
     // task 240: the switch for the origin note in the PNG and SVG files
     'export.meta.label': { de: 'Metadaten einbetten', en: 'Embed metadata' },
+    // task 266 (P3c): the session inside the PNG
+    'export.session.label': { de: 'Sitzung ins PNG einbetten (wieder ladbar)', en: 'Embed session in PNG (reloadable)' },
+    'export.session.note': { de: 'Nur PNG. Das Bild enthält dann die ganze Zeichnung mit Ebenen und Zeitleiste; jede Person kann damit weiterarbeiten. Ohne Zeitstempel, ohne Namen aus dem Namensfeld.', en: 'PNG only. The image then holds the whole drawing with layers and timeline; anyone can continue from it. No time stamp, no name from the name field.' },
+    'export.session.done': { de: 'Sitzung eingebettet ({kb} KB).', en: 'Session embedded ({kb} KB).' },
+    'export.session.tooBig': { de: 'Die Sitzung ist zu groß und wurde nicht eingebettet.', en: 'The session is too large and was not embedded.' },
+    'export.session.failed': { de: 'Die Sitzung konnte nicht eingebettet werden.', en: 'The session could not be embedded.' },
     'lines.toggle': { de: 'Linien an/aus', en: 'Lines on/off' },
     // task 143: the confirmation of Clear and Reset Color (UI.confirm)
     'confirm.cancel': { de: 'Abbrechen', en: 'Cancel' },
