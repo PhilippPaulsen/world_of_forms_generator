@@ -8,7 +8,7 @@ function loadSignature(opts) {
     const sb = { Math, console, Number, Object, Error, Set, Map, WeakMap, JSON, String, Array, Infinity, NaN, parseInt, radians: d => d * Math.PI / 180, degrees: r => r * 180 / Math.PI, cos: Math.cos, sin: Math.sin, sqrt: Math.sqrt, atan2: Math.atan2, PI: Math.PI, abs: Math.abs, dist: (a, b, c, d) => Math.hypot(c - a, d - b) };
     vm.createContext(sb);
     const sigSrc = opts.source !== undefined ? opts.source : fs.readFileSync(process.env.SIGNATURE_JS || path.join(ROOT, 'core/signature.js'), 'utf8');
-    for (const f of ['core/forms.js', 'core/symmetry.js', 'core/orbits.js', 'core/catalog.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb, { filename: f });
+    for (const f of ['core/forms.js', 'core/symmetry.js', 'core/orbits.js', 'core/catalog.js', 'core/export.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb, { filename: f });
     vm.runInContext(sigSrc, sb, { filename: 'core/signature.js' });
     const get = n => vm.runInContext(n, sb);
     return { sb, get, ROOT };

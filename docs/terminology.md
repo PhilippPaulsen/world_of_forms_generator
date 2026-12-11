@@ -18,6 +18,9 @@ These terms describe structures and operations, independent of any specific patt
 | Spiegelbild | mirror image | |
 | Spiegeling | mirror pair | Ostwald's term for a mirror-generated compound form |
 | Drehling | rotational form | Ostwald's term for a rotation-generated compound form |
+| Signatur | signature | the name of a form derived from the pattern (net, group, line keys); `core/signature.js`, task 256 |
+| Dateiform | file form | the signature written for file names, only `[0-9a-z._-]`, e.g. `3q1_4s_21a_32g`; a bar token last gets the tail `_x` + check value (task 259) |
+| Spiegelpartner | mirror partner | the form that is the mirror image of a rotational form (digits swapped, 52a and 25a); a form that is its own mirror image has itself as partner |
 | Drehpunkt | center of rotation | |
 | spiegelgleich | mirror-equal | not "mirror-symmetric" |
 | bar / netzbar | parallel / net-parallel | "bar" = parallel to a reference line; "netzbar" includes diagonal net directions |

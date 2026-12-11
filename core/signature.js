@@ -166,7 +166,7 @@ function sigFileName(form) { return form ? form.file : null; }
 
 // file name -> { ok: true, form, grid, kind, keys, connections } | { ok: false, reason }. Strict: only the canonical spelling is accepted (tokens exist in the grid's table, sorted
 // numerically, nothing else), so a hand-changed name is refused rather than repaired. connections: one representative pair per token, the same as the transport v2 gives.
-function sigParseFile(name) {
+function _sigParseCore(name) {
     const bad = reason => ({ ok: false, reason });
     try {
         if (typeof name !== 'string' || name.length === 0) return bad('not a string');
@@ -196,6 +196,25 @@ function sigParseFile(name) {
         if (!form || form.file !== name) return bad('not the canonical spelling');
         return { ok: true, form, grid: form.grid, kind: form.kind, keys: form.lines.map(l => l.key), connections };
     } catch (e) { return bad('unexpected failure (' + (e && e.message) + ')'); }
+}
+
+// Task 259 (P2): the stem for a file name. A form whose file name ends in "-" (a bar token last) would lose that bar in exportFileBase (trailing "-" is stripped), so it gets the
+// tail "_x" + the check value (6 hex) of the file name; every other form is its own stem. The tail is a check over the FORM only (P2); P5 defines the one over the whole state.
+const SIG_STEM_MAX = 60;   // exportFileBase keeps 60 characters
+function sigStemOf(form) {
+    if (!form) return null;
+    return form.file.endsWith('-') ? form.file + '_x' + sigCheckValue(form.file) : form.file;
+}
+// file name or stem -> as _sigParseCore, plus the optional check tail: { ok, form, grid, kind, keys, connections, stem }
+function sigParseFile(name) {
+    const m = typeof name === 'string' ? /^(.*-)_x([0-9a-f]{6})$/.exec(name) : null;
+    if (m) {
+        if (sigCheckValue(m[1]) !== m[2]) return { ok: false, reason: 'check value does not match' };
+        const r = _sigParseCore(m[1]);
+        return r.ok ? Object.assign(r, { stem: name }) : r;
+    }
+    const r = _sigParseCore(name);
+    return r.ok ? Object.assign(r, { stem: sigStemOf(r.form) === name ? name : null }) : r;
 }
 
 // ---------------------------------------------------------------- mirror image
@@ -313,4 +332,4 @@ function sigDecomposedForm(form) {
     return rot ? sigFormFromRotationLines(form.grid, lines) : sigFormFromKeys(form.grid, keys);
 }
 
-if (typeof module !== 'undefined') module.exports = { sigSha256Hex, sigCheckValue, sigFormCounts, sigFormFromKeys, sigFormFromRotationLines, sigFormFromConnections, sigFileName, sigParseFile, sigMirrorForm, sigMirrorFile, sigIsMirrorPair, sigIsSelfMirror, sigElementaryPairs, sigElementarySegments, sigFingerprint, sigPairValue, sigDecomposedForm };
+if (typeof module !== 'undefined') module.exports = { sigSha256Hex, sigCheckValue, sigFormCounts, sigFormFromKeys, sigFormFromRotationLines, sigFormFromConnections, sigFileName, sigStemOf, sigParseFile, sigMirrorForm, sigMirrorFile, sigIsMirrorPair, sigIsSelfMirror, sigElementaryPairs, sigElementarySegments, sigFingerprint, sigPairValue, sigDecomposedForm };

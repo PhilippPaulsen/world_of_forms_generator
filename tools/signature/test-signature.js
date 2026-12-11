@@ -9,7 +9,7 @@ let pass = 0, fail = 0;
 process.on('uncaughtException', e => { console.log('FAIL the test run itself crashed: ' + (e && e.stack)); process.exit(1); });
 const check = (n, ok, d) => { if (ok) pass++; else { fail++; console.log('FAIL', n, d === undefined ? '' : d); } };
 const L = loadSignature(), G = L.get;
-const S = {}; ['sigSha256Hex', 'sigCheckValue', 'sigFormCounts', 'sigFormFromKeys', 'sigFormFromRotationLines', 'sigFormFromConnections', 'sigParseFile', 'sigMirrorForm', 'sigMirrorFile', 'sigIsMirrorPair', 'sigIsSelfMirror', 'sigFingerprint', 'sigPairValue', 'sigDecomposedForm', 'sigElementarySegments', 'getLineKeyTable', 'validateGridSpec', 'parseGridName', 'lineKeyForPair', 'formatLineKey', 'formatGridName', 'transportConnectionsV2', 'gridRotationNameFor'].forEach(n => { S[n] = G(n); });
+const S = {}; ['sigSha256Hex', 'sigCheckValue', 'sigFormCounts', 'sigFormFromKeys', 'sigFormFromRotationLines', 'sigFormFromConnections', 'sigParseFile', 'sigMirrorForm', 'sigMirrorFile', 'sigIsMirrorPair', 'sigIsSelfMirror', 'sigFingerprint', 'sigPairValue', 'sigDecomposedForm', 'sigElementarySegments', 'getLineKeyTable', 'validateGridSpec', 'parseGridName', 'lineKeyForPair', 'formatLineKey', 'formatGridName', 'transportConnectionsV2', 'gridRotationNameFor', 'exportFileBase'].forEach(n => { S[n] = G(n); });
 const shapes = ['triangle', 'square', 'hex'];
 const grids = (maxN) => { const out = []; for (const shape of shapes) for (const lage of [1, 2]) for (let n = 1; n <= maxN; n++) { const g = { shape, ordnung: n, lage }; if (S.validateGridSpec(g, { beyondCeiling: true }).ok) out.push(g); } return out; };
 const gname = g => g.ordnung + (g.shape === 'triangle' ? 'd' : g.shape === 'square' ? 'q' : '*') + g.lage;
@@ -208,6 +208,28 @@ function mirrorChecks(api, label) {
     const g = { shape: 'square', ordnung: 3, lage: 1 }, t = S.getLineKeyTable(g), k = { z1: 3, z2: 2, buchstabe: 'g', gegen: false };
     const pr = G('pairForLineKey')(t, k), main = S.sigFormFromConnections(g, [pr], 'rotation_reflection6'), rot = S.sigFormFromConnections(g, [pr], 'rotation6');
     check('(9) from a sheet: the whole main group -> main form, the pure rotation -> rotation form, a reduced mode / a free end / an empty list -> null', main && main.file === '3q1_4s_32g' && rot && /^3q1_4r_(32|23)g$/.test(rot.file) && S.sigFormFromConnections(g, [pr], 'mirror') === null && S.sigFormFromConnections(g, [[1, 99999]], 'rotation6') === null && S.sigFormFromConnections(g, [], 'rotation6') === null);
+}
+
+// (11) task 259 (P2): the stem. A file name that ends in "-" gets the check tail "_x<6 hex>"; every other form is its own stem; the tail round trips and a wrong one is refused
+{
+    const g = { shape: 'square', ordnung: 3, lage: 1 }, t = S.getLineKeyTable(g);
+    const bar = t.entries.find(e => e.key.gegen), fb = S.sigFormFromKeys(g, [bar.key]), plain = S.sigFormFromKeys(g, [t.entries[3].key]);
+    const stem = G('sigStemOf')(fb), tail = /^(.*-)_x([0-9a-f]{6})$/.exec(stem);
+    check('(11) bar last: the stem is the file name + "_x" + the check value of the file name; no bar last: the stem is the file name', fb.file.endsWith('-') && tail && tail[1] === fb.file && tail[2] === S.sigCheckValue(fb.file) && G('sigStemOf')(plain) === plain.file && G('sigStemOf')(null) === null, stem);
+    const p = S.sigParseFile(stem);
+    check('(11) the stem parses back to the same form (also for the plain file name), and says what stem it is', p.ok && p.form.file === fb.file && p.stem === stem && S.sigParseFile(fb.file).ok);
+    const wrong = stem.slice(0, -1) + (stem.slice(-1) === '0' ? '1' : '0');
+    check('(11) a wrong check value, a tail on a name that does not end in a bar, a tail without "x", a short tail are refused', !S.sigParseFile(wrong).ok && !S.sigParseFile(plain.file + '_x' + S.sigCheckValue(plain.file)).ok && !S.sigParseFile(fb.file + '_y' + S.sigCheckValue(fb.file)).ok && !S.sigParseFile(fb.file + '_x12345').ok);
+    let bad = '', n = 0, tails = 0, base = G('exportFileBase');
+    for (const grid of grids(6)) for (const e of S.getLineKeyTable(grid).entries) {
+        const f = S.sigFormFromKeys(grid, [e.key]), st = G('sigStemOf')(f), r = S.sigParseFile(st);
+        n++; if (st !== f.file) tails++;
+        if (base(st) !== st || !r.ok || r.form.file !== f.file) bad += ' ' + st;
+    }
+    check('(11) every single-key main form of the 36 nets (' + n + ', ' + tails + ' with a tail): exportFileBase(stem) = stem and the stem parses back', bad === '' && tails > 2000, bad.slice(0, 200));
+    let bad2 = '';
+    for (const grid of grids(4)) { const rt = G('_sigRotTable')(grid); for (const r of rt.byFile.values()) { const f = S.sigFormFromRotationLines(grid, [{ key: r.key, h: r.h }]), st = G('sigStemOf')(f); if (base(st) !== st || !S.sigParseFile(st).ok) bad2 += ' ' + st; } }
+    check('(11) the same for every pure-rotation single-line form up to ordnung 4', bad2 === '', bad2.slice(0, 200));
 }
 
 // (10) the command line tool on a session and on a hand-made export
