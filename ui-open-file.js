@@ -99,6 +99,12 @@
         return applyValidated(p.snapshot);
     }
 
+    // the one confirmation dialog is shared (ui-timeline.js): while another question is open a second one would replace it
+    function otherQuestionOpen() {
+        const o = document.getElementById('timeline-confirm-overlay');
+        return !!(o && o.classList && !o.classList.contains('hidden'));
+    }
+
     // ---- the focus -------------------------------------------------------------------------------------------------------------------------------
     function focusBack(el) {
         try {
@@ -129,7 +135,7 @@
     }
     // -> a promise of { ok, code } (the answer of the question is not awaited: the busy lock lives until it is answered)
     async function openFile(file, from) {
-        if (busy) { UI.notify(t('open.busy'), { kind: 'info' }); return { ok: false, code: 'busy' }; }
+        if (busy || otherQuestionOpen()) { UI.notify(t('open.busy'), { kind: 'info' }); return { ok: false, code: 'busy' }; }
         busy = true;
         const origin = from || document.activeElement;
         let waiting = false;
@@ -174,7 +180,7 @@
 
     // ---- undo ------------------------------------------------------------------------------------------------------------------------------------
     function undo() {
-        if (busy) { UI.notify(t('open.busy'), { kind: 'info' }); return false; }
+        if (busy || otherQuestionOpen()) { UI.notify(t('open.busy'), { kind: 'info' }); return false; }
         if (!undoStore || !haveCore()) return false;
         busy = true;
         const origin = document.activeElement;

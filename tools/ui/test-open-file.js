@@ -326,6 +326,17 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         const clears = P.notes.filter(n => n.clear === 'open-session').length;
         check('each new notice clears the old one first (the old "Rückgängig" does not stay around)', clears >= 3);
 
+        // another question (the shared dialog) is open: a load or an undo would replace it, so both wait
+        P = page({ world: mkWorld('square', 3) });
+        P.els['timeline-confirm-overlay'] = { classList: { contains: c => c === 'hidden' ? !P.other : false, add() { }, remove() { } } };
+        P.other = true;
+        const refused = await P.api.open(F());
+        check('another question is open (the shared timeline dialog): a load is refused with the busy notice, nothing asked, no lock kept', refused.code === 'busy' && P.confirms.length === 0 && !P.api.busy() && P.lastNote().text === dict['open.busy'].de);
+        P.other = false;
+        await P.api.open(F());
+        check('...and works once that question is closed', P.confirms.length === 1);
+        P.lastConfirm().onCancel();
+
         // a failing undo keeps the step and re-offers it
         P = page({ world: mkWorld('square', 3) });
         await P.api.open(F()); P.lastConfirm().onConfirm();
