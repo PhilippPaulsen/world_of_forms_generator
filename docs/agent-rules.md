@@ -55,6 +55,16 @@ The standing rules for every session in this repo, once. Detail and history: `do
 - Addition to LEHRE-1: a pixel difference above about 1 % with otherwise equal drawing commands is checked for
   this effect first (count or hash the command sequence of two draws).
 
+## Truchet guards (task 254)
+- `node tools/truchet/waechter.mjs schnell|voll` checks the Truchet corpus (guard 1, 63 cases) and session/export
+  (guard 3, 15 cases) by SHA-256 against `tools/truchet/waechter-referenz-001.json` (plan: `Berichte-Truchet/253-waechter-plan.md`).
+  Without Chrome it prints "ÜBERSPRUNGEN" and exits 3: that is never a green result.
+- Never change a reference automatically. There is no `--update`; `waechter.mjs aufnahme` writes only to `reports/`.
+  A new reference (`waechter-referenz-NNN.json` plus `.sha256`, never an edit of an old one) is adopted only on an
+  explicit task, with a reason and a list of every case that differs from the old one.
+- A red guard is a finding to report, not something to repair by re-recording. Picture hashes are bound to machine,
+  Chrome version and rasteriser; compare pictures only as `toDataURL` hashes (previous section).
+
 ## Reports
 - A task `tasks/NNN-*.md` ends with `reports/NNN.md`: status, commit, `git diff --stat`, proof output,
   deviations. Raw logs stay in `reports/logs/` (not committed).
