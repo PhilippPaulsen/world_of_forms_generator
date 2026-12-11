@@ -182,7 +182,7 @@ console.log('\n== 5. scope, loading ==');
     check('index.html loads export-meta.js after core/export.js and ui-export.js (exportSignatureNow exists when it is called)', pos('core/export.js') > 0 && pos('ui-export.js') > pos('core/export.js') && pos('export-meta.js') > pos('ui-export.js'));
     const gal = read('gallery.html'), harm = read('color-harmony/ui/index.html'), count = (h, v) => (h.match(new RegExp('\\?v=' + v, 'g')) || []).length;
     const m = /\?v=(2027\d{4}[a-z]+)/.exec(html), v = m && m[1];
-    check('one cache name in the three pages (' + v + '): 58 + 12 + 21 = 91 places, the old name 20270127sig nowhere', !!v && v !== '20270127sig' && count(html, v) === 58 && count(gal, v) === 12 && count(harm, v) === 21 && ![html, gal, harm].some(h => h.includes('20270127sig')));
+    check('one cache name in the three pages (' + v + '): 60 + 12 + 21 = 93 (task 283: two more tags) places, the old name 20270127sig nowhere', !!v && v !== '20270127sig' && count(html, v) === 60 && count(gal, v) === 12 && count(harm, v) === 21 && ![html, gal, harm].some(h => h.includes('20270127sig')));
 }
 
 console.log(`\n${checks - failures}/${checks} checks passed`);
