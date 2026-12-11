@@ -664,7 +664,7 @@
     'truchet.fixed': { de: 'Geometrisch nicht erfüllbar: Ein festgehaltener Platz hat keine invariante Lage.', en: 'Impossible: a fixed site has no invariant orientation.' },
     'truchet.seam': { de: 'Geometrisch nicht erfüllbar: Keine Belegung erfüllt alle Platz-, Basis- und Anschlussbedingungen.', en: 'Impossible: no placement satisfies the site, base and matching constraints.' },
     'truchet.limit': { de: 'Nicht nachgewiesen: Die begrenzte Suche über Achslagen und Belegungen hat keinen Zeugen gefunden.', en: 'Unverified: the bounded search over placements and orientations found no witness.' },
-    'truchet.norotile': { de: 'Mit dieser Gruppe und dieser Maschenzahl gibt es keine Belegung. Wähle Masche 1 oder 2 oder eine andere Gruppe.', en: 'This group has no valid placement at this repeat size. Choose repeat 1 or 2, or another group.' },
+    'truchet.norotile': { de: 'Mit dieser Gruppe und dieser Maschenzahl gibt es keine Belegung. Wähle Masche 2 oder eine andere Gruppe.', en: 'This group has no valid placement at this repeat size. Choose repeat 2 or another group.' },
     'truchet.nodes': { de: 'Nicht nachgewiesen: Die Ebene benötigt mehr als 5 000 freie Knoten. Das Sitzungsformat erlaubt höchstens 5 000.', en: 'Unverified: the layer needs more than 5,000 free nodes. Sessions support up to 5,000.' },
     'truchet.capacity': { de: 'Nicht nachgewiesen: Rechenbudget von 1 024 Plätzen oder 20 000 Motivelementen pro Masche überschritten.', en: 'Unverified: exceeds the budget of 1,024 sites or 20,000 motif elements per repeat.' },
     'truchet.unverified': { de: 'Nicht nachgewiesen: Geometrie konnte nicht ausgewertet werden.', en: 'Unverified: geometry could not be evaluated.' },
