@@ -6,6 +6,7 @@ versions follow `vMAJOR.MINOR.PATCH`. The detail per task is in `reports/NNN.md`
 ## [Unreleased]
 
 ### Added
+- Download dialog: the switch "Sitzung ins PNG einbetten (wieder ladbar)" (Embed session in PNG, advanced mode only, default off, not saved). The PNG then carries the whole session as one `iTXt` chunk `WorldOfForms.session` (zlib; uncompressed where `CompressionStream` is missing), `savedAt` 0, no `exportName`, taken at the click; over the session size cap or on an error the PNG is written without it and a note says so. Loading it again is P3d. `export-meta.js`, no schema change. (Task 266)
 - Interface mode "Einfach / Erweitert" (Simple / Advanced): a switch in the header, `?mode=simple|advanced`, saved in the session (`settings.uiMode`, no schema bump). New visitors start Simple; saved sessions without the field read Advanced. Controls are only hidden, never removed; a dot on "Erweitert" says when a setting is on that the simple view hides. (Task 133)
 - `LICENSE` (MIT, 2025-2026, Philipp Paulsen) with the exceptions for `assets/fonts/` (SuisseIntl, proprietary webfont licence) and `vendor/p5-1.9.0.js` (LGPL-2.1). A placeholder `assets/fonts/LICENSE-SuisseIntl.md` awaits the licence proof. (Task 129)
 - `vendor/VERSIONS.md`: version, source and SHA-256 of the bundled p5.js. (Task 129)
