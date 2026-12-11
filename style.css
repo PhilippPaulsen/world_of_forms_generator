@@ -1406,6 +1406,9 @@ html[data-tab="farbe"] #btn-gallery { display: none; }
 .dialog-content .export-name-row .export-signature-note { font-size: var(--size-small, 14px); color: var(--color-secondary); overflow-wrap: anywhere; white-space: pre-line; }
 .dialog-content .export-meta-row { margin: 0 0 12px; font-size: var(--size-small, 14px); }   /* task 240 */
 .dialog-content .export-meta-row label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.dialog-content .export-session-hint, .dialog-content .export-session-note { margin: 0 0 12px; font-size: var(--size-small, 14px); color: var(--color-secondary); overflow-wrap: anywhere; }   /* task 266 */
+.dialog-content .export-session-block .export-meta-row { margin-bottom: 0; }
+.dialog-content .export-session-note:empty { display: none; }
 .dialog-content .export-name-row input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-text); border-radius: var(--radius, 4px); }
 @media (hover: hover) {
   .dialog-content .restart-actions button:hover { background: var(--hover-bg); }

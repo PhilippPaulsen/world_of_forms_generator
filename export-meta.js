@@ -10,6 +10,10 @@
  *   "XML:com.adobe.xmp" (uncompressed, in an xpacket) after the tEXt chunks. dc:title (display form) and dc:identifier (file form) of the signature (ui-export.js exportSignatureNow) are added when the
  *   pattern has a name. WITHOUT meta.xmp exportMetaSvgBlock() and exportMetaPng() give the same bytes as before. The JSON export is wrapped like the two others: meta.signature, meta.truchet and
  *   meta.provenance are ADDED to buildExportData() (core/export.js stays untouched; buildExportData(null) and output-pins.json do not change); same switch, same default.
+ * Task 266 (P3c): the PNG can ALSO carry the whole session: one iTXt chunk "WorldOfForms.session" (zlib, flag 1; flag 0 when CompressionStream is missing) after the XMP chunk. The text is
+ *   serializeSession(buildSessionSnapshot(state, 0)) of core/session.js (savedAt 0, no exportName; no second serializer), read from the state AT THE CLICK, before the asynchronous part. The switch
+ *   #export-session (default off, not saved, only counted while the interface mode is not 'simple') is independent of #export-meta; both off = the old exportPNG(). Over SESSION_MAX_CHARS or on
+ *   any error the PNG is written without it and #export-session-note says so. SVG and JSON are not touched.
  * The animation export (PNG / SVG sequences) is not covered. Loaded after core/export.js and ui-export.js; the pure part also loads in Node (tools/ui/test-export-meta.js).
  */
 var exportEmbedMeta = typeof exportEmbedMeta === 'boolean' ? exportEmbedMeta : true;   // var, not let: tests load this file more than once into one context (a second load keeps the switch)
@@ -87,20 +91,22 @@ function exportMetaXmpPacket(meta) {
     const m = meta || EXPORT_META;
     return '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n' + _exportMetaRdf(m, '  ', true) + '</x:xmpmeta>\n<?xpacket end="w"?>';
 }
-// one iTXt chunk, uncompressed: keyword NUL, compression flag 0, method 0, empty language tag NUL, empty translated keyword NUL, UTF-8 text
-function exportMetaPngItxt(keyword, text) {
+// one iTXt chunk around `payload` (an array of bytes): keyword NUL, compression flag (0 plain, 1 zlib), method 0, empty language tag NUL, empty translated keyword NUL, payload
+function exportMetaItxtChunk(keyword, flag, payload) {
     if (!/^[\x20-\x7e]{1,79}$/.test(keyword)) throw new Error('export-meta: iTXt keyword must be printable ASCII');
-    const body = [];
-    for (let i = 0; i < keyword.length; i++) body.push(keyword.charCodeAt(i));
-    body.push(0, 0, 0, 0, 0);
-    exportMetaUtf8(text).forEach(b => body.push(b));
-    const len = body.length, out = new Uint8Array(12 + len);
+    const head = keyword.length + 5, len = head + payload.length, out = new Uint8Array(12 + len);
     const put32 = (at, v) => { out[at] = v >>> 24; out[at + 1] = (v >>> 16) & 0xff; out[at + 2] = (v >>> 8) & 0xff; out[at + 3] = v & 0xff; };
     put32(0, len);
     out[4] = 0x69; out[5] = 0x54; out[6] = 0x58; out[7] = 0x74;   // iTXt
-    for (let i = 0; i < len; i++) out[8 + i] = body[i];
+    for (let i = 0; i < keyword.length; i++) out[8 + i] = keyword.charCodeAt(i);
+    out[8 + keyword.length + 1] = flag;   // after the keyword's NUL; method, both NULs stay 0
+    out.set(payload, 8 + head);
     put32(8 + len, exportMetaCrc32(out.subarray(4, 8 + len)));
     return out;
+}
+// one iTXt chunk, uncompressed: UTF-8 text
+function exportMetaPngItxt(keyword, text) {
+    return exportMetaItxtChunk(keyword, 0, exportMetaUtf8(text));
 }
 var PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 // bytes: a PNG as a Uint8Array. Returns a new array with the chunks right after IHDR; anything that is not a PNG starting with IHDR comes back unchanged.
@@ -118,6 +124,32 @@ function exportMetaPng(bytes, meta) {
     chunks.forEach(c => { out.set(c, p); p += c.length; });
     out.set(bytes.subarray(at), p);
     return out;
+}
+
+// task 266: the session chunk. payload = the UTF-8 bytes of the session text (flag 0) or their zlib stream (flag 1).
+var EXPORT_SESSION_KEY = 'WorldOfForms.session';
+function exportMetaSessionChunk(payload, compressed) {
+    return exportMetaItxtChunk(EXPORT_SESSION_KEY, compressed ? 1 : 0, payload);
+}
+// the chunk right after IHDR (before the chunks exportMetaPng() adds afterwards, which then sit in front of it); anything that is not a PNG starting with IHDR comes back unchanged
+function exportMetaPngInsert(bytes, chunk) {
+    if (!bytes || bytes.length < 33 || !PNG_SIGNATURE.every((b, i) => bytes[i] === b)) return bytes;
+    const ihdrLen = ((bytes[8] << 24) | (bytes[9] << 16) | (bytes[10] << 8) | bytes[11]) >>> 0;
+    if (String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]) !== 'IHDR' || ihdrLen !== 13) return bytes;
+    const at = 8 + 12 + ihdrLen, out = new Uint8Array(bytes.length + chunk.length);
+    out.set(bytes.subarray(0, at), 0);
+    out.set(chunk, at);
+    out.set(bytes.subarray(at), at + chunk.length);
+    return out;
+}
+// The session text of the live state, taken NOW: { ok: true, text } | { ok: false, code }. savedAt 0 and no exportName (a shallow copy of the state; the live one is not touched).
+function exportMetaSessionText(symmetryUi) {
+    try {
+        if (typeof collectSessionState !== 'function' || typeof buildSessionSnapshot !== 'function' || typeof serializeSession !== 'function') return { ok: false, code: 'unavailable' };
+        const state = Object.assign({}, collectSessionState(symmetryUi, { buildSizes: true }), { exportName: '' });
+        const r = serializeSession(buildSessionSnapshot(state, 0));
+        return r && r.ok ? { ok: true, text: r.text } : { ok: false, code: r && r.code ? r.code : 'error' };
+    } catch (e) { return { ok: false, code: 'error' }; }
 }
 
 // The note as the browser wrapper writes it: the XMP variant, plus the name of the pattern when it has one (exportSignatureNow, ui-export.js; none for a locked pattern)
@@ -141,15 +173,49 @@ function exportMetaJsonExtra(sig, truchet, note) {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     if (typeof exportPNG !== 'function' || typeof exportSVG !== 'function' || exportPNG.__exportMeta) return;
     const plainPNG = exportPNG, plainSVG = exportSVG;
+    const tr = (key, params) => (typeof UI !== 'undefined' && UI.t ? UI.t(key, params) : key);
+    const sessionBox = document.getElementById('export-session'), sessionNote = document.getElementById('export-session-note');
+    const say = (key, params) => { try { if (sessionNote) sessionNote.textContent = key ? tr(key, params) : ''; } catch (e) { /* the note never stops an export */ } };
+    // the switch counts only while it can be seen: the simple interface mode hides it (data-level="advanced") and then it is off
+    const sessionWanted = () => !!(sessionBox && sessionBox.checked && document.documentElement && document.documentElement.getAttribute('data-mode') !== 'simple');
+    // zlib stream of the bytes (CompressionStream 'deflate' is zlib), or null when the browser has none or it fails
+    const deflate = async (bytes) => {
+        try {
+            if (typeof CompressionStream === 'undefined' || typeof Response === 'undefined') return null;
+            const cs = new CompressionStream('deflate'), w = cs.writable.getWriter();
+            w.write(bytes); w.close();
+            return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+        } catch (e) { return null; }
+    };
+    const sessionChunk = async (text) => {
+        const raw = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text) : Uint8Array.from(exportMetaUtf8(text));
+        const z = await deflate(raw);
+        return z ? exportMetaSessionChunk(z, true) : exportMetaSessionChunk(raw, false);
+    };
     const metaPNG = function () {
-        if (!exportEmbedMeta) return plainPNG();
+        const wantSession = sessionWanted();
+        if (!exportEmbedMeta && !wantSession) { say(''); return plainPNG(); }
         const c = (typeof drawingContext !== 'undefined' && drawingContext && drawingContext.canvas) || document.querySelector('#canvas-container canvas');
         if (!c || !c.toBlob) return plainPNG();
-        // toBlob takes the picture now (synchronously), like saveCanvas: the caller's marker hiding (task 182) still holds
-        const meta = exportMetaNow();
+        // the picture, the note text and the session are all taken NOW, at the click (toBlob is synchronous like saveCanvas: the caller's marker hiding, task 182, still holds);
+        // nothing below reads the state again
+        const meta = exportEmbedMeta ? exportMetaNow() : null;
+        const sess = wantSession ? exportMetaSessionText(window.symmetryUi) : null;
+        say('');
         c.toBlob((blob) => {
             if (!blob) return;
-            blob.arrayBuffer().then((buf) => downloadBlob(exportMetaPng(new Uint8Array(buf), meta), 'world_of_forms.png', 'image/png'));
+            blob.arrayBuffer().then(async (buf) => {
+                let bytes = new Uint8Array(buf), msg = null, kb = 0;
+                if (sess) {
+                    try {
+                        if (!sess.ok) msg = sess.code === 'too-large' ? 'export.session.tooBig' : 'export.session.failed';
+                        else { const chunk = await sessionChunk(sess.text); bytes = exportMetaPngInsert(bytes, chunk); kb = Math.max(0.1, chunk.length / 1024).toFixed(1); msg = 'export.session.done'; }
+                    } catch (e) { msg = 'export.session.failed'; bytes = new Uint8Array(buf); }
+                }
+                if (meta) bytes = exportMetaPng(bytes, meta);
+                downloadBlob(bytes, 'world_of_forms.png', 'image/png');
+                if (msg) say(msg, { kb });
+            });
         }, 'image/png');
     };
     const metaSVG = function () {
@@ -175,6 +241,7 @@ function exportMetaJsonExtra(sig, truchet, note) {
         window.exportJSON = exportJSON = metaJSON;
     }
 
+    if (sessionBox) { sessionBox.checked = false; sessionBox.addEventListener('change', function () { say(''); }); }   // default off, not saved
     const box = document.getElementById('export-meta');
     if (!box) return;
     box.checked = exportEmbedMeta;

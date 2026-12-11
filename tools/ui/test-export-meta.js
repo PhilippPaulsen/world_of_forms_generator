@@ -96,7 +96,7 @@ function browser(embed) {
 console.log('== 5. the dialog ==');
 {
     const html = read('index.html'), dict = require('../../ui-i18n.js').DICT;
-    check('the checkbox #export-meta (checked, named by its label: for="export-meta") sits right below the name row, before the format buttons', /<p class="export-name-row">[\s\S]*?<\/p>\s*(?:<!--[^>]*-->\s*)?<p class="export-meta-row"><label for="export-meta"><input type="checkbox" id="export-meta" checked>\s*<span data-i18n="export\.meta\.label">[^<]+<\/span><\/label><\/p>\s*<div class="format-options">/.test(html));
+    check('the checkbox #export-meta (checked, named by its label: for="export-meta") sits right below the name row, before the format buttons', /<p class="export-name-row">[\s\S]*?<\/p>\s*(?:<!--[^>]*-->\s*)?<p class="export-meta-row"><label for="export-meta"><input type="checkbox" id="export-meta" checked>\s*<span data-i18n="export\.meta\.label">[^<]+<\/span><\/label><\/p>\s*(?:<!--[^>]*-->\s*)?(?:<div id="export-session-block" class="export-session-block"[\s\S]*?<\/div>\s*)?<div class="format-options">/.test(html));   // task 266: the session block may sit between
     check('the key exists in both languages', dict['export.meta.label'] && dict['export.meta.label'].de === 'Metadaten einbetten' && !!dict['export.meta.label'].en);
     check('export-meta.js is loaded after core/export.js and ui-export.js, with the page version', /core\/export\.js\?v=(\w+)"><\/script>[\s\S]*?ui-export\.js\?v=\1"><\/script>\s*<script src="export-meta\.js\?v=\1"><\/script>/.test(html));
 }
