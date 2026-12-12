@@ -295,14 +295,19 @@
             syncAfterLayer();
             focusBack(origin);
             if (!layer) return formFail('error', 'the layer could not be built');
-            pasteStore = { layer: layer, print: layerPrint(layer) };
             const simple = typeof uiMode !== 'undefined' && uiMode === 'simple';
-            UI.notifyClear(PASTE_KEY);
-            UI.notify(t(simple ? 'form.done.simple' : 'form.done', { name: r.form.display }), { key: PASTE_KEY, kind: 'info', sticky: true, action: { label: t('form.undo'), onClick: undoPaste } });
+            pasteStore = { layer: layer, print: layerPrint(layer), text: t(simple ? 'form.done.simple' : 'form.done', { name: r.form.display }) };
+            offerUndo();
             return { ok: true, code: 'done' };
         } catch (e) {
             return formFail('error', e && e.message);
         }
+    }
+    // the notice with the action; a press closes it (ui.js), so every way that keeps the step offers it again
+    function offerUndo() {
+        if (!pasteStore) return;
+        UI.notifyClear(PASTE_KEY);   // ui.js shows a keyed notice that left only after notifyClear(key)
+        UI.notify(pasteStore.text, { key: PASTE_KEY, kind: 'info', sticky: true, action: { label: t('form.undo'), onClick: undoPaste } });
     }
     function undoPaste() {
         if (busy || otherQuestionOpen()) { UI.notify(t('form.busy'), { kind: 'info' }); return false; }
@@ -318,7 +323,7 @@
                 root.layerApi.remove(idx);
                 if (typeof updateCrossLayerStatus === 'function') updateCrossLayerStatus();
                 if (typeof updatePatternNameStatus === 'function') updatePatternNameStatus();
-            } catch (e) { formWarn('undo failed: ' + (e && e.message)); return false; }
+            } catch (e) { formWarn('undo failed: ' + (e && e.message)); offerUndo(); return false; }
             pasteStore = null;
             UI.notifyClear(PASTE_KEY);
             UI.notify(t('form.undone'), { key: PASTE_KEY, kind: 'info' });
@@ -333,7 +338,7 @@
         root.timelineConfirm({
             title: t('form.undo.title'), text: t('form.undo.text'), confirmLabel: t('form.undo.go'),
             onConfirm: function () { confirmed = true; run(); release(origin); },
-            onCancel: function () { if (!confirmed) release(origin); },
+            onCancel: function () { if (!confirmed) { release(origin); offerUndo(); } },
             returnFocus: function () { focusBack(origin); },
         });
         return true;

@@ -240,6 +240,7 @@ const DE = k => dict[k].de;
         check('while the question is open: a paste says "form.busy", nothing changes', bz.prevented && P.layers().length === before && P.last().text === DE('form.busy'));
         P.lastConfirm().onCancel();
         check('"Nein" (cancel): nothing removed, the step stays, the lock is free, the focus is given back', P.layers().length === before && P.api.canUndo() && P.sb.sessionOpenFile.busy() === false);
+        check('"Nein": the notice with the action "Rückgängig" is offered again (a press of the action closes the notice)', P.last().opts.key === 'paste-form' && P.last().opts.action && P.last().opts.action.label === 'Rückgängig' && /^Ebene eingefügt/.test(P.last().text));
         P.lastConfirm().returnFocus();
         P.api.undo(); P.lastConfirm().onConfirm();
         check('"Entfernen" (confirm): the layer is removed, "form.undone", the step is gone', P.layers().length === before - 1 && P.last().text === DE('form.undone') && !P.api.canUndo() && P.calls.remove.length === 1);
@@ -269,7 +270,7 @@ const DE = k => dict[k].de;
         // a throwing removal
         P = world(); P.paste(GOOD); P.sb.layerApi.remove = () => { throw new Error('no'); };
         const tw = P.api.undo();
-        check('a removal that throws: false, the step stays, a warning, nothing thrown out', tw === false && P.api.canUndo() && P.warns.some(w => /undo failed/.test(w)));
+        check('a removal that throws: false, the step stays, a warning, nothing thrown out', tw === false && P.api.canUndo() && P.warns.some(w => /undo failed/.test(w)) && P.last().opts.action && P.last().opts.action.label === 'Rückgängig');
         check('"Öffnen" stays apart: the undo of the open session is not touched by a paste (sessionOpenFile.canUndo is its own)', typeof world().sb.sessionOpenFile.canUndo === 'function' && world().sb.sessionOpenFile.canUndo() === false);
     }
 
