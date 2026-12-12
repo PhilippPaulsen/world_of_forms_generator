@@ -35,11 +35,12 @@ const html = read('index.html'), css = read('style.css').replace(/\/\*[\s\S]*?\*
     ['export.tabs.label', 'export.tab.image', 'export.tab.anim', 'export.tab.busy'].forEach(k => check('i18n ' + k + ' in de and en', !!dict[k] && !!dict[k].de && !!dict[k].en));
     check('the agreed texts', dict['export.tabs.label'].de === 'Exportart' && dict['export.tabs.label'].en === 'Export type' && dict['export.tab.image'].de === 'Bild' && dict['export.tab.image'].en === 'Image' && dict['export.tab.anim'].de === 'Animation' && dict['export.tab.anim'].en === 'Animation');
     check('the German texts in the markup equal the dictionary', />Bild<\/button>/.test(html) && />Animation<\/button>/.test(html) && /aria-label="Exportart"/.test(html));
-    check('the title "Export as…" and "Close" are untouched in this task', /<p><strong>Export as…<\/strong><\/p>/.test(html) && /<button id="close-export">Close<\/button>/.test(html));
+    check('the title and Close are translated since task 291 (keys export.title / export.close)', /<strong data-i18n="export\.title">Exportieren als…<\/strong>/.test(html) && /<button id="close-export" data-i18n="export\.close">Schließen<\/button>/.test(html));
     check('style.css: tab rules and the general max-height + scrolling of .dialog-content exist and none of them names html.ph', /\.export-tabs \.format-btn \{[^}]*min-height: 44px/.test(css) && /\.dialog-content \{ box-sizing: border-box; max-height: calc\(100d?vh - 32px\)[^}]*overflow-y: auto/.test(css) && !/html\.ph[^{]*export-(tab|panel)|export-(tab|panel)[^{]*html\.ph/.test(css));
     const phone = css.indexOf('@media (max-width: 767px)'), tabsAt = css.indexOf('.export-tabs');
     check('the tab rules sit above the phone block', tabsAt > 0 && tabsAt < css.indexOf('html.ph'));
-    check('"tabs" cache name: 60 + 12 + 21 places, the old name 20270201chunk nowhere', ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => (read(f).match(/\?v=20270201tabs/g) || []).length).join() === '60,12,21' && ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].every(f => !read(f).includes('20270201chunk')) && '20270201tabs' > '20270201chunk');
+    const VER = (/\?v=(2027\d{4}[a-z]+)/.exec(html) || [])[1] || '';
+    check('one cache name (' + VER + '), larger than 20270201tabs: 60 + 12 + 21 places', ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => (read(f).match(new RegExp('\\?v=' + VER, 'g')) || []).length).join() === '60,12,21' && VER > '20270201tabs');
     check('ui-export.js never writes #export-anim (no assignment to .hidden of it, no setAttribute / removeAttribute on it)', !/\banim\.hidden\s*=[^=]/.test(src) && !/\banim\.(set|remove)Attribute/.test(src) && !/export-anim'\)\.hidden\s*=[^=]/.test(src));
 }
 

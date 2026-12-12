@@ -1404,11 +1404,24 @@ html[data-tab="farbe"] #btn-gallery { display: none; }
 }
 .dialog-content .restart-actions .dialog-danger { color: var(--danger); border-color: var(--danger); }
 /* task 144: the name field of the Download dialog (ui-export.js): label above, one full-width field, 16px so that iOS does not zoom in */
-.dialog-content .export-name-row { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
-.dialog-content .export-name-row label { font-size: var(--size-small, 14px); color: var(--color-secondary); }
-.dialog-content .export-name-row #export-name-from-pattern { min-height: 44px; align-self: flex-start; }   /* task 259 (P2): the button under the name field */
+.dialog-content .export-name-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; row-gap: 4px; margin: 12px 0; }   /* task 291: label and "Name aus Muster" in one row, the field below over the full width, then the note and the "?", then the explanation */
+.dialog-content .export-name-row label { grid-column: 1; grid-row: 1; font-size: var(--size-small, 14px); color: var(--color-secondary); }
+.dialog-content .export-name-row #export-name { grid-column: 1 / -1; grid-row: 2; }
+.dialog-content .export-name-row #export-name-from-pattern { min-height: 44px; grid-column: 2; grid-row: 1; align-self: center; margin-top: 0; }   /* task 259 (P2): the button; task 291: right in the label row */
 .dialog-content .export-name-row #export-name-from-pattern[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-.dialog-content .export-name-row .export-signature-note { font-size: var(--size-small, 14px); color: var(--color-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+.dialog-content .export-name-row .export-signature-note { grid-column: 1 / -1; grid-row: 3; font-size: var(--size-small, 14px); color: var(--color-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+.dialog-content .export-name-row .export-signature-note:empty { display: none; }   /* task 291: the note shows only the reason of a locked button or the stale hint */
+.dialog-content .export-name-row .export-signature-note[data-state="locked"] ~ .export-more { display: none; }   /* nothing to explain while the button is locked */
+.dialog-content .export-name-row .export-more { grid-column: 2; grid-row: 4; justify-self: end; }
+.dialog-content .export-name-row .export-signature-explain { grid-column: 1 / -1; grid-row: 5; font-size: var(--size-small, 14px); color: var(--color-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+.dialog-content .export-name-row .export-signature-explain[hidden] { display: none; }
+/* task 291: the "?" button of an explanation (44px, aria-expanded; ui-export.js) */
+.dialog-content .export-more { box-sizing: border-box; flex: none; min-width: 44px; min-height: 44px; margin-top: 0; padding: 0; border: 1px solid var(--text); border-radius: 50%; background: var(--background); color: var(--text); font-weight: 600; cursor: pointer; }
+.dialog-content .export-more[aria-expanded="true"] { background: var(--text); color: var(--background); }
+.dialog-content .export-session-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dialog-content .export-session-row label { flex: 1; }
+.dialog-content .export-session-hint[hidden] { display: none; }
+.dialog-content .export-anim-title { display: none; }   /* task 291: the tab Animation names the block (#export-anim: role group, aria-labelledby this title) */
 .dialog-content .export-meta-row { margin: 0 0 12px; font-size: var(--size-small, 14px); }   /* task 240 */
 .dialog-content .export-meta-row label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .dialog-content .export-session-hint, .dialog-content .export-session-note { margin: 0 0 12px; font-size: var(--size-small, 14px); color: var(--color-secondary); overflow-wrap: anywhere; }   /* task 266 */

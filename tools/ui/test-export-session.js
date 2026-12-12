@@ -242,15 +242,15 @@ const settle = () => new Promise(r => setTimeout(r, 60));
     console.log('== 4. the dialog ==');
     {
         const html = read('index.html'), dict = require('../../ui-i18n.js').DICT;
-        check('#export-session: a checkbox WITHOUT checked (default off), named by its label, inside a data-level="advanced" block right below #export-meta', /id="export-meta" checked>[\s\S]*?<\/label><\/p>\s*(?:<!--[^>]*-->\s*)?<div id="export-session-block" class="export-session-block" data-level="advanced">\s*<p class="export-meta-row"><label for="export-session"><input type="checkbox" id="export-session"> <span data-i18n="export\.session\.label">/.test(html));
+        check('#export-session: a checkbox WITHOUT checked (default off), named by its label, inside a data-level="advanced" block right below #export-meta', /id="export-meta" checked>[\s\S]*?<\/label><\/p>\s*(?:<!--[^>]*-->\s*)?<div id="export-session-block" class="export-session-block" data-level="advanced">\s*<p class="export-meta-row export-session-row"><label for="export-session"><input type="checkbox" id="export-session"> <span data-i18n="export\.session\.label">/.test(html));
         check('the note line #export-session-note is an aria-live region, empty at the start', /<p id="export-session-note" class="export-session-note" aria-live="polite"><\/p>/.test(html));
         ['label', 'note', 'done', 'tooBig', 'failed'].forEach(k => check('i18n export.session.' + k + ' in de and en', !!dict['export.session.' + k] && !!dict['export.session.' + k].de && !!dict['export.session.' + k].en));
         check('the label texts are the agreed ones', dict['export.session.label'].de === 'Sitzung ins PNG einbetten (wieder ladbar)' && dict['export.session.label'].en === 'Embed session in PNG (reloadable)');
         check('{kb} is in the done text of both languages', /\{kb\}/.test(dict['export.session.done'].de) && /\{kb\}/.test(dict['export.session.done'].en));
         const pages = ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => read(f));
-        const count = pages.map(t => (t.match(/20270201tabs/g) || []).length), old = pages.map(t => (t.match(/20270201chunk/g) || []).length);
-        check('cache name 20270201tabs: 60 + 12 + 21 = 93 places (task 283: two new tags), the old name nowhere', count.join() === '60,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
-        check('the new name is larger than the old one', '20270201tabs' > '20270201chunk');
+        const count = pages.map(t => (t.match(/20270202hint/g) || []).length), old = pages.map(t => (t.match(/20270201tabs/g) || []).length);
+        check('cache name 20270202hint: 60 + 12 + 21 = 93 places (task 283: two new tags), the old name nowhere', count.join() === '60,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
+        check('the new name is larger than the old one', '20270202hint' > '20270201tabs');
     }
     console.log(`\n${checks - failures}/${checks} checks passed`);
     console.log(failures === 0 ? 'PASS' : 'FAIL');
