@@ -478,6 +478,11 @@
     'export.session.done': { de: 'Sitzung eingebettet ({kb} KB).', en: 'Session embedded ({kb} KB).' },
     'export.session.tooBig': { de: 'Die Sitzung ist zu groß und wurde nicht eingebettet.', en: 'The session is too large and was not embedded.' },
     'export.session.failed': { de: 'Die Sitzung konnte nicht eingebettet werden.', en: 'The session could not be embedded.' },
+    // task 291: the title and the Close button of the Download dialog, the "?" buttons of the explanations
+    'export.title': { de: 'Exportieren als…', en: 'Export as…' },
+    'export.close': { de: 'Schließen', en: 'Close' },
+    'export.session.more': { de: 'Mehr zur Sitzung im PNG', en: 'More about the session in the PNG' },
+    'export.sig.more': { de: 'Mehr zum Namen aus Muster', en: 'More about the name from the pattern' },
     // task 290: the tabs of the Download dialog
     'export.tabs.label': { de: 'Exportart', en: 'Export type' },
     'export.tab.image': { de: 'Bild', en: 'Image' },

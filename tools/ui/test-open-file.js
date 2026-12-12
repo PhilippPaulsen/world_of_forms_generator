@@ -99,8 +99,8 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         check('ui-open-file.js loads after ui-i18n.js, ui.js, ui-timeline.js and ui-session-open.js (it needs UI.notify, UI.t, timelineConfirm)', ord('ui-i18n.js', 'ui.js', 'ui-timeline.js', 'ui-open-file.js') && ord('ui-session-open.js', 'ui-open-file.js'));
         check('test-glossary\'s order is intact: core/glossary.js before core/export.js; sketch.js still before the ui scripts', ord('core/glossary.js', 'core/export.js') && ord('sketch.js', 'ui-i18n.js'));
         check('only index.html loads the two new scripts', !gal.includes('ui-open-file.js') && !harm.includes('ui-open-file.js') && !gal.includes('ui-session-open.js') && !harm.includes('ui-session-open.js') && html.includes('ui-open-file.js') && html.includes('ui-session-open.js'));
-        const count = h => (h.match(/\?v=20270201tabs/g) || []).length;
-        check('one new cache name 20270201tabs (larger than 20270201chunk): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270201chunk')) && '20270201tabs' > '20270201chunk');
+        const count = h => (h.match(/\?v=20270202hint/g) || []).length;
+        check('one new cache name 20270202hint (larger than 20270201tabs): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270201tabs')) && '20270202hint' > '20270201tabs');
         const keys = Object.keys(dict).filter(k => k.startsWith('open.'));
         check('every open.* key has de and en, with the same {placeholders}', keys.length >= 30 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length + ' keys');
         const css = read('style.css');

@@ -57,6 +57,7 @@ function exportSignatureNow() {
  */
 (function () {
   const input = document.getElementById('export-name'), btn = document.getElementById('export-name-from-pattern'), note = document.getElementById('export-signature-note'), overlay = document.getElementById('export-overlay');
+  const explain = document.getElementById('export-signature-explain'), more = document.getElementById('export-signature-more');   // task 291 (both optional)
   if (!input || !btn || !note || typeof exportName === 'undefined' || typeof sigFormFromConnections !== 'function') return;
   const WHY = { lines: 'export.sig.no.lines', layers: 'export.sig.no.layers', net: 'export.sig.no.net', symmetry: 'export.sig.no.symmetry', free: 'export.sig.no.free', long: 'export.sig.no.long' };
   const tr = (key, params) => (typeof UI !== 'undefined' && UI.t ? UI.t(key, params) : key);
@@ -68,13 +69,21 @@ function exportSignatureNow() {
     last = c;
     if (key === shown) return;
     shown = key;
-    const lines = [], locked = !c.stem;
-    if (c.stem) { lines.push(tr('export.sig.display', { name: c.form.display })); lines.push(tr('export.sig.file', { name: c.stem })); lines.push(tr('export.sig.scope')); }
+    const lines = [], facts = [], locked = !c.stem;
+    // task 291: the success lines (display name, file name, scope) go into the explanation behind the "?"; the note keeps the reason of a locked button and the stale hint
+    if (c.stem) { facts.push(tr('export.sig.display', { name: c.form.display })); facts.push(tr('export.sig.file', { name: c.stem })); facts.push(tr('export.sig.scope')); }
     else lines.push(tr(WHY[c.reason]));
     const field = typeof exportName === 'string' ? exportName : '', looksLikeForm = field !== '' && sigParseFile(field).ok;
     if (looksLikeForm && field !== c.stem) lines.push(tr('export.sig.stale'));
     const text = lines.join('\n');
     if (note.textContent !== text) note.textContent = text;
+    const state = locked ? 'locked' : 'ok';
+    if (note.getAttribute('data-state') !== state) note.setAttribute('data-state', state);   // task 291: CSS hides the "?" while locked
+    if (explain) {
+      const ft = facts.join('\n');
+      if (explain.textContent !== ft) explain.textContent = ft;
+      if (locked && !explain.hasAttribute('hidden')) { explain.setAttribute('hidden', ''); if (more) more.setAttribute('aria-expanded', 'false'); }   // nothing left to explain: fold it
+    }
     if (btn.getAttribute('aria-disabled') !== String(locked)) btn.setAttribute('aria-disabled', String(locked));
     if (locked) btn.setAttribute('title', tr(WHY[c.reason])); else btn.removeAttribute('title');
   }
@@ -146,4 +155,31 @@ function exportSignatureNow() {
   document.addEventListener('modechange', render);
   if (typeof UI !== 'undefined' && UI.onSync) UI.onSync(render);
   render();
+})();
+
+/*
+ * Task 291: the "?" buttons of the Download dialog (.export-more, aria-controls = the explanation): a click, Enter or Space toggles `hidden` of the explanation and aria-expanded; the focus stays on the button.
+ * No key handler of its own: Escape is the dialog's (UI.dialog) and closes the whole dialog, there is no second step.
+ * The dialog title and the label of the dialog: UI.dialog (ui.js) reads aria-label once from the title; here it follows the text after a language change (event langchange) and at load.
+ */
+(function () {
+  const overlay = document.getElementById('export-overlay');
+  if (!overlay || typeof overlay.querySelectorAll !== 'function') return;
+  Array.prototype.forEach.call(overlay.querySelectorAll('.export-more'), function (b) {
+    b.addEventListener('click', function () {
+      const target = document.getElementById(b.getAttribute('aria-controls') || '');
+      if (!target) return;
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(open));
+      if (open) target.removeAttribute('hidden'); else target.setAttribute('hidden', '');
+    });
+  });
+  const heading = overlay.querySelector('strong');
+  function label() {
+    if (!heading) return;
+    const t = heading.textContent.replace(/[:\u2026]+$/, '').trim();
+    if (t && overlay.getAttribute('aria-label') !== t) overlay.setAttribute('aria-label', t);
+  }
+  if (typeof document.addEventListener === 'function') document.addEventListener('langchange', label);
+  label();
 })();

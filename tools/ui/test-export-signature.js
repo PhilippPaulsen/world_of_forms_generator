@@ -42,7 +42,7 @@ function makeEl(id) {
         addEventListener(t, f) { (handlers[t] = handlers[t] || []).push(f); }, dispatchEvent(ev) { (handlers[ev.type] || []).forEach(f => f(ev)); return true; }, _attrs: attrs };
 }
 function world() {
-    const els = { 'export-name': makeEl('export-name'), 'export-name-from-pattern': makeEl('export-name-from-pattern'), 'export-signature-note': makeEl('export-signature-note'), 'export-overlay': makeEl('export-overlay') };
+    const els = { 'export-name': makeEl('export-name'), 'export-name-from-pattern': makeEl('export-name-from-pattern'), 'export-signature-note': makeEl('export-signature-note'), 'export-signature-explain': makeEl('export-signature-explain'), 'export-signature-more': makeEl('export-signature-more'), 'export-overlay': makeEl('export-overlay') };
     const syncs = [], marks = [];
     const sb = { console, Math, Number, Object, Error, Set, Map, WeakMap, JSON, String, Array, Infinity, NaN, parseInt, Event: function (type, o) { this.type = type; Object.assign(this, o); },
         MutationObserver: function () { this.observe = () => {}; }, document: { getElementById: id => els[id] || null, activeElement: null }, radians: d => d * Math.PI / 180, degrees: r => r * 180 / Math.PI, cos: Math.cos, sin: Math.sin, sqrt: Math.sqrt, atan2: Math.atan2, PI: Math.PI, abs: Math.abs,
@@ -53,11 +53,11 @@ function world() {
     for (const f of ['core/forms.js', 'core/symmetry.js', 'core/orbits.js', 'core/catalog.js', 'core/signature.js', 'core/export.js']) vm.runInContext(read(f), sb, { filename: f });
     vm.runInContext("let exportName = ''; let connections = []; let additionalLayers = []; let symmetryMode = 'rotation_reflection6'; let altNetSeed = null; let baseNetTransform = null; let currentShape = 'square'; let nodeCount = 4; let gridSpec = { shape: 'square', ordnung: 3, lage: 1 }; let netTransformNow = () => baseNetTransform;", sb);
     vm.runInContext(read('ui-export.js'), sb, { filename: 'ui-export.js' });
-    const run = s => vm.runInContext(s, sb), btn = els['export-name-from-pattern'], note = els['export-signature-note'], input = els['export-name'];
+    const run = s => vm.runInContext(s, sb), btn = els['export-name-from-pattern'], note = els['export-signature-note'], explain = els['export-signature-explain'], more = els['export-signature-more'], input = els['export-name'];
     const pairFor = (grid, token) => run(`(() => { const t = getLineKeyTable(${JSON.stringify(grid)}); return pairForLineKey(t, parseLineKey(${JSON.stringify(token)})); })()`);
     const setGrid = (shape, ordnung, lage) => { run(`currentShape = ${JSON.stringify(shape)}; nodeCount = toLegacy(${JSON.stringify({ shape, ordnung, lage: 1 })}); gridSpec = ${JSON.stringify({ shape, ordnung, lage })};`); };
     const tick = () => syncs.forEach(f => f());
-    return { sb, run, btn, note, input, els, marks, pairFor, setGrid, tick, click: () => btn.dispatchEvent({ type: 'click' }) };
+    return { sb, run, btn, note, explain, more, input, els, marks, pairFor, setGrid, tick, click: () => btn.dispatchEvent({ type: 'click' }) };
 }
 function lines(w, grid, tokens) { w.setGrid(grid.shape, grid.ordnung, grid.lage); w.run('connections = ' + JSON.stringify(tokens.map(t => w.pairFor(grid, t)))); w.tick(); }
 const SQ3 = { shape: 'square', ordnung: 3, lage: 1 };
@@ -66,9 +66,9 @@ const SQ3 = { shape: 'square', ordnung: 3, lage: 1 };
     check('start: no lines -> locked, the reason in the note and in the title, aria-disabled="true", nothing written', w.btn.getAttribute('aria-disabled') === 'true' && w.note.textContent === dict['export.sig.no.lines'].de && w.btn.getAttribute('title') === dict['export.sig.no.lines'].de && w.run('exportName') === '');
     w.click(); check('a click on a locked button does nothing (the field stays empty, no autosave mark)', w.input.value === '' && w.run('exportName') === '' && w.marks.length === 0);
     lines(w, SQ3, ['32g', '21a']);
-    check('two lines, whole main group: open (aria-disabled="false", no title); the note: display name, file name, the scope sentence', w.btn.getAttribute('aria-disabled') === 'false' && !w.btn.hasAttribute('title') && w.note.textContent === 'Anzeige: 3q1/4* 21a+32g\nDateiname: 3q1_4s_21a_32g\n' + dict['export.sig.scope'].de, JSON.stringify(w.note.textContent));
+    check('two lines, whole main group: open (aria-disabled="false", no title); the note is empty and the explanation holds display name, file name, the scope sentence (task 291)', w.btn.getAttribute('aria-disabled') === 'false' && !w.btn.hasAttribute('title') && w.note.textContent === '' && w.note.getAttribute('data-state') === 'ok' && w.explain.textContent === 'Anzeige: 3q1/4* 21a+32g\nDateiname: 3q1_4s_21a_32g\n' + dict['export.sig.scope'].de, JSON.stringify(w.note.textContent));
     w.run('connections.push([3])'); w.tick();
-    check('an unfinished line ([id], a press on the dialog over a node starts one in the sketch) is no line of the pattern: the button stays open with the same name', w.btn.getAttribute('aria-disabled') === 'false' && w.note.textContent.includes('Dateiname: 3q1_4s_21a_32g'));
+    check('an unfinished line ([id], a press on the dialog over a node starts one in the sketch) is no line of the pattern: the button stays open with the same name', w.btn.getAttribute('aria-disabled') === 'false' && w.explain.textContent.includes('Dateiname: 3q1_4s_21a_32g'));
     w.click();
     check('click: the field and exportName hold the file form 3q1_4s_21a_32g; the autosave was told (the field\'s own input event)', w.input.value === '3q1_4s_21a_32g' && w.run('exportName') === '3q1_4s_21a_32g' && w.marks.length === 1);
     check('what the click wrote is a name the file system keeps: exportFileStem() is the form itself; the name parses back', w.run('exportFileStem()') === '3q1_4s_21a_32g' && w.run("sigParseFile('3q1_4s_21a_32g').ok") === true);
@@ -87,7 +87,7 @@ const SQ3 = { shape: 'square', ordnung: 3, lage: 1 };
     lines(w, SQ3, [t[t.length - 1]]);
     w.click();
     const v = w.input.value, m = /^(.*-)_x([0-9a-f]{6})$/.exec(v);
-    check('a bar token last: the field gets the tail _x + the 6-hex check value of the file form (' + v + '); exportFileBase keeps it whole', !!m && m[2] === w.run(`sigCheckValue(${JSON.stringify(m ? m[1] : '')})`) && w.run('exportFileStem()') === v && w.note.textContent.includes('Dateiname: ' + v) && w.run(`sigParseFile(${JSON.stringify(v)}).ok`) === true, v);
+    check('a bar token last: the field gets the tail _x + the 6-hex check value of the file form (' + v + '); exportFileBase keeps it whole', !!m && m[2] === w.run(`sigCheckValue(${JSON.stringify(m ? m[1] : '')})`) && w.run('exportFileStem()') === v && w.explain.textContent.includes('Dateiname: ' + v) && w.run(`sigParseFile(${JSON.stringify(v)}).ok`) === true, v);
     // the pure rotation
     w.run("symmetryMode = 'rotation3'"); lines(w, SQ3, ['32g']); w.click();
     check('the pure rotation gives the rotation form (group 4r)', /^3q1_4r_(23|32)g$/.test(w.input.value), w.input.value);
@@ -114,13 +114,33 @@ const SQ3 = { shape: 'square', ordnung: 3, lage: 1 };
     check('too long (20 lines, over 60 characters): locked with the reason "long", a form of a few lines on the same grid is open', w2.btn.getAttribute('aria-disabled') === 'true' && w2.note.textContent.startsWith(dict['export.sig.no.long'].de) && (lines(w2, g, toks.slice(0, 5)), w2.btn.getAttribute('aria-disabled') === 'false'));
     // curve, size and colour do not lock
     const w3 = world(); lines(w3, SQ3, ['32g']); w3.run("var curveType = { kind: 'curve' }; var shapeSizeFactorX = 3, shapeSizeFactorY = 5;"); w3.tick();
-    check('curve kind and size X x Y do not lock (the note says the form only)', w3.btn.getAttribute('aria-disabled') === 'false' && w3.note.textContent.includes(dict['export.sig.scope'].de));
+    check('curve kind and size X x Y do not lock (the note says the form only)', w3.btn.getAttribute('aria-disabled') === 'false' && w3.explain.textContent.includes(dict['export.sig.scope'].de));
     // English
     i18n.setLang('en');
     const w4 = world(); lines(w4, SQ3, ['32g', '21a']);
-    check('English: display, file name, scope and a reason in English', w4.note.textContent === 'Display: 3q1/4* 21a+32g\nFile name: 3q1_4s_21a_32g\n' + dict['export.sig.scope'].en && (w4.run("additionalLayers = [{}]"), w4.tick(), w4.note.textContent === dict['export.sig.no.layers'].en && w4.btn.getAttribute('title') === dict['export.sig.no.layers'].en));
+    check('English: display, file name, scope and a reason in English', w4.explain.textContent === 'Display: 3q1/4* 21a+32g\nFile name: 3q1_4s_21a_32g\n' + dict['export.sig.scope'].en && (w4.run("additionalLayers = [{}]"), w4.tick(), w4.note.textContent === dict['export.sig.no.layers'].en && w4.btn.getAttribute('title') === dict['export.sig.no.layers'].en));
     w4.run('additionalLayers = []'); w4.tick(); i18n.setLang('de'); w4.tick();
-    check('a language switch is followed on the next tick', w4.note.textContent.startsWith('Anzeige: '));
+    check('a language switch is followed on the next tick', w4.explain.textContent.startsWith('Anzeige: '));
+}
+
+console.log('\n== 2b. task 291: the note shows only the reason or the stale hint; the explanation holds the success lines ==');
+{
+    const w = world();
+    check('locked: data-state="locked", the reason in the note, the explanation empty, the "?" not expanded', w.note.getAttribute('data-state') === 'locked' && w.note.textContent === dict['export.sig.no.lines'].de && w.explain.textContent === '' && w.more.getAttribute('aria-expanded') !== 'true');
+    lines(w, SQ3, ['32g']);
+    check('open: data-state="ok", the note is empty (the CSS hides an empty note)', w.note.getAttribute('data-state') === 'ok' && w.note.textContent === '');
+    w.explain.removeAttribute('hidden'); w.more.setAttribute('aria-expanded', 'true');
+    w.run('additionalLayers = [{}]'); w.tick();
+    check('locking folds an open explanation (hidden set, aria-expanded false) and empties it', w.explain.hasAttribute('hidden') && w.more.getAttribute('aria-expanded') === 'false' && w.explain.textContent === '' && w.note.getAttribute('data-state') === 'locked');
+    w.run('additionalLayers = []'); lines(w, SQ3, ['32g']); w.click();
+    lines(w, SQ3, ['21a']);
+    check('the stale hint stays in the note while the button is open (data-state ok); the explanation holds the new facts', w.note.getAttribute('data-state') === 'ok' && w.note.textContent === dict['export.sig.stale'].de && w.explain.textContent.startsWith('Anzeige: '));
+    const html = read('index.html'), css = read('style.css');
+    const more = /<button[^>]*id="export-signature-more"[^>]*>/.exec(html);
+    check('markup: the "?" is type=button, class export-more, aria-expanded="false", aria-controls the explanation, title = aria-label (the same text), data-i18n-label', !!more && /type="button"/.test(more[0]) && /class="export-more"/.test(more[0]) && /aria-expanded="false"/.test(more[0]) && /aria-controls="export-signature-explain"/.test(more[0]) && /title="Mehr zum Namen aus Muster"/.test(more[0]) && /aria-label="Mehr zum Namen aus Muster"/.test(more[0]) && /data-i18n-label="export\.sig\.more"/.test(more[0]));
+    check('markup: the explanation #export-signature-explain is hidden at the start; the button keeps aria-describedby="export-signature-note"', /id="export-signature-explain"[^>]*\shidden/.test(html) && /id="export-name-from-pattern"[^>]*aria-describedby="export-signature-note"/.test(html));
+    check('CSS: the button is in the label row (grid-row: 1, grid-column: 2), the field spans the row below, the "?" is hidden while the note is locked; no html.ph', /#export-name-from-pattern \{[^}]*grid-column: 2; grid-row: 1/.test(css) && /#export-name \{ grid-column: 1 \/ -1; grid-row: 2/.test(css) && /export-signature-note\[data-state="locked"\] ~ \.export-more \{ display: none/.test(css) && !/html\.ph[^{]*export-(more|signature)/.test(css));
+    check('keys export.sig.more in de and en', dict['export.sig.more'].de === 'Mehr zum Namen aus Muster' && dict['export.sig.more'].en === 'More about the name from the pattern');
 }
 
 console.log('\n== 3. the invariant and the default ==');
