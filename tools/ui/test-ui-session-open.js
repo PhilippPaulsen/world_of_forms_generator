@@ -7,6 +7,7 @@
  *   5. what parseSession does with foreign fields, __proto__ and the limits (64 layers, 20 000 connections, largest order);
  *   6. the round trip in Node with the real core files: state -> snapshot -> chunk -> PNG -> reader -> parseSession -> planSessionRestore -> applySessionSnapshot -> collect -> serialize;
  *   7. a measurement of planSessionRestore on hostile but valid sessions (reported, no limit set);
+ *   9. task 286 (P3d-3): the view chunk "WorldOfForms.view": read, missing, invalid, out of range, order, round trip with the real writer;
  *   8. the file itself: pure, no DOM, no eval, not loaded by any page yet (P3d-2 adds the tag).
  *   node tools/ui/test-ui-session-open.js
  */
@@ -359,6 +360,67 @@ const brief = r => r.ok ? 'ok' : r.code;
         rows.forEach(r => info(r));
     }
 
+    // ---- 9. task 286 (P3d-3): the view chunk ----
+    console.log('\n== 9. the view chunk (WorldOfForms.view) ==');
+    {
+        const VK = 'WorldOfForms.view';
+        const tlW = S.newCtx(); S.layeredAltNet(tlW);   // a timeline of 2000 + 3500 ms
+        const tlText = (() => { const w = writerWorld(); const c = S.newCtx(); S.layeredAltNet(c); c.run(read('export-meta.js')); Object.assign(c.sb, { TextEncoder, Uint8Array, Uint32Array }); const r = c.sb.exportMetaSessionText(undefined); if (!r.ok) throw new Error('writer ' + r.code); return r.text; })();
+        const plainText = writerWorld().sb.exportMetaSessionText(undefined).text;   // no timeline
+        const view = (text, o) => itxt(VK, (o && o.flag) || 0, (o && o.method) || 0, Buffer.from(text, 'utf8'), o);
+        const R = readerWorld();
+        const rd = async (...cs) => R.open(png(IHDR, ...cs, IDAT, IEND));
+        let r = await rd(sess(tlText, 1));
+        check('no view chunk: ok, view null, no warning (the PNG of task 266 loads as before)', r.ok && r.view === null && Array.isArray(r.warnings) && r.warnings.length === 0);
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":2750}'));
+        check('a valid view chunk behind the session: view { timelineMs: 2750 }, no warning, the snapshot and the text are the same as without it', r.ok && r.view && r.view.timelineMs === 2750 && r.warnings.length === 0 && r.text === tlText);
+        r = await rd(view('{"v":1,"timelineMs":10}'), sess(tlText, 0));
+        check('the order of the two chunks does not matter (view in front of the session)', r.ok && r.view && r.view.timelineMs === 10);
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":0}'));
+        const r2 = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":5500}'));
+        check('the limits are in: 0 and exactly the total (5500) are valid', r.view && r.view.timelineMs === 0 && r2.view && r2.view.timelineMs === 5500);
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":5500.5}'));
+        check('too large (5500.5 > 5500): view null, warning "view-invalid", the session loads', r.ok && r.view === null && r.warnings.join() === 'view-invalid' && r.snapshot.timeline !== null);
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":-1}'));
+        check('negative: view null with the warning', r.ok && r.view === null && r.warnings.join() === 'view-invalid');
+        const bad = ['{"v":1,"timelineMs":"2750"}', '{"v":2,"timelineMs":100}', '{"timelineMs":100}', '{"v":1}', '{"v":1,"timelineMs":null}', '{"v":1,"timelineMs":1e999}', '[1,2]', 'null', '"x"', 'not json', '', '{"v":1,"timelineMs":100'];
+        const badOk = [];
+        for (const t of bad) { const x = await rd(sess(tlText, 1), view(t)); badOk.push(x.ok && x.view === null && x.warnings.join() === 'view-invalid'); }
+        check('invalid content (a string, v 2, no v, no timelineMs, null, Infinity, an array, null, a string, no JSON, empty, cut off): view null + warning, never a failure', badOk.every(Boolean), badOk.join());
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":100}', { crc: 12345 }));
+        check('a wrong CRC of the view chunk: view null + warning, the session still loads', r.ok && r.view === null && r.warnings.join() === 'view-invalid');
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":100}', { flag: 1 }));
+        check('flag 1 (the writer never compresses it): view null + warning', r.ok && r.view === null && r.warnings.join() === 'view-invalid');
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":100}', { method: 1 }));
+        check('method 1: view null + warning', r.ok && r.view === null && r.warnings.join() === 'view-invalid');
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":100,"pad":"' + 'x'.repeat(400) + '"}'));
+        check('longer than 256 bytes: not ours, view null + warning', r.ok && r.view === null && r.warnings.join() === 'view-invalid');
+        r = await rd(sess(tlText, 1), itxt(VK, 0, 0, Buffer.from([0xff, 0xfe, 0x7b])));
+        check('not UTF-8: view null + warning', r.ok && r.view === null && r.warnings.join() === 'view-invalid');
+        r = await rd(sess(tlText, 1), itxt(VK.slice(0, -1), 0, 0, Buffer.from('{"v":1,"timelineMs":100}')));
+        check('another keyword ("WorldOfForms.vie"): not the view chunk, no warning', r.ok && r.view === null && r.warnings.length === 0);
+        r = await rd(sess(tlText, 1), view('{"v":1,"timelineMs":100}'), view('{"v":1,"timelineMs":4000}'));
+        check('two view chunks: the first counts', r.view && r.view.timelineMs === 100);
+        r = await rd(sess(tlText, 1), view('nonsense'), view('{"v":1,"timelineMs":4000}'));
+        check('the first is invalid, the second valid: the first still counts (view null + warning)', r.view === null && r.warnings.join() === 'view-invalid');
+        r = await R.open(png(IHDR, sess(tlText, 1), IDAT, view('{"v":1,"timelineMs":2000}'), IEND));
+        check('a view chunk behind IDAT is found (as the session chunk is)', r.view && r.view.timelineMs === 2000);
+        r = await rd(sess(plainText, 1), view('{"v":1,"timelineMs":0}'));
+        check('a session WITHOUT a timeline but with a view chunk: view null + warning, the session loads', r.ok && r.snapshot.timeline === null && r.view === null && r.warnings.join() === 'view-invalid');
+        r = await rd(view('{"v":1,"timelineMs":100}'));
+        check('a view chunk without a session chunk: still "no-session" (the view alone opens nothing)', r.ok === false && r.code === 'no-session');
+        r = await rd(sess(tlText, 1, ), view('{"v":1,"timelineMs":100}', { crc: 1 }), view('{"v":1,"timelineMs":100}'));
+        check('a damaged view chunk never turns a good session into a failure (code of the result is ok)', r.ok === true);
+        // the round trip with the real writer
+        const wr = writerWorld().sb;
+        const vtext = wr.exportMetaViewText({ segmentDurationsMs: [2000, 3500], elapsedMs: 2750.5 });
+        const chunkBytes = Buffer.from(wr.exportMetaViewChunk(vtext));
+        const sessChunk = Buffer.from(wr.exportMetaSessionChunk(new Uint8Array(Buffer.from(tlText, 'utf8')), false));
+        r = await R.open(png(IHDR, sessChunk, chunkBytes, IDAT, IEND));
+        check('round trip: the real writer\'s chunk (export-meta.js) reads back as the same value (2750.5)', r.ok && r.view && r.view.timelineMs === 2750.5 && PNGC.parsePng(png(IHDR, sessChunk, chunkBytes, IDAT, IEND)).chunks.every(c => c.crcOk));
+        check('the result of a failure has no view (the failure shape is unchanged)', (await R.open(PLAIN)).view === undefined);
+    }
+
     // ---- 8. the file ----
     console.log('\n== 8. the file itself ==');
     {
@@ -366,7 +428,8 @@ const brief = r => r.ok ? 'ok' : r.code;
         const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ [^\n]*$/gm, '');
         check('no DOM, no p5, no storage: no document, window, localStorage, sessionStorage, createCanvas', !/\b(document|window|localStorage|sessionStorage|createCanvas|navigator|location)\b/.test(code));
         check('nothing is executed from the file: no eval, no Function constructor, no setTimeout, no innerHTML, no import()', !/\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(|setTimeout|innerHTML|insertAdjacentHTML|\bimport\s*\(|document\.write/.test(code));
-        check('the only parser of the text is parseSession (and one JSON.parse on the failure path for the schema number)', (code.match(/JSON\.parse/g) || []).length === 1 && /parseSession\(text\)/.test(code));
+        // task 286: the second JSON.parse is the one of the tiny view chunk ({"v":1,"timelineMs":n}, at most 256 bytes); the session text still goes through parseSession alone
+        check('the only parser of the session text is parseSession (JSON.parse: one on the failure path for the schema number, one for the view chunk of at most 256 bytes)', (code.match(/JSON\.parse/g) || []).length === 2 && /parseSession\(text\)/.test(code) && /SESSION_OPEN_VIEW_MAX = 256/.test(src));
         check('the name is only tested against ".json", never copied (opts.name appears once, in the ending test)', (code.match(/o\.name/g) || []).length === 2 && /\\\.json\$\/i\.test\(o\.name\)/.test(code));
         check('task 283: only index.html loads it (after core/session.js and core/truchet.js, see test-open-file.js); gallery.html and the Harmony page do not', read('index.html').includes('ui-session-open.js') && ['gallery.html', 'color-harmony/ui/index.html'].every(f => !read(f).includes('ui-session-open.js')));
         check('the file starts no p5 names (setup, draw, preload) and has no top-level let/const that a second load would clash with (var and function only)', !/^(let|const|class)\s/m.test(src) && !/\b(function\s+(setup|draw|preload)|var\s+(setup|draw))\b/.test(src));

@@ -14,6 +14,8 @@
  *   serializeSession(buildSessionSnapshot(state, 0)) of core/session.js (savedAt 0, no exportName; no second serializer), read from the state AT THE CLICK, before the asynchronous part. The switch
  *   #export-session (default off, not saved, only counted while the interface mode is not 'simple') is independent of #export-meta; both off = the old exportPNG(). Over SESSION_MAX_CHARS or on
  *   any error the PNG is written without it and #export-session-note says so. SVG and JSON are not touched.
+ * Task 286 (P3d-3): with the session chunk AND a timeline the PNG carries a second, tiny iTXt chunk "WorldOfForms.view" (flag 0): {"v":1,"timelineMs":n}, n = timeline.elapsedMs read at the click (the picture
+ *   shows that frame, the session itself stores the timeline stopped at 0). It sits right behind the session chunk. No timeline, switch off or no session chunk = the bytes of before. The reader is ui-session-open.js.
  * The animation export (PNG / SVG sequences) is not covered. Loaded after core/export.js and ui-export.js; the pure part also loads in Node (tools/ui/test-export-meta.js).
  */
 var exportEmbedMeta = typeof exportEmbedMeta === 'boolean' ? exportEmbedMeta : true;   // var, not let: tests load this file more than once into one context (a second load keeps the switch)
@@ -152,6 +154,18 @@ function exportMetaSessionText(symmetryUi) {
     } catch (e) { return { ok: false, code: 'error' }; }
 }
 
+// task 286: the view chunk. The text of the position: '{"v":1,"timelineMs":n}', or null when there is no timeline or no finite position. n is kept inside 0..total (total = the sum of the segment durations).
+var EXPORT_VIEW_KEY = 'WorldOfForms.view';
+function exportMetaViewText(tl) {
+    try {
+        if (!tl || typeof tl !== 'object' || !Array.isArray(tl.segmentDurationsMs) || typeof tl.elapsedMs !== 'number' || !isFinite(tl.elapsedMs)) return null;
+        const total = tl.segmentDurationsMs.reduce((a, b) => a + b, 0);
+        if (!isFinite(total)) return null;
+        return '{"v":1,"timelineMs":' + Math.max(0, Math.min(total, tl.elapsedMs)) + '}';
+    } catch (e) { return null; }
+}
+function exportMetaViewChunk(text) { return exportMetaPngItxt(EXPORT_VIEW_KEY, text); }
+
 // The note as the browser wrapper writes it: the XMP variant, plus the name of the pattern when it has one (exportSignatureNow, ui-export.js; none for a locked pattern)
 function exportMetaNow() {
     let sig = null;
@@ -201,6 +215,8 @@ function exportMetaJsonExtra(sig, truchet, note) {
         // nothing below reads the state again
         const meta = exportEmbedMeta ? exportMetaNow() : null;
         const sess = wantSession ? exportMetaSessionText(window.symmetryUi) : null;
+        let view = null;   // task 286: the timeline position of the same moment (only with the session, only with a timeline)
+        if (sess) { try { view = exportMetaViewText(typeof timeline === 'undefined' ? null : timeline); } catch (e) { view = null; } }
         say('');
         c.toBlob((blob) => {
             if (!blob) return;
@@ -209,7 +225,9 @@ function exportMetaJsonExtra(sig, truchet, note) {
                 if (sess) {
                     try {
                         if (!sess.ok) msg = sess.code === 'too-large' ? 'export.session.tooBig' : 'export.session.failed';
-                        else { const chunk = await sessionChunk(sess.text); bytes = exportMetaPngInsert(bytes, chunk); kb = Math.max(0.1, chunk.length / 1024).toFixed(1); msg = 'export.session.done'; }
+                        else {
+                            if (view) bytes = exportMetaPngInsert(bytes, exportMetaViewChunk(view));   // first: the session chunk then lands in front of it
+                            const chunk = await sessionChunk(sess.text); bytes = exportMetaPngInsert(bytes, chunk); kb = Math.max(0.1, chunk.length / 1024).toFixed(1); msg = 'export.session.done'; }
                     } catch (e) { msg = 'export.session.failed'; bytes = new Uint8Array(buf); }
                 }
                 if (meta) bytes = exportMetaPng(bytes, meta);

@@ -3,6 +3,7 @@
  *   1. the chunk: iTXt "WorldOfForms.session", flag 1 (zlib) and flag 0, both readable with png-chunks.js and giving the same text; CRC; position;
  *   2. the text: serializeSession(buildSessionSnapshot(state, 0)) of the REAL core files, savedAt 0, no exportName, the live state untouched, round trip through parseSession;
  *   3. the browser wrapper: switch off = the old bytes, meta off + session on, the simple mode counts as off, the state is read at the click, too big / failure = PNG without the chunk and a note;
+ *   3g (task 286, P3d-3): the view chunk "WorldOfForms.view" ({"v":1,"timelineMs":n}) behind the session chunk, only with a timeline;
  *   4. the dialog: markup, keys in both languages, the cache name.
  *   node tools/ui/test-export-session.js
  */
@@ -51,7 +52,7 @@ function loadMeta(w, opts) {
         downloadBlob: (content, name, type) => downloads.push({ content, name, type }),
     });
     if (!(opts && opts.compression === false)) { sb.CompressionStream = CompressionStream; sb.Response = Response; }
-    w.run(read('export-meta.js'));
+    w.run((opts && opts.src) || read('export-meta.js'));
     return { sb, downloads, calls, notes, metaBox, sessBox, html, blobs: () => blobCalls, setSess(v) { sessBox.checked = v; }, setMeta(v) { metaBox.checked = v; metaBox.listeners.change(); } };
 }
 const settle = () => new Promise(r => setTimeout(r, 60));
@@ -177,6 +178,66 @@ const settle = () => new Promise(r => setTimeout(r, 60));
         check('the note is cleared when the switch changes', b3.notes.text !== '' && (b3.sessBox.listeners.change(), b3.notes.text === ''));
     }
 
+    // ---- 3g. task 286 (P3d-3): the view chunk ----
+    console.log('== 3g. the view chunk (task 286) ==');
+    const VKEY = 'WorldOfForms.view';
+    const viewsOf = buf => PNGC.parsePng(buf).chunks.filter(c => c.type === 'iTXt').map(c => PNGC.itxtOf(c)).filter(i => i && i.keyword === VKEY);
+    const tlWorld = (ms) => { const c = S.newCtx(); S.layeredAltNet(c); c.run('timeline.elapsedMs = ' + ms + '; timeline.playing = false;'); return c; };   // segments 2000 + 3500 = 5500
+    {   // pure
+        check('exportMetaViewText: no timeline, no array, a NaN or a missing position give null', pure.exportMetaViewText(null) === null && pure.exportMetaViewText(undefined) === null && pure.exportMetaViewText({}) === null
+            && pure.exportMetaViewText({ segmentDurationsMs: [1], elapsedMs: NaN }) === null && pure.exportMetaViewText({ segmentDurationsMs: [1], elapsedMs: Infinity }) === null && pure.exportMetaViewText({ segmentDurationsMs: [1] }) === null);
+        check('exportMetaViewText: the text is exactly {"v":1,"timelineMs":n}, n kept inside 0..total (total = sum of the segments)', pure.exportMetaViewText({ segmentDurationsMs: [2000, 3500], elapsedMs: 2750 }) === '{"v":1,"timelineMs":2750}'
+            && pure.exportMetaViewText({ segmentDurationsMs: [2000, 3500], elapsedMs: -5 }) === '{"v":1,"timelineMs":0}' && pure.exportMetaViewText({ segmentDurationsMs: [2000, 3500], elapsedMs: 9999 }) === '{"v":1,"timelineMs":5500}');
+        const vc = Buffer.from(pure.exportMetaViewChunk('{"v":1,"timelineMs":12}')), vp = Buffer.from(pure.exportMetaPngInsert(new Uint8Array(PNG0), new Uint8Array(vc))), vi = viewsOf(vp)[0];
+        check('exportMetaViewChunk: one iTXt "WorldOfForms.view", flag 0, method 0, CRC ok', PNGC.parsePng(vp).chunks.every(c => c.crcOk) && vi && vi.compressed === false && vi.method === 0 && vi.text === '{"v":1,"timelineMs":12}');
+    }
+    {   // with a timeline: the chunk, its place, the moment
+        const b = loadMeta(tlWorld(2750));
+        b.setSess(true);
+        b.sb.exportPNG();
+        vm.runInContext('timeline.elapsedMs = 100', b.sb);   // after the click, before the asynchronous part: the chunk keeps the moment of the click
+        await settle();
+        const out = Buffer.from(b.downloads[0].content), ty = types(out).join(), v = viewsOf(out), kinds = PNGC.parsePng(out).chunks.filter(c => c.type === 'iTXt').map(c => PNGC.itxtOf(c).keyword);
+        check('timeline + session: IHDR, 3x tEXt, XMP, session, view, image; every CRC ok; one view chunk, uncompressed', ty === 'IHDR,tEXt,tEXt,tEXt,iTXt,iTXt,iTXt,IDAT,IEND' && PNGC.parsePng(out).chunks.every(c => c.crcOk) && v.length === 1 && v[0].compressed === false && kinds.join() === 'XML:com.adobe.xmp,' + KEY + ',' + VKEY, ty + ' | ' + kinds.join());
+        check('the text is {"v":1,"timelineMs":2750}, the position of the click (not 100)', v[0].text === '{"v":1,"timelineMs":2750}', v[0].text);
+        check('the session chunk is still the same state (timeline stored without clock: the session says nothing of 2750)', sessionOf(out).n === 1 && !/2750/.test(sessionOf(out).item.text));
+        // taking the new chunk out gives the old file byte for byte: the export-meta.js of 77ebbc15 on the same world
+        let oldSrc = null;
+        try { oldSrc = require('child_process').execFileSync('git', ['show', '77ebbc1564be5463130acafd2cbbb37f783d8c37:export-meta.js'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { oldSrc = null; }
+        if (oldSrc) {
+            const bo = loadMeta(tlWorld(2750), { src: oldSrc });
+            bo.setSess(true); bo.sb.exportPNG(); await settle();
+            const old = Buffer.from(bo.downloads[0].content), pr = PNGC.parsePng(out), parts = [out.subarray(0, 8)];
+            let at = 8; pr.chunks.forEach(c => { const len = 12 + c.length; if (!(c.type === 'iTXt' && PNGC.itxtOf(c).keyword === VKEY)) parts.push(out.subarray(at, at + len)); at += len; });
+            check('without the view chunk the file is byte for byte the file of 77ebbc15 (same world, same switch)', Buffer.concat(parts).equals(old), Buffer.concat(parts).length + ' vs ' + old.length);
+            check('77ebbc15 itself wrote no view chunk', viewsOf(old).length === 0);
+        } else console.log('INFO  git object 77ebbc15 not available: the byte comparison with the old writer is skipped');
+    }
+    {   // no timeline / switch off / no session: no view chunk, the old bytes
+        const b = loadMeta(makeWorld());
+        b.setSess(true); b.sb.exportPNG(); await settle();
+        const out = Buffer.from(b.downloads[0].content);
+        check('no timeline: no view chunk; the chunks are those of task 266 (IHDR, 3x tEXt, XMP, session)', viewsOf(out).length === 0 && types(out).join() === 'IHDR,tEXt,tEXt,tEXt,iTXt,iTXt,IDAT,IEND' && sessionOf(out).n === 1);
+        const t = loadMeta(tlWorld(1000));
+        t.sb.exportPNG(); await settle();
+        const off = Buffer.from(t.downloads[0].content), expectOld = Buffer.from(pure.exportMetaPng(new Uint8Array(PNG0), JSON.parse(JSON.stringify(metaNow(t)))));
+        check('timeline but the session switch off: the old bytes (note chunks only), no session, no view', off.equals(expectOld) && viewsOf(off).length === 0 && sessionOf(off).n === 0);
+        const t2 = loadMeta(tlWorld(1000));
+        t2.setSess(true); t2.html.mode = 'simple'; t2.sb.exportPNG(); await settle();
+        check('timeline, the simple mode (the switch counts as off): no view chunk', viewsOf(Buffer.from(t2.downloads[0].content)).length === 0);
+        const t3 = loadMeta(tlWorld(1000));
+        t3.setSess(true); t3.setMeta(false); t3.sb.exportPNG(); await settle();
+        const o3 = Buffer.from(t3.downloads[0].content);
+        check('meta off + session on + timeline: IHDR, session, view, image', types(o3).join() === 'IHDR,iTXt,iTXt,IDAT,IEND' && viewsOf(o3).length === 1 && viewsOf(o3)[0].text === '{"v":1,"timelineMs":1000}');
+        const t4 = loadMeta(tlWorld(1000));
+        t4.setSess(true); t4.sb.serializeSession = function () { return { ok: false, code: 'too-large', size: 3000000 }; };
+        t4.sb.exportPNG(); await settle();
+        check('the session is too large (no session chunk): no view chunk either', viewsOf(Buffer.from(t4.downloads[0].content)).length === 0 && sessionOf(Buffer.from(t4.downloads[0].content)).n === 0);
+        const t5 = loadMeta(tlWorld(1000));
+        t5.setSess(true); vm.runInContext('timeline.elapsedMs = NaN', t5.sb); t5.sb.exportPNG(); await settle();
+        check('a timeline whose position is not a number: no view chunk, the session is written as before', viewsOf(Buffer.from(t5.downloads[0].content)).length === 0 && sessionOf(Buffer.from(t5.downloads[0].content)).n === 1);
+    }
+
     // ---- 4. the dialog ----
     console.log('== 4. the dialog ==');
     {
@@ -187,9 +248,9 @@ const settle = () => new Promise(r => setTimeout(r, 60));
         check('the label texts are the agreed ones', dict['export.session.label'].de === 'Sitzung ins PNG einbetten (wieder ladbar)' && dict['export.session.label'].en === 'Embed session in PNG (reloadable)');
         check('{kb} is in the done text of both languages', /\{kb\}/.test(dict['export.session.done'].de) && /\{kb\}/.test(dict['export.session.done'].en));
         const pages = ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => read(f));
-        const count = pages.map(t => (t.match(/20270131lader/g) || []).length), old = pages.map(t => (t.match(/20270130open/g) || []).length);
-        check('cache name 20270131lader: 60 + 12 + 21 = 93 places (task 283: two new tags), the old name nowhere', count.join() === '60,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
-        check('the new name is larger than the old one', '20270131lader' > '20270130open');
+        const count = pages.map(t => (t.match(/20270201chunk/g) || []).length), old = pages.map(t => (t.match(/20270131lader/g) || []).length);
+        check('cache name 20270201chunk: 60 + 12 + 21 = 93 places (task 283: two new tags), the old name nowhere', count.join() === '60,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
+        check('the new name is larger than the old one', '20270201chunk' > '20270131lader');
     }
     console.log(`\n${checks - failures}/${checks} checks passed`);
     console.log(failures === 0 ? 'PASS' : 'FAIL');
