@@ -95,7 +95,7 @@ function parseClipboardCatalogPattern(text) {
 // Task 066 (G7b): the connections of a parsed v2 pattern: the representative pair of each line key in the grid's own lattice table (core/orbits.js transportConnectionsV2; a layer's ids
 // are the same lattice ids, so the base and a new layer resolve alike). Throws for a key the grid lacks - each caller's own try/catch reports it via console.warn.
 function resolveCatalogPatternConnections(pattern) {
-    return transportConnectionsV2(pattern);
+    return Array.isArray(pattern.connections) ? pattern.connections.map(c => [c[0], c[1]]) : transportConnectionsV2(pattern);
 }
 
 // Applies a catalog pattern to the BASE sheet - only meaningful once
@@ -1700,26 +1700,27 @@ function setup() {
             pastePatternBtn.elt.disabled = true;
             try {
                 if (!navigator.clipboard || !navigator.clipboard.readText) {
-                    say('paste', 'Clipboard access is not available in this browser/context.', 'error');
+                    say('paste', window.UI && UI.t ? UI.t('paste.err.unavailable') : 'Clipboard access is not available in this browser/context.', 'error');
                     return;
                 }
                 let text;
                 try {
                     text = await navigator.clipboard.readText();
                 } catch (err) {
-                    say('paste', "Clipboard permission denied - check your browser's site settings.", 'error');
+                    say('paste', window.UI && UI.t ? UI.t('paste.err.denied') : "Clipboard permission denied - check your browser's site settings.", 'error');
                     console.warn('Failed to read clipboard for Paste Pattern:', err.message);
                     return;
                 }
+                if (window.formPaste && window.formPaste.tryText(text)) return;
                 const pattern = parseClipboardCatalogPattern(text);
                 if (!pattern) {
-                    say('paste', catalogTransportRejection ? catalogRejectionText(catalogTransportRejection) : 'Clipboard does not contain a valid copied pattern.', 'error');
+                    say('paste', catalogTransportRejection ? catalogRejectionText(catalogTransportRejection) : (window.UI && UI.t ? UI.t('paste.err.invalid') : 'Clipboard does not contain a valid copied pattern.'), 'error');
                     return;
                 }
                 if (applyCatalogPatternToNewLayer(pattern)) {
                     if (window.UI) UI.notifyClear('paste');
                 } else {
-                    say('paste', 'Failed to load the copied pattern - see console for details.', 'error');
+                    say('paste', window.UI && UI.t ? UI.t('paste.err.failed') : 'Failed to load the copied pattern - see console for details.', 'error');
                 }
                 renderLayerTabs();
                 updateOffsetControls();

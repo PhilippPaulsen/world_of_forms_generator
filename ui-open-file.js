@@ -22,10 +22,10 @@
  * GATE (pasteFormCandidate): trim, at most 512 characters, at most ONE ending .png / .json / .svg cut off, then the head /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/; a text that does not pass is ignored
  * without preventDefault (ordinary pasting stays untouched); the field, the open dialog and the busy lock are left alone as for the PNG. From the gate on every failure is a message (keys form.err.*).
  * STUDIO LIMIT BEFORE THE PARSER: validateGridSpec(spec, { enforceMax: true }) runs BEFORE sigParseFile (core/signature.js lets the order go up to 399: "99q1_4s_21a" would freeze the tab).
- * Resolution (main group forms only): sigParseFile -> parseTransportV2 -> applyCatalogPatternToNewLayer (sketch.js, called only) -> layerApi.select(activeLayer), updateCrossLayerStatus(), updatePatternNameStatus(),
- * the sequence of the button "Paste Pattern"; no layer field is written from here. Pure rotation forms (...r_...) are refused here (form.err.rotation; P3e-2).
+ * Resolution: sigParseFile -> (main form: parseTransportV2; pure rotation form (...r_...), task 296: symmetryMode 'rotation6' and the pairs of sigParseFile itself) -> applyCatalogPatternToNewLayer (sketch.js, called only) -> layerApi.select(activeLayer), updateCrossLayerStatus(), updatePatternNameStatus(),
+ * the sequence of the button "Paste Pattern"; no layer field is written from here. Task 296 (P3e-2): window.formPaste.tryText(text) is the entrance of the button "Paste Pattern" (sketch.js): true = handled as a form (also with an error message), false = anything else.
  * UNDO: NOTE_KEY 'paste-form' (apart from 'open-session'); the object of the layer and a print of its pairs are kept; the layer is found again by indexOf. Unchanged and no timeline keyframe: removed at once;
- * changed or a keyframe: the question (timelineConfirm); already gone: the action disappears. window.formPaste = { paste(text), undo(), canUndo() } is the seam of the tests.
+ * changed or a keyframe: the question (timelineConfirm); already gone: the action disappears. window.formPaste = { tryText(text), paste(text), undo(), canUndo() } is the seam of the tests.
  */
 (function (root) {
     'use strict';
@@ -236,7 +236,7 @@
     const PASTE_KEY = 'paste-form';
     const FORM_EXT = /\.(png|json|svg)$/i;
     const FORM_HEAD = /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/;
-    const FORM_ERR = { syntax: 'form.err.syntax', tooBig: 'form.err.tooBig', group: 'form.err.group', token: 'form.err.token', check: 'form.err.check', tooMany: 'form.err.tooMany', rotation: 'form.err.rotation', error: 'form.err.error' };
+    const FORM_ERR = { syntax: 'form.err.syntax', tooBig: 'form.err.tooBig', group: 'form.err.group', token: 'form.err.token', check: 'form.err.check', tooMany: 'form.err.tooMany', error: 'form.err.error' };
     let pasteStore = null;   // { layer, print }: ONE step
     function pasteFormCandidate(raw) {
         if (typeof raw !== 'string') return null;
@@ -283,14 +283,20 @@
             const gate = validateGridSpec({ shape: cand.shape, ordnung: cand.order, lage: cand.lage }, { enforceMax: true });
             if (!gate.ok) return formFail('tooBig', gate.error);
             if (mainGroupSpec(cand.shape).name !== cand.group) return formFail('group', 'the group does not belong to the net');
-            if (cand.rotation) return formFail('rotation', 'pure rotation form');
             const r = sigParseFile(cand.name);
             if (!r.ok) return formFail(reasonCode(r.reason), r.reason);
-            if (r.kind !== 'main') return formFail('rotation', 'kind ' + r.kind);
-            const tp = parseTransportV2({ shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage, group: mainGroupSpec(r.grid.shape).name, lines: r.form.tokens });
-            if (!tp.ok) return formFail(/^lines must be/.test(tp.detail || '') ? 'tooMany' : 'error', tp.detail);
+            let pattern;
+            if (r.kind === 'rotation') {
+                // task 296 (P3e-2): a pure rotation form. The pairs are the ones of sigParseFile (the handedness is in them); the transport path would give a representative of the wrong hand in some cases
+                if (!Array.isArray(r.connections) || r.connections.length === 0) return formFail('error', 'a rotation form without pairs');
+                pattern = { v2: true, shape: r.grid.shape, spec: { shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage }, order: typeof toLegacy === 'function' ? toLegacy(r.grid) : r.grid.ordnung, symmetryMode: 'rotation6', group: mainGroupSpec(r.grid.shape).name, connections: r.connections.map(function (c) { return [c[0], c[1]]; }) };
+            } else if (r.kind === 'main') {
+                const tp = parseTransportV2({ shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage, group: mainGroupSpec(r.grid.shape).name, lines: r.form.tokens });
+                if (!tp.ok) return formFail(/^lines must be/.test(tp.detail || '') ? 'tooMany' : 'error', tp.detail);
+                pattern = tp.pattern;
+            } else return formFail('error', 'kind ' + r.kind);
             const before = additionalLayers.length;
-            const done = applyCatalogPatternToNewLayer(tp.pattern);
+            const done = applyCatalogPatternToNewLayer(pattern);
             const layer = done && additionalLayers.length === before + 1 ? additionalLayers[additionalLayers.length - 1] : null;
             syncAfterLayer();
             focusBack(origin);
@@ -409,6 +415,6 @@
         pasteForm(cand);
     });
 
-    root.formPaste = { paste: function (text) { const c = pasteFormCandidate(text); return c ? pasteForm(c) : { ok: false, code: 'ignored' }; }, undo: undoPaste, canUndo: function () { return !!pasteStore; }, candidate: pasteFormCandidate };
+    root.formPaste = { tryText: function (text) { const c = pasteFormCandidate(text); if (!c) return false; pasteForm(c); return true; }, paste: function (text) { const c = pasteFormCandidate(text); return c ? pasteForm(c) : { ok: false, code: 'ignored' }; }, undo: undoPaste, canUndo: function () { return !!pasteStore; }, candidate: pasteFormCandidate };
     root.sessionOpenFile = { open: openFile, undo: undo, canUndo: function () { return !!undoStore; }, busy: function () { return busy; } };
 })(typeof window !== 'undefined' ? window : globalThis);

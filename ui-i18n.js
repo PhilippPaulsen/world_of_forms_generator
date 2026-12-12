@@ -98,7 +98,7 @@
     'node.more': { de: 'Ordnung höher', en: 'Higher order' },
     'rail.farborgel': { de: 'Farborgel (öffnet in neuem Tab)', en: 'Color Organ (opens in a new tab)' },
     'rail.formorgel': { de: 'Formorgel (öffnet in neuem Tab)', en: 'Form Organ (opens in a new tab)' },
-    'rail.paste': { de: 'Muster einfügen (ein aus dem Katalog kopiertes Muster, als neue Ebene)', en: 'Paste Pattern (a pattern copied from the catalog, as a new layer)' },
+    'rail.paste': { de: 'Muster oder Formnamen einfügen (als neue Ebene)', en: 'Paste Pattern or form name (as a new layer)' },
     // ---- task 116: the animation export block of the Download dialog (index.html #export-anim, sketch.js animExport*) ----
     'export.anim.title': { de: 'Animation (Zeitleiste / Raum-Morph)', en: 'Animation (timeline / spatial morph)' },
     'export.anim.format': { de: 'Format', en: 'Format' },
@@ -787,7 +787,10 @@
     'form.err.token': { de: 'Eine Linie des Formnamens gibt es in diesem Netz nicht, oder die Schreibweise ist nicht die kanonische.', en: 'A line of the form name does not exist in this net, or the spelling is not the canonical one.' },
     'form.err.check': { de: 'Die Prüfsumme des Formnamens stimmt nicht.', en: 'The check value of the form name does not match.' },
     'form.err.tooMany': { de: 'Die Form hat zu viele Linien.', en: 'The form has too many lines.' },
-    'form.err.rotation': { de: 'Drehformen folgen.', en: 'Rotation forms are coming.' },
+    'paste.err.unavailable': { de: 'Die Zwischenablage ist hier nicht verfügbar.', en: 'The clipboard is not available here.' },
+    'paste.err.denied': { de: 'Zugriff auf die Zwischenablage verweigert. Bitte in den Website-Einstellungen des Browsers erlauben.', en: 'Clipboard access was denied. Allow it in the site settings of your browser.' },
+    'paste.err.invalid': { de: 'Die Zwischenablage enthält kein gültiges Muster.', en: 'The clipboard does not contain a valid pattern.' },
+    'paste.err.failed': { de: 'Das Muster konnte nicht geladen werden. Details in der Konsole.', en: 'The pattern could not be loaded. See the console for details.' },
     'form.err.error': { de: 'Die Form konnte nicht eingefügt werden.', en: 'The form could not be pasted.' },
 
     // ---- common ----

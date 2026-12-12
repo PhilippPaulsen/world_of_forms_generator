@@ -175,8 +175,9 @@ console.log('\n== 5. scope, loading ==');
     const diff = cp.execFileSync('git', ['diff', '--name-only', BASE], { cwd: ROOT }).toString().split('\n').filter(Boolean);
     const untracked = cp.execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd: ROOT }).toString().split('\n').filter(Boolean);
     const all = diff.concat(untracked);
-    const PROTECTED = ['sketch.js', 'core/export.js', 'core/faces.js', 'core/facecolor.js', 'tools/ui/test-phone-config.js', 'tools/presets/output-pins.json', 'tools/presets/convert.js', 'tools/presets/convert-gaps-layers.js'];
-    check('the protected files are unchanged against ' + BASE + ' (sketch.js, core/export.js, faces, facecolor, test-phone-config, the pins, the converter)', PROTECTED.every(f => !all.includes(f)), all.filter(f => PROTECTED.includes(f)).join());
+    // task 296: sketch.js is changed on purpose (six approved places, tools/guard.sh and the report name them); parseClipboardCatalogPattern is still loaded from it and tested in part 4
+    const PROTECTED = ['core/export.js', 'core/faces.js', 'core/facecolor.js', 'tools/ui/test-phone-config.js', 'tools/presets/output-pins.json', 'tools/presets/convert.js', 'tools/presets/convert-gaps-layers.js'];
+    check('the protected files are unchanged against ' + BASE + ' (core/export.js, faces, facecolor, test-phone-config, the pins, the converter)', PROTECTED.every(f => !all.includes(f)), all.filter(f => PROTECTED.includes(f)).join());
     check('no file under core/ changed, the only new file under tools/ui/ besides the tests is png-chunks.js', !all.some(f => f.startsWith('core/')) && all.filter(f => f.startsWith('tools/ui/') && !/test-/.test(f)).join() === 'tools/ui/png-chunks.js');
     const html = read('index.html'), pos = f => html.indexOf('<script src="' + f + '?v=');
     check('index.html loads export-meta.js after core/export.js and ui-export.js (exportSignatureNow exists when it is called)', pos('core/export.js') > 0 && pos('ui-export.js') > pos('core/export.js') && pos('export-meta.js') > pos('ui-export.js'));
