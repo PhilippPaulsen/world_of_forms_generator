@@ -11,13 +11,13 @@ Stand: 2026-12-10 (Task 223). Entries marked **zu prüfen** are not yet backed b
 
 - The licence text `vendor/p5-LICENSE.txt` is byte-identical to `license.txt` in the npm package `p5@1.9.0` (SHA-256 `eb2f25f8…6cb6`, compared on 2026-12-10). npm names the licence `LGPL-2.1`.
 - Version, origin and checksum of the library file: `vendor/VERSIONS.md`.
-- p5.js stays an unmodified, separate file loaded with its own `<script src>` tag in `index.html`, so it can be replaced by another build of the library.
+- p5.js is a separate file, modified by one documented line (task 247: the translation download is switched off, see `vendor/VERSIONS.md`), loaded with its own `<script src>` tag in `index.html`, so it can be replaced by another build of the library.
 
 ## Loaded at runtime, not in this repository
 
 | Name | Version | Licence | Source / URL | Note |
 |---|---|---|---|---|
-| p5.js translations | resolved by p5 1.9.0 | part of p5.js (LGPL-2.1) | https://cdn.jsdelivr.net/npm/p5/translations/ | requested by p5 itself for its friendly-error messages; **zu prüfen** whether the unpinned path is reached in practice |
+| p5.js translations | resolved by p5 1.9.0 | part of p5.js (LGPL-2.1) | https://cdn.jsdelivr.net/npm/p5/translations/ | **no longer requested** (task 247, 2026-12-12): the download is switched off in `vendor/p5-1.9.0.js`; p5's console messages stay English |
 
 ## Not covered by the MIT licence
 
