@@ -99,8 +99,8 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         check('ui-open-file.js loads after ui-i18n.js, ui.js, ui-timeline.js and ui-session-open.js (it needs UI.notify, UI.t, timelineConfirm)', ord('ui-i18n.js', 'ui.js', 'ui-timeline.js', 'ui-open-file.js') && ord('ui-session-open.js', 'ui-open-file.js'));
         check('test-glossary\'s order is intact: core/glossary.js before core/export.js; sketch.js still before the ui scripts', ord('core/glossary.js', 'core/export.js') && ord('sketch.js', 'ui-i18n.js'));
         check('only index.html loads the two new scripts', !gal.includes('ui-open-file.js') && !harm.includes('ui-open-file.js') && !gal.includes('ui-session-open.js') && !harm.includes('ui-session-open.js') && html.includes('ui-open-file.js') && html.includes('ui-session-open.js'));
-        const count = h => (h.match(/\?v=20270202hint/g) || []).length;
-        check('one new cache name 20270202hint (larger than 20270201tabs): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270201tabs')) && '20270202hint' > '20270201tabs');
+        const count = h => (h.match(/\?v=20270203form/g) || []).length;
+        check('one new cache name 20270203form (larger than 20270202hint): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270202hint')) && '20270203form' > '20270202hint');
         const keys = Object.keys(dict).filter(k => k.startsWith('open.'));
         check('every open.* key has de and en, with the same {placeholders}', keys.length >= 30 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length + ' keys');
         const css = read('style.css');
@@ -408,6 +408,10 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         const p6 = P.fireDoc('paste', { clipboardData: { files: [{ type: 'image/jpeg', name: 'a.jpg' }] }, target: { tagName: 'DIV' } });
         const p7 = P.fireDoc('paste', { clipboardData: null, target: { tagName: 'DIV' } });
         check('paste of text only, of a non-PNG file, or without clipboard data is not touched', !p5.prevented && !p6.prevented && !p7.prevented);
+        // task 295 (P3e-1): text with getData: only a form name is taken (the rest is test-paste-form.js)
+        const tx = txt_ => P.fireDoc('paste', { clipboardData: { files: [], getData: () => txt_ }, target: { tagName: 'DIV' } });
+        const x1 = tx('Hallo Welt'), x2 = tx('{"version":2}'), x3 = tx('3q1_4s_21a_32g'), x4 = tx('3q1_4s_21a_32g.png');
+        check('task 295: text with getData: prose and JSON are not touched; a form name (also with .png) is taken (preventDefault) and never opens the session question', !x1.prevented && !x2.prevented && x3.prevented && x4.prevented && P.confirms.length === 1);
         // an image content pasted (re-encoded: no chunk)
         const P2 = page({ world: mkWorld('square', 3) }), plain = fileOf(PLAIN, 'image.png');
         plain.type = 'image/png';

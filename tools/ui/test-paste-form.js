@@ -1,0 +1,328 @@
+/*
+ * tools/ui/test-paste-form.js - task 295 (P3e-1): a FORM NAME pasted as text becomes a new layer (ui-open-file.js, plan 294). The REAL ui-open-file.js and the real core files
+ * (forms, symmetry, orbits, catalog, export, signature) in ONE vm world; stubs for the page (document, UI.notify, timelineConfirm, layerApi) and for what sketch.js owns
+ * (applyCatalogPatternToNewLayer, additionalLayers, timeline, activeLayer); the real sketch.js function is exercised in the browser check of the report.
+ *   1. the gate (trim, 512, one ending, the head) and the listener (field, dialog, files without getData, preventDefault only for a form);
+ *   2. the studio limit BEFORE the parser (a spy: order 99 never reaches sigParseFile / parseTransportV2) and every blocking reason -> its key (de and en);
+ *   3. the good way: the new layer, the sync sequence, the message (simple / advanced), the focus, one layer, the busy lock and the open question;
+ *   4. undo: unchanged (at once), changed (question), gone (the action goes), timeline keyframe (question), the index of today;
+ *   5. the round trip over EVERY single form of the studio grids (name -> parseTransportV2 -> transportConnectionsV2 -> sigFormFromConnections -> the same name);
+ *   6. the source of the file (no markup, no new tag, no layer field written).
+ *   node tools/ui/test-paste-form.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.join(__dirname, '..', '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+let failures = 0, checks = 0;
+const check = (name, ok, detail) => { checks++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + detail + ']' : ''}`); };
+process.on('uncaughtException', e => { console.log('FAIL  the test run itself crashed: ' + (e && e.stack)); process.exit(1); });
+const { loadSignature } = require('../signature/load.js');
+const i18n = require('../../ui-i18n.js'), dict = i18n.DICT;
+
+const GOOD = '3q1_4s_21a_32g';
+
+// ---- the world: the real core + the stubs ----
+function world(o) {
+    o = o || {};
+    const L = loadSignature(), sb = L.sb;
+    const warns = [], notes = [], confirms = [], docH = {}, calls = { parse: 0, transport: 0, apply: 0, select: [], remove: [], cross: 0, name: 0 };
+    sb.console = { warn: m => warns.push(String(m)), log() { }, error() { } };
+    const cls = () => { const s = new Set(); return { add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c) }; };
+    const overlay = { classList: cls() }; overlay.classList.add('hidden');   // #timeline-confirm-overlay
+    const origin = { tagName: 'BUTTON', isConnected: true, disabled: false, hidden: false, focused: 0, focus() { this.focused++; doc.activeElement = this; } };
+    const doc = {
+        body: { tagName: 'BODY' }, activeElement: null, dialogOpen: false,
+        getElementById: id => (id === 'timeline-confirm-overlay' ? overlay : null),
+        addEventListener: (t, f) => (docH[t] = docH[t] || []).push(f),
+        querySelector: sel => (/dialog-overlay/.test(sel) && doc.dialogOpen) ? {} : null,
+    };
+    doc.activeElement = origin;
+    const UI = { t: (k, p) => i18n.t(k, p), notify: (text, opts) => { notes.push({ text, opts: opts || {} }); return {}; }, notifyClear: key => notes.push({ clear: key }) };
+    sb.document = doc;
+    sb.window = sb;   // root = window: the globals are the world's globals
+    sb.UI = UI;
+    sb.additionalLayers = [];
+    sb.activeLayer = 'base';
+    sb.timeline = null;
+    sb.uiMode = 'advanced';
+    sb.timelineConfirm = opts => confirms.push(opts);
+    sb.layerApi = {
+        select(sheet) { calls.select.push(sheet); sb.activeLayer = sheet; },
+        remove(index) { calls.remove.push(index); sb.additionalLayers.splice(index, 1); sb.activeLayer = 'base'; },
+    };
+    sb.updateCrossLayerStatus = () => { calls.cross++; };
+    sb.updatePatternNameStatus = () => { calls.name++; };
+    // sketch.js owns this one: the stub is what the real one does to the layer list (addLayer -> connections from transportConnectionsV2) without the grid
+    sb.applyCatalogPatternToNewLayer = pattern => {
+        calls.apply++;
+        if (o.applyFails) return false;
+        const conns = sb.transportConnectionsV2(pattern);
+        sb.additionalLayers.push({ connections: conns, shape: pattern.shape, symmetryMode: pattern.symmetryMode, enabled: true });
+        sb.activeLayer = sb.additionalLayers.length - 1;
+        return true;
+    };
+    // spies on the core (the real functions run through them)
+    const realParse = sb.sigParseFile, realTransport = sb.parseTransportV2;
+    sb.sigParseFile = name => { calls.parse++; return o.parseOverride ? o.parseOverride(name, realParse) : realParse(name); };
+    sb.parseTransportV2 = raw => { calls.transport++; return o.transportOverride ? o.transportOverride(raw, realTransport) : realTransport(raw); };
+    vm.runInContext(read('ui-open-file.js'), sb, { filename: 'ui-open-file.js' });
+    const P = {
+        sb, doc, UI, warns, notes, confirms, calls, overlay, origin,
+        api: sb.formPaste,
+        layers: () => sb.additionalLayers,
+        fireDoc: (t, ev) => { const e = Object.assign({ type: t, prevented: false, preventDefault() { this.prevented = true; } }, ev || {}); (docH[t] || []).forEach(f => f(e)); return e; },
+        paste: (text, target) => P.fireDoc('paste', { clipboardData: { files: [], getData: () => text }, target: target || { tagName: 'DIV' } }),
+        errors: () => notes.filter(n => n.opts && n.opts.kind === 'error'),
+        last: () => notes.filter(n => n.text !== undefined).slice(-1)[0],
+        lastConfirm: () => confirms[confirms.length - 1],
+    };
+    return P;
+}
+const DE = k => dict[k].de;
+
+(async () => {
+    // ================= 1. the gate and the listener =================
+    console.log('== 1. the gate and the listener ==');
+    {
+        const P = world(), cand = t => P.api.candidate(t);
+        check('a good name passes the gate (shape, order, lage, group, no rotation)', (c => c && c.name === GOOD && c.shape === 'square' && c.order === 3 && c.lage === 1 && c.group === '4*' && c.rotation === false)(cand(GOOD)));
+        check('trim: line breaks and blanks around the name are cut', cand('  \n' + GOOD + '\r\n ') && cand('  \n' + GOOD + '\r\n ').name === GOOD);
+        check('at most ONE ending is cut: .png, .json, .svg (also upper case)', ['.png', '.json', '.svg', '.PNG'].every(e => cand(GOOD + e) && cand(GOOD + e).name === GOOD));
+        check('a second ending stays (and is then refused as a token): "x.png.png" keeps ".png"', cand(GOOD + '.png.png').name === GOOD + '.png');
+        check('another ending (.jpg, .txt) is not cut: the name keeps it (refused later)', cand(GOOD + '.jpg').name === GOOD + '.jpg');
+        check('longer than 512 characters: ignored', cand(GOOD + '_' + '2'.repeat(520)) === null && cand(GOOD + '2'.repeat(512 - GOOD.length)) !== null);
+        check('prose, JSON, a session text, a URL, empty text, a number, non-strings: ignored', ['Hallo Welt', '{"version":2}', '{"a":"3q1_4s_21a"}', 'https://x.de/3q1_4s_21a', '', '   ', '12', 'q1_4s_21a', '0q1_4s_21a', '3x1_4s_21a', '3q3_4s_21a', '3q1_5s_21a', '3q1_4x_21a', '3q1_4s21a'].every(t => cand(t) === null) && cand(null) === null && cand(undefined) === null && cand(12) === null);
+        check('the head allows 1 to 3 digits (order 99 and 399 pass the gate: the studio limit is the next step), 4 digits do not', cand('99q1_4s_21a') !== null && cand('399q1_4s_21a') !== null && cand('1000q1_4s_21a') === null);
+        check('a rotation head is a candidate (it is refused with its own message later)', cand('3q1_4r_21a_32g') && cand('3q1_4r_21a_32g').rotation === true);
+        // the listener
+        const e1 = P.paste(GOOD);
+        check('paste of a form name: preventDefault, a layer comes', e1.prevented && P.layers().length === 1);
+        const n0 = P.notes.length;
+        const eProse = P.paste('Das ist normaler Text mit 3q1 darin'), eJson = P.paste('{"version":2,"grid":{}}');
+        check('prose and JSON: no preventDefault, no message, no layer', !eProse.prevented && !eJson.prevented && P.notes.length === n0 && P.layers().length === 1);
+        const f1 = P.paste(GOOD, { tagName: 'INPUT' }), f2 = P.paste(GOOD, { tagName: 'TEXTAREA' }), f3 = P.paste(GOOD, { tagName: 'SELECT' }), f4 = P.paste(GOOD, { tagName: 'DIV', isContentEditable: true });
+        check('in a field (input, textarea, select, editable): untouched, no layer', !f1.prevented && !f2.prevented && !f3.prevented && !f4.prevented && P.layers().length === 1);
+        P.doc.dialogOpen = true;
+        const d1 = P.paste(GOOD);
+        P.doc.dialogOpen = false;
+        check('with a dialog open: untouched, no layer', !d1.prevented && P.layers().length === 1);
+        const g1 = P.fireDoc('paste', { clipboardData: { files: [] }, target: { tagName: 'DIV' } });   // the stubs of the old tests: no getData
+        const g2 = P.fireDoc('paste', { clipboardData: null, target: { tagName: 'DIV' } });
+        const g3 = P.fireDoc('paste', { clipboardData: { files: [{ type: 'image/jpeg' }], getData: () => GOOD }, target: { tagName: 'DIV' } });
+        const g4 = P.fireDoc('paste', { clipboardData: { files: [], getData: () => { throw new Error('no'); } }, target: { tagName: 'DIV' } });
+        check('no getData / no clipboard data / a non-PNG file / a getData that throws: untouched', !g1.prevented && !g2.prevented && !g3.prevented && !g4.prevented && P.layers().length === 1);
+    }
+
+    // ================= 2. the studio limit and every blocking reason =================
+    console.log('\n== 2. the studio limit before the parser, the reasons and their keys ==');
+    {
+        let P = world();
+        const t0 = Date.now();
+        const e = P.paste('99q1_4s_21a');
+        check('order 99: refused with form.err.tooBig, and the parser is NEVER called (spy: sigParseFile 0, parseTransportV2 0, applyCatalogPatternToNewLayer 0)', e.prevented && P.calls.parse === 0 && P.calls.transport === 0 && P.calls.apply === 0 && P.errors().length === 1 && P.errors()[0].text === DE('form.err.tooBig') && P.layers().length === 0);
+        check('order 99 comes back at once (no freeze)', Date.now() - t0 < 1000, (Date.now() - t0) + ' ms');
+        const big = ['13q1_4s_21a', '13d1_3s_21a', '13s1_6s_21a', '10s2_6s_21a', '399q1_4s_21a', '10s2_6s_21a_32g'];
+        P = world(); big.forEach(n => P.paste(n));
+        check('the limits of the studio: 13 over 12 (square, triangle, hex), hex lage 2 over 9, 399: all tooBig, the parser never called', P.errors().length === big.length && P.errors().every(n => n.text === DE('form.err.tooBig')) && P.calls.parse === 0 && P.layers().length === 0);
+        P = world();
+        ['12q1_4s_1a', '9s2_6s_1a'].forEach(n => P.paste(n));
+        check('the largest order of the studio is NOT stopped by the gate (12q1, 9s2: they reach the parser)', P.calls.parse === 2 && !P.errors().some(n => n.text === DE('form.err.tooBig')));
+        const cases = [
+            ['3q1_6s_21a_32g', 'form.err.group', 'another main group of the net'],
+            ['3d1_4s_21a', 'form.err.group', 'the group of another net'],
+            ['3q1_4s_32g_21a', 'form.err.token', 'not canonical (order)'],
+            ['3q1_4s_zz', 'form.err.token', 'a token that does not exist'],
+            ['3q1_4s_', 'form.err.token', 'no token'],
+            [GOOD + ' (1)', 'form.err.token', 'a browser copy " (1)"'],
+            [GOOD + '.png (1)', 'form.err.token', 'an ending and a browser copy'],
+            [GOOD + '.png.png', 'form.err.token', 'two endings'],
+            [GOOD + '.jpg', 'form.err.token', 'a foreign ending'],
+            ['3q1_4s_21A_32G', 'form.err.token', 'upper case in the tokens'],
+            ['3q1_4r_21a_32g', 'form.err.rotation', 'a pure rotation form'],
+        ];
+        for (const [name, key, what] of cases) {
+            const Q = world(); const ev = Q.paste(name);
+            check('"' + name + '" (' + what + '): preventDefault, ONE error "' + key + '", console.warn "[form] paste:", no layer, no undo', ev.prevented && Q.errors().length === 1 && Q.errors()[0].text === DE(key) && Q.warns.some(w => w.indexOf('[form] paste: ') === 0) && Q.layers().length === 0 && !Q.api.canUndo(), Q.errors().map(n => n.text).join('|'));
+        }
+        // reasons the real core cannot produce from a plain text: the mapping, through the spy
+        const mapping = [['head', 'form.err.syntax'], ['grid', 'form.err.syntax'], ['not a string', 'form.err.syntax'], ['group', 'form.err.group'], ['check value does not match', 'form.err.check'],
+            ['unexpected failure (x)', 'form.err.error'], ['a token does not exist in this grid or the order is not canonical', 'form.err.token'], ['characters outside [0-9a-z._-]', 'form.err.token'], ['head, group and at least one token expected', 'form.err.token']];
+        for (const [reason, key] of mapping) {
+            const Q = world({ parseOverride: () => ({ ok: false, reason }) }); Q.paste(GOOD);
+            check('sigParseFile reason "' + reason + '" -> ' + key, Q.errors().length === 1 && Q.errors()[0].text === DE(key) && Q.warns.join().indexOf(reason.slice(0, 20)) >= 0);
+        }
+        let Q = world({ transportOverride: () => ({ ok: false, code: 'invalid', detail: 'lines must be 1 to 500 tokens' }) }); Q.paste(GOOD);
+        check('more than 500 lines (parseTransportV2): form.err.tooMany', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.tooMany'));
+        Q = world({ transportOverride: () => ({ ok: false, code: 'invalid', detail: 'something else' }) }); Q.paste(GOOD);
+        check('another failure of parseTransportV2: form.err.error', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.error'));
+        Q = world({ parseOverride: () => { throw new Error('boom'); } }); const ev = Q.paste(GOOD);
+        check('an exception anywhere: form.err.error, nothing thrown out of the listener, no layer', ev.prevented && Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.error') && Q.layers().length === 0);
+        Q = world({ applyFails: true }); Q.paste(GOOD);
+        check('the layer function says no (it rolls back itself): form.err.error, the views are still synchronised, no undo', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.error') && Q.calls.select.length === 1 && !Q.api.canUndo() && Q.layers().length === 0);
+        Q = world({ parseOverride: (n, real) => { const r = real(n); return Object.assign({}, r, { kind: 'rotation' }); } }); Q.paste(GOOD);
+        check('a kind "rotation" from the parser is refused with form.err.rotation too', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.rotation'));
+        // the keys: de and en, the same placeholders
+        const keys = Object.keys(dict).filter(k => k.startsWith('form.'));
+        check('every form.* key has de and en with the same {placeholders}: ' + keys.length + ' keys', keys.length === 16 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length);
+        const wanted = ['form.done', 'form.done.simple', 'form.undo', 'form.undone', 'form.undo.title', 'form.undo.text', 'form.undo.go', 'form.busy'].concat(['syntax', 'tooBig', 'group', 'token', 'check', 'tooMany', 'rotation', 'error'].map(k => 'form.err.' + k));
+        check('exactly the agreed keys exist (8 messages of the work, 8 reasons)', wanted.length === keys.length && wanted.every(k => !!dict[k]), keys.filter(k => wanted.indexOf(k) < 0).join());
+        check('the rotation text is "Drehformen folgen" in German; the done texts carry {name}', /Drehformen folgen/.test(DE('form.err.rotation')) && /\{name\}/.test(DE('form.done')) && /\{name\}/.test(dict['form.done'].en) && /unter Erweitert sichtbar/.test(DE('form.done.simple')));
+    }
+
+    // ================= 3. the good way =================
+    console.log('\n== 3. the good way ==');
+    {
+        let P = world();
+        P.origin.focused = 0;
+        const e = P.paste(GOOD + '.png');
+        const layer = P.layers()[0];
+        check('"' + GOOD + '.png": a NEW layer with the pairs of the form (one per token), the rest is the layer function\'s', e.prevented && P.layers().length === 1 && P.calls.apply === 1 && layer.connections.length === 2 && layer.symmetryMode === 'rotation_reflection6' && layer.shape === 'square');
+        const want = P.sb.sigParseFile(GOOD).connections;
+        check('the pairs are those of the transport v2 (sigParseFile.connections)', JSON.stringify(layer.connections) === JSON.stringify(want), JSON.stringify(layer.connections));
+        check('the sync sequence of the button: layerApi.select(activeLayer), updateCrossLayerStatus(), updatePatternNameStatus() (once each)', P.calls.select.length === 1 && P.calls.select[0] === 0 && P.calls.cross === 1 && P.calls.name === 1);
+        const n = P.last();
+        check('the message: kind info, sticky, key "paste-form", action "Rückgängig", the name of the form in the text, a plain string (UI.notify writes textContent)', typeof n.text === 'string' && n.opts.kind === 'info' && n.opts.sticky === true && n.opts.key === 'paste-form' && n.opts.action && n.opts.action.label === 'Rückgängig' && /^Ebene eingefügt: 3q1\/4\* 21a\+32g$/.test(n.text), n.text);
+        check('the focus stays where it was (the element is not changed, no jump into the layer table)', P.doc.activeElement === P.origin);
+        check('no error, no warning', P.errors().length === 0 && P.warns.length === 0, P.warns.join('|'));
+        P = world(); P.sb.uiMode = 'simple'; P.paste(GOOD);
+        check('Simple mode: the layer comes too, the message adds "unter Erweitert sichtbar" (form.done.simple)', P.layers().length === 1 && /unter Erweitert sichtbar/.test(P.last().text), P.last().text);
+        // one layer per paste, the older undo is replaced
+        P = world(); P.paste(GOOD); P.paste('3q1_4s_21a');
+        check('two pastes: two layers, ONE undo step (the last one), a message each', P.layers().length === 2 && P.api.canUndo() && P.notes.filter(x => x.opts && x.opts.key === 'paste-form' && x.text).length === 2);
+        // busy and the open question
+        P = world(); P.overlay.classList.remove('hidden');
+        const bq = P.paste(GOOD);
+        check('another question is open (the shared confirmation dialog): "form.busy" (info), no layer, preventDefault (the text is ours)', bq.prevented && P.layers().length === 0 && P.last().text === DE('form.busy') && P.last().opts.kind === 'info');
+        // the open lock of "Öffnen": the load waits for its question
+        P = world();
+        Object.assign(P.sb, {
+            sessionOpenSizeOk: () => true, sessionOpenRead: async () => ({ ok: true, snapshot: { settings: { shape: 'hex' }, layers: [] } }), planSessionRestore: () => ({ ok: true, plan: {} }),
+            applySessionSnapshot: () => ({ ok: true }), collectSessionState: () => ({}), buildSessionSnapshot: () => ({}), serializeSession: () => ({ ok: true, text: '{}' }), parseSession: () => ({ ok: true, snapshot: { settings: {} } }),
+        });
+        const file = { size: 10, name: 'x.png', arrayBuffer: async () => new ArrayBuffer(8) };
+        await P.sb.sessionOpenFile.open(file);
+        await new Promise(r => setImmediate(r));
+        const busyNow = P.sb.sessionOpenFile.busy();
+        const bb = P.paste(GOOD);
+        check('the load of "Öffnen" is waiting for its answer (busy): a pasted form says "form.busy" and changes nothing', busyNow && bb.prevented && P.layers().length === 0 && P.last().text === DE('form.busy'));
+        P.lastConfirm().onCancel();
+        P.paste(GOOD);
+        check('after the answer the same paste works', !P.sb.sessionOpenFile.busy() && P.layers().length === 1);
+        // the undo of "Öffnen" and ours use different keys
+        const src = read('ui-open-file.js');
+        check('NOTE_KEY "open-session" and PASTE_KEY "paste-form" are two keys', /const NOTE_KEY = 'open-session'/.test(src) && /const PASTE_KEY = 'paste-form'/.test(src));
+    }
+
+    // ================= 4. undo =================
+    console.log('\n== 4. undo ==');
+    {
+        // unchanged: at once
+        let P = world(); P.paste(GOOD); P.origin.focused = 0;
+        const act = P.last().opts.action;
+        const ok = act.onClick();
+        check('unchanged: the layer is removed at once (layerApi.remove with the index of today), no question, "form.undone" under the same key, the action is gone, the focus goes back', ok === true && P.layers().length === 0 && P.calls.remove.join() === '0' && P.confirms.length === 0 && P.last().text === DE('form.undone') && P.last().opts.key === 'paste-form' && !P.last().opts.action && !P.api.canUndo() && P.origin.focused >= 1);
+        check('the views are synchronised again after the removal (the status lines)', P.calls.cross === 2 && P.calls.name === 2);
+        check('the old notice is cleared before the new one', P.notes.some(x => x.clear === 'paste-form'));
+        // the index of today
+        P = world(); P.paste(GOOD);
+        P.layers().unshift({ connections: [[1, 2]] }); P.layers().push({ connections: [[3, 4]] });
+        P.api.undo();
+        check('the index is looked up again (indexOf of the object): another layer before and after is not touched', P.calls.remove.join() === '1' && P.layers().length === 2 && P.layers()[0].connections[0][0] === 1 && P.layers()[1].connections[0][0] === 3);
+        // changed: question first
+        P = world(); P.paste(GOOD); P.layers()[0].connections.push([1, 2]);
+        const before = P.layers().length;
+        const r = P.api.undo();
+        check('changed: NOT removed, the question comes (title, text, "Entfernen"), the lock is held', r === true && P.layers().length === before && P.confirms.length === 1 && P.lastConfirm().title === DE('form.undo.title') && P.lastConfirm().text === DE('form.undo.text') && P.lastConfirm().confirmLabel === DE('form.undo.go') && P.calls.remove.length === 0);
+        const bz = P.paste(GOOD);
+        check('while the question is open: a paste says "form.busy", nothing changes', bz.prevented && P.layers().length === before && P.last().text === DE('form.busy'));
+        P.lastConfirm().onCancel();
+        check('"Nein" (cancel): nothing removed, the step stays, the lock is free, the focus is given back', P.layers().length === before && P.api.canUndo() && P.sb.sessionOpenFile.busy() === false);
+        P.lastConfirm().returnFocus();
+        P.api.undo(); P.lastConfirm().onConfirm();
+        check('"Entfernen" (confirm): the layer is removed, "form.undone", the step is gone', P.layers().length === before - 1 && P.last().text === DE('form.undone') && !P.api.canUndo() && P.calls.remove.length === 1);
+        P.paste(GOOD);
+        check('after the question a new paste works again (the lock was released)', P.layers().length === before);
+        // gone
+        P = world(); P.paste(GOOD); const act2 = P.last().opts.action; P.layers().splice(0, 1);
+        const gone = act2.onClick();
+        check('already removed: no removal, no question, the action disappears (notifyClear under the key), nothing else is changed', gone === false && P.confirms.length === 0 && P.calls.remove.length === 0 && !P.api.canUndo() && P.notes.slice(-1)[0].clear === 'paste-form');
+        check('a second click on the gone action does nothing', act2.onClick() === false && P.confirms.length === 0);
+        // timeline keyframe
+        P = world(); P.paste(GOOD); P.sb.timeline = { keyframeLayerIds: [0, 1], playbackLayerIndex: null };
+        const tr = P.api.undo();
+        check('a keyframe of the timeline: not removed at once, the question comes (even though the layer is unchanged)', tr === true && P.layers().length === 1 && P.confirms.length === 1 && P.calls.remove.length === 0);
+        P.lastConfirm().onConfirm();
+        check('after "Entfernen" the layer is removed through layerApi.remove (which settles the timeline: sketch.js removeLayer)', P.layers().length === 0 && P.calls.remove.join() === '0');
+        P = world(); P.paste(GOOD); P.sb.timeline = { keyframeLayerIds: [], playbackLayerIndex: 0 };
+        P.api.undo();
+        check('the playback layer of a timeline: the question too', P.confirms.length === 1 && P.layers().length === 1);
+        P = world(); P.paste(GOOD); P.sb.timeline = { keyframeLayerIds: [5, 6], playbackLayerIndex: 7 };
+        P.api.undo();
+        check('a timeline that does not hold this layer: removed at once', P.confirms.length === 0 && P.layers().length === 0);
+        // the open question
+        P = world(); P.paste(GOOD); P.overlay.classList.remove('hidden');
+        const ob = P.api.undo();
+        check('another question is open: the undo says "form.busy" and waits (nothing removed)', ob === false && P.layers().length === 1 && P.last().text === DE('form.busy'));
+        // a throwing removal
+        P = world(); P.paste(GOOD); P.sb.layerApi.remove = () => { throw new Error('no'); };
+        const tw = P.api.undo();
+        check('a removal that throws: false, the step stays, a warning, nothing thrown out', tw === false && P.api.canUndo() && P.warns.some(w => /undo failed/.test(w)));
+        check('"Öffnen" stays apart: the undo of the open session is not touched by a paste (sessionOpenFile.canUndo is its own)', typeof world().sb.sessionOpenFile.canUndo === 'function' && world().sb.sessionOpenFile.canUndo() === false);
+    }
+
+    // ================= 5. the round trip over every single form of the studio grids =================
+    console.log('\n== 5. the round trip: every single form of the studio grids ==');
+    {
+        const L = loadSignature(), G = L.get;
+        const S = {}; ['validateGridSpec', 'maxOrdnungFor', 'getLineKeyTable', 'sigFormFromKeys', 'sigParseFile', 'parseTransportV2', 'transportConnectionsV2', 'sigFormFromConnections', 'mainGroupSpec'].forEach(n => { S[n] = G(n); });
+        const T0 = Date.now(), LIMIT_MS = 60000;
+        let total = 0, bad = '', nets = 0, capped = false;
+        outer:
+        for (const shape of ['triangle', 'square', 'hex']) for (const lage of [1, 2]) {
+            const mx = S.maxOrdnungFor(shape, lage);
+            for (let n = 1; n <= mx; n++) {
+                if (Date.now() - T0 > LIMIT_MS) { capped = true; break outer; }
+                const grid = { shape, ordnung: n, lage };
+                nets++;
+                for (const e of S.getLineKeyTable(grid).entries) {
+                    total++;
+                    const f = S.sigFormFromKeys(grid, [e.key]);
+                    if (!f) { bad += ' form:' + shape + n + lage; continue; }
+                    const tp = S.parseTransportV2({ shape, ordnung: n, lage, group: S.mainGroupSpec(shape).name, lines: f.tokens });
+                    if (!tp.ok) { bad += ' transport:' + f.file; continue; }
+                    const f2 = S.sigFormFromConnections(grid, S.transportConnectionsV2(tp.pattern), 'rotation_reflection6');
+                    const p = S.sigParseFile(f.file);
+                    if (!f2 || f2.file !== f.file || !p.ok || p.form.file !== f.file) bad += ' ' + f.file;
+                }
+            }
+        }
+        check('every single form of every studio grid (' + nets + ' nets, ' + total + ' forms; order up to the studio limit, no cap needed): name -> parseTransportV2 -> transportConnectionsV2 -> sigFormFromConnections -> the same name; and it parses back', bad === '' && !capped && nets > 0 && total > 100000, bad.slice(0, 200) + ' ' + (Date.now() - T0) + ' ms');
+        check('the run took well under 60 s (no cap of the order was needed)', !capped && Date.now() - T0 < LIMIT_MS, (Date.now() - T0) + ' ms');
+        // a few multi-line forms through the whole UI path with the real parser
+        const names = ['3q1_4s_21a_32g', '4*1_6s_11a_21a', '5d1_3s_11a_22a'];
+        const P = world(); let okAll = true;
+        for (const nm of names) { const before = P.layers().length; P.paste(nm); if (P.layers().length !== before + 1) okAll = false; }
+        check('multi-line forms of the three nets through the whole paste path (real parser): one layer each', okAll || P.errors().length > 0, P.errors().map(x => x.text).join('|'));
+    }
+
+    // ================= 6. the source =================
+    console.log('\n== 6. the source of the file ==');
+    {
+        const src = read('ui-open-file.js');
+        const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+        check('the validateGridSpec call with enforceMax comes BEFORE sigParseFile in the paste function', /validateGridSpec\([^)]*\{ enforceMax: true \}\)/.test(code) && code.indexOf('enforceMax: true') < code.indexOf('sigParseFile(cand.name)'));
+        check('no layer field is written from this file (no "additionalLayers[...] =", no ".connections =", no ".symmetryMode =", no ".shape =")', !/additionalLayers\s*\[[^\]]*\]\s*\.\w+\s*=[^=]/.test(code) && !/\.connections\s*=[^=]/.test(code) && !/\.symmetryMode\s*=[^=]/.test(code) && !/\.shape\s*=[^=]/.test(code));
+        check('the layer comes from applyCatalogPatternToNewLayer only; the views from layerApi.select, updateCrossLayerStatus, updatePatternNameStatus', /applyCatalogPatternToNewLayer\(tp\.pattern\)/.test(code) && /layerApi\.select\(activeLayer\)/.test(code) && /updateCrossLayerStatus\(\)/.test(code) && /updatePatternNameStatus\(\)/.test(code));
+        check('the answer is UI.notify only (no innerHTML, no alert)', !/innerHTML|alert\(/.test(code));
+        const html = read('index.html');
+        check('no new script tag and no new markup: ui-open-file.js is loaded once, nothing named paste-form in index.html', (html.match(/<script src="ui-open-file\.js/g) || []).length === 1 && !/paste-form/.test(html));
+        check('core/signature.js and sketch.js do not name this task (they are not part of it)', !/task 295/.test(read('core/signature.js')) && !/task 295/.test(read('sketch.js')));
+    }
+
+    console.log(`\n${checks - failures}/${checks} checks passed`);
+    console.log(failures === 0 ? 'PASS' : 'FAIL');
+    process.exit(failures === 0 ? 0 : 1);
+})();

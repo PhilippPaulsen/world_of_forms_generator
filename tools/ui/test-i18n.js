@@ -272,6 +272,14 @@ T('phone-labels', () => {
     check('every label of ui-phone-config.js uses a key from the list above (sub-tabs: subtab.<id>; sheets: layers.more / timeline.more; names: phone.tools / phone.subtabs)', Object.keys(cfg.subtabs).every(k => cfg.subtabs[k].i18n === 'subtab.' + k) && cfg.sheets.layer.i18n === 'layers.more' && cfg.sheets.timeline.i18n === 'timeline.more' && cfg.names.tools.i18n === 'phone.tools' && cfg.names.subtabs.i18n === 'phone.subtabs');
 });
 
+console.log('== the form paste texts (task 295, P3e-1) ==');
+T('form-paste', () => {
+    const fk = keys.filter(k => k.startsWith('form.'));
+    const want = ['form.done', 'form.done.simple', 'form.undo', 'form.undone', 'form.undo.title', 'form.undo.text', 'form.undo.go', 'form.busy'].concat(['syntax', 'tooBig', 'group', 'token', 'check', 'tooMany', 'rotation', 'error'].map(k => 'form.err.' + k));
+    check('the 16 keys form.* exist in de and en, with the same {placeholders}, and no other form.* key', fk.length === want.length && want.every(k => DICT[k] && DICT[k].de && DICT[k].en && (DICT[k].de.match(/\{\w+\}/g) || []).sort().join() === (DICT[k].en.match(/\{\w+\}/g) || []).sort().join()), fk.filter(k => want.indexOf(k) < 0).join());
+    check('form.done and form.done.simple carry {name}; the simple text says "unter Erweitert sichtbar" / "visible under Advanced"; form.err.rotation says "Drehformen folgen"', /\{name\}/.test(DICT['form.done'].de) && /\{name\}/.test(DICT['form.done.simple'].en) && /unter Erweitert sichtbar/.test(DICT['form.done.simple'].de) && /visible under Advanced/.test(DICT['form.done.simple'].en) && /Drehformen folgen/.test(DICT['form.err.rotation'].de));
+});
+
 console.log('== the Morph status texts (morph stage f1) ==');
 T('morph-status', () => {
     const codes = ['needsTwoKeyframes', 'shapeMismatch', 'lineCountMismatch', 'parameterMismatch', 'alignmentFailed', 'renderError', 'netActive', 'netFacesNeedField', 'bilinearStatic'];
