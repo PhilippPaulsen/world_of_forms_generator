@@ -165,7 +165,7 @@ console.log('\n== 4. scope ==');
 {
     const r = cp.spawnSync('git', ['diff', '--name-only', '25fead3a'], { cwd: ROOT, encoding: 'utf8' });
     const files = (r.stdout || '').split('\n').filter(Boolean);
-    check('against 25fead3a: sketch.js, core/export.js, core/faces.js, core/facecolor.js, core/forms.js, core/orbits.js, test-phone-config.js, output-pins.json are untouched', r.status === 0 && !files.some(f => ['sketch.js', 'core/export.js', 'core/faces.js', 'core/facecolor.js', 'core/forms.js', 'core/orbits.js', 'tools/ui/test-phone-config.js', 'tools/presets/output-pins.json'].includes(f)) && !files.some(f => /^tools\/ui\/baseline-/.test(f)), files.join());
+    check('against 25fead3a (task 296: sketch.js left out, changed on purpose at six approved places): core/export.js, core/faces.js, core/facecolor.js, core/forms.js, core/orbits.js, test-phone-config.js, output-pins.json are untouched', r.status === 0 && !files.some(f => ['core/export.js', 'core/faces.js', 'core/facecolor.js', 'core/forms.js', 'core/orbits.js', 'tools/ui/test-phone-config.js', 'tools/presets/output-pins.json'].includes(f)) && !files.some(f => /^tools\/ui\/baseline-/.test(f)), files.join());
 }
 console.log(`\n${checks - failures}/${checks} checks passed`);
 console.log(failures === 0 ? 'PASS' : 'FAIL');

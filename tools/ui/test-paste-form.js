@@ -59,7 +59,7 @@ function world(o) {
     sb.applyCatalogPatternToNewLayer = pattern => {
         calls.apply++;
         if (o.applyFails) return false;
-        const conns = sb.transportConnectionsV2(pattern);
+        const conns = Array.isArray(pattern.connections) ? pattern.connections.map(c => [c[0], c[1]]) : sb.transportConnectionsV2(pattern);   // the line of resolveCatalogPatternConnections (sketch.js, task 296)
         sb.additionalLayers.push({ connections: conns, shape: pattern.shape, symmetryMode: pattern.symmetryMode, enabled: true });
         sb.activeLayer = sb.additionalLayers.length - 1;
         return true;
@@ -96,7 +96,7 @@ const DE = k => dict[k].de;
         check('longer than 512 characters: ignored', cand(GOOD + '_' + '2'.repeat(520)) === null && cand(GOOD + '2'.repeat(512 - GOOD.length)) !== null);
         check('prose, JSON, a session text, a URL, empty text, a number, non-strings: ignored', ['Hallo Welt', '{"version":2}', '{"a":"3q1_4s_21a"}', 'https://x.de/3q1_4s_21a', '', '   ', '12', 'q1_4s_21a', '0q1_4s_21a', '3x1_4s_21a', '3q3_4s_21a', '3q1_5s_21a', '3q1_4x_21a', '3q1_4s21a'].every(t => cand(t) === null) && cand(null) === null && cand(undefined) === null && cand(12) === null);
         check('the head allows 1 to 3 digits (order 99 and 399 pass the gate: the studio limit is the next step), 4 digits do not', cand('99q1_4s_21a') !== null && cand('399q1_4s_21a') !== null && cand('1000q1_4s_21a') === null);
-        check('a rotation head is a candidate (it is refused with its own message later)', cand('3q1_4r_21a_32g') && cand('3q1_4r_21a_32g').rotation === true);
+        check('a rotation head is a candidate (task 296: it is built as a rotation layer)', cand('3q1_4r_21a_32g') && cand('3q1_4r_21a_32g').rotation === true);
         // the listener
         const e1 = P.paste(GOOD);
         check('paste of a form name: preventDefault, a layer comes', e1.prevented && P.layers().length === 1);
@@ -141,7 +141,6 @@ const DE = k => dict[k].de;
             [GOOD + '.png.png', 'form.err.token', 'two endings'],
             [GOOD + '.jpg', 'form.err.token', 'a foreign ending'],
             ['3q1_4s_21A_32G', 'form.err.token', 'upper case in the tokens'],
-            ['3q1_4r_21a_32g', 'form.err.rotation', 'a pure rotation form'],
         ];
         for (const [name, key, what] of cases) {
             const Q = world(); const ev = Q.paste(name);
@@ -162,14 +161,14 @@ const DE = k => dict[k].de;
         check('an exception anywhere: form.err.error, nothing thrown out of the listener, no layer', ev.prevented && Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.error') && Q.layers().length === 0);
         Q = world({ applyFails: true }); Q.paste(GOOD);
         check('the layer function says no (it rolls back itself): form.err.error, the views are still synchronised, no undo', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.error') && Q.calls.select.length === 1 && !Q.api.canUndo() && Q.layers().length === 0);
-        Q = world({ parseOverride: (n, real) => { const r = real(n); return Object.assign({}, r, { kind: 'rotation' }); } }); Q.paste(GOOD);
-        check('a kind "rotation" from the parser is refused with form.err.rotation too', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.rotation'));
+        Q = world({ parseOverride: (n, real) => { const r = real(n); return Object.assign({}, r, { kind: 'strange' }); } }); Q.paste(GOOD);
+        check('a kind that is neither main nor rotation from the parser: form.err.error, no layer', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.error') && Q.layers().length === 0);
         // the keys: de and en, the same placeholders
         const keys = Object.keys(dict).filter(k => k.startsWith('form.'));
-        check('every form.* key has de and en with the same {placeholders}: ' + keys.length + ' keys', keys.length === 16 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length);
-        const wanted = ['form.done', 'form.done.simple', 'form.undo', 'form.undone', 'form.undo.title', 'form.undo.text', 'form.undo.go', 'form.busy'].concat(['syntax', 'tooBig', 'group', 'token', 'check', 'tooMany', 'rotation', 'error'].map(k => 'form.err.' + k));
-        check('exactly the agreed keys exist (8 messages of the work, 8 reasons)', wanted.length === keys.length && wanted.every(k => !!dict[k]), keys.filter(k => wanted.indexOf(k) < 0).join());
-        check('the rotation text is "Drehformen folgen" in German; the done texts carry {name}', /Drehformen folgen/.test(DE('form.err.rotation')) && /\{name\}/.test(DE('form.done')) && /\{name\}/.test(dict['form.done'].en) && /unter Erweitert sichtbar/.test(DE('form.done.simple')));
+        check('every form.* key has de and en with the same {placeholders}: ' + keys.length + ' keys', keys.length === 15 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length);
+        const wanted = ['form.done', 'form.done.simple', 'form.undo', 'form.undone', 'form.undo.title', 'form.undo.text', 'form.undo.go', 'form.busy'].concat(['syntax', 'tooBig', 'group', 'token', 'check', 'tooMany', 'error'].map(k => 'form.err.' + k));
+        check('exactly the agreed keys exist (8 messages of the work, 7 reasons; form.err.rotation is gone since task 296)', wanted.length === keys.length && wanted.every(k => !!dict[k]), keys.filter(k => wanted.indexOf(k) < 0).join());
+        check('form.err.rotation is gone; the done texts carry {name}', !dict['form.err.rotation'] && /\{name\}/.test(DE('form.done')) && /\{name\}/.test(dict['form.done'].en) && /unter Erweitert sichtbar/.test(DE('form.done.simple')));
     }
 
     // ================= 3. the good way =================
@@ -316,11 +315,105 @@ const DE = k => dict[k].de;
         const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
         check('the validateGridSpec call with enforceMax comes BEFORE sigParseFile in the paste function', /validateGridSpec\([^)]*\{ enforceMax: true \}\)/.test(code) && code.indexOf('enforceMax: true') < code.indexOf('sigParseFile(cand.name)'));
         check('no layer field is written from this file (no "additionalLayers[...] =", no ".connections =", no ".symmetryMode =", no ".shape =")', !/additionalLayers\s*\[[^\]]*\]\s*\.\w+\s*=[^=]/.test(code) && !/\.connections\s*=[^=]/.test(code) && !/\.symmetryMode\s*=[^=]/.test(code) && !/\.shape\s*=[^=]/.test(code));
-        check('the layer comes from applyCatalogPatternToNewLayer only; the views from layerApi.select, updateCrossLayerStatus, updatePatternNameStatus', /applyCatalogPatternToNewLayer\(tp\.pattern\)/.test(code) && /layerApi\.select\(activeLayer\)/.test(code) && /updateCrossLayerStatus\(\)/.test(code) && /updatePatternNameStatus\(\)/.test(code));
+        check('the layer comes from applyCatalogPatternToNewLayer only; the views from layerApi.select, updateCrossLayerStatus, updatePatternNameStatus', /applyCatalogPatternToNewLayer\(pattern\)/.test(code) && /layerApi\.select\(activeLayer\)/.test(code) && /updateCrossLayerStatus\(\)/.test(code) && /updatePatternNameStatus\(\)/.test(code));
         check('the answer is UI.notify only (no innerHTML, no alert)', !/innerHTML|alert\(/.test(code));
         const html = read('index.html');
         check('no new script tag and no new markup: ui-open-file.js is loaded once, nothing named paste-form in index.html', (html.match(/<script src="ui-open-file\.js/g) || []).length === 1 && !/paste-form/.test(html));
         check('core/signature.js and sketch.js do not name this task (they are not part of it)', !/task 295/.test(read('core/signature.js')) && !/task 295/.test(read('sketch.js')));
+    }
+
+    // ================= 7. task 296 (P3e-2): pure rotation forms =================
+    console.log('\n== 7. rotation forms: pairs of sigParseFile, symmetryMode rotation6 ==');
+    {
+        const L = loadSignature(), G = L.get;
+        const S = {}; ['maxOrdnungFor', '_sigRotTable', 'sigFormFromRotationLines', 'sigParseFile', 'sigFormFromConnections', 'transportConnectionsV2'].forEach(n => { S[n] = G(n); });
+        // (a) a rotation form through the paste path: the pattern the layer function gets
+        let P = world(); const RN = '2q1_4r_23g';
+        const e = P.paste(RN);
+        const layer = P.layers()[0], pr = S.sigParseFile(RN);
+        check('a rotation form is pasted as a layer: preventDefault, no error, ONE layer, symmetryMode rotation6, shape square, the pairs of sigParseFile', e.prevented && P.errors().length === 0 && P.layers().length === 1 && layer.symmetryMode === 'rotation6' && layer.shape === 'square' && JSON.stringify(layer.connections) === JSON.stringify(pr.connections), P.errors().map(x => x.text).join('|'));
+        check('the sigParseFile spy ran once, parseTransportV2 NOT (a rotation form has no transport tokens); the views are synchronised; the undo is offered', P.calls.parse === 1 && P.calls.transport === 0 && P.calls.select.length === 1 && P.calls.cross === 1 && P.api.canUndo() && P.last().opts.key === 'paste-form');
+        const back = S.sigFormFromConnections({ shape: 'square', ordnung: 2, lage: 1 }, layer.connections, layer.symmetryMode);
+        check('the layer\'s pairs and mode give the same name again (sigFormFromConnections with rotation6)', back && back.file === RN, back && back.file);
+        const eq = P.paste('3q1_4r_21a_32g'); const eq2 = P.paste('2s1_6r_32e.png');
+        check('the studio limit and the group still come first: order 99 rotation -> tooBig (parser never called), wrong group for the net -> form.err.group', (Q => { Q.paste('99q1_4r_21a'); Q.paste('3q1_6r_21a'); return Q.errors().length === 2 && Q.errors()[0].text === DE('form.err.tooBig') && Q.errors()[1].text === DE('form.err.group') && Q.calls.parse === 0; })(world()));
+        check('a hex rotation form with an ending is pasted too', P.layers().length >= 1 && P.layers().some(l => l.shape === 'hex' && l.symmetryMode === 'rotation6'), P.errors().map(x => x.text).join('|'));
+        // (b) a rotation form that the parser refuses (a token that does not exist) says form.err.token, not the old text
+        const Q = world(); Q.paste('2q1_4r_zz');
+        check('a rotation form with an unknown token: form.err.token, no layer', Q.errors().length === 1 && Q.errors()[0].text === DE('form.err.token') && Q.layers().length === 0);
+        // (c) the handedness: the 8 known deviations of the transport path (order 1 to 2, lage 1, 49 single forms)
+        const known = ['2q1_4r_23g', '2s1_6r_23a', '2s1_6r_32e', '2s1_6r_32i', '2s1_6r_42c', '2s1_6r_42g', '2s1_6r_43e', '2s1_6r_43i'];
+        let tot = 0; const devT = [], devP = [];
+        for (const shape of ['triangle', 'square', 'hex']) for (let n = 1; n <= 2; n++) {
+            const grid = { shape, ordnung: n, lage: 1 }, rt = S._sigRotTable(grid);
+            for (const rec of rt.byFile.values()) {
+                const f = S.sigFormFromRotationLines(grid, [{ key: rec.key, h: rec.h }]); if (!f) continue; tot++;
+                const viaT = S.sigFormFromConnections(grid, S.transportConnectionsV2({ spec: grid, shape, keys: [rec.key] }), 'rotation6');
+                if (!viaT || viaT.file !== f.file) devT.push(f.file);
+                const Q2 = world(); Q2.paste(f.file);
+                const l2 = Q2.layers()[0], viaP = l2 && S.sigFormFromConnections(grid, l2.connections, l2.symmetryMode);
+                if (!viaP || viaP.file !== f.file) devP.push(f.file);
+            }
+        }
+        check('measured as in plan 294: 49 single rotation forms of order 1 to 2 (lage 1), the transport path is wrong for exactly the 8 known ones (the reason for the line in sketch.js)', tot === 49 && devT.join() === known.join(), tot + ' / ' + devT.join());
+        check('the paste path is right for all 49, the 8 known ones included (the layer\'s pairs name the pasted form)', devP.length === 0, devP.join());
+        P = world();
+        const hands = known.map(k => { const Q3 = world(); Q3.paste(k); const l = Q3.layers()[0]; return l ? JSON.stringify(l.connections) === JSON.stringify(S.sigParseFile(k).connections) : false; });
+        check('the 8 known cases: the layer holds exactly the pairs of sigParseFile (not the representative of the transport path)', hands.every(Boolean));
+        // (d) the round trip over EVERY single rotation form of the studio grids: name -> sigParseFile.connections -> sigFormFromConnections(rotation6) -> the same name
+        const T0 = Date.now(); let total = 0, bad = '', nets = 0, capped = false;
+        outer:
+        for (const shape of ['triangle', 'square', 'hex']) for (const lage of [1, 2]) {
+            const mx = S.maxOrdnungFor(shape, lage);
+            for (let n = 1; n <= mx; n++) {
+                if (Date.now() - T0 > 60000) { capped = true; break outer; }
+                const grid = { shape, ordnung: n, lage }; nets++;
+                for (const rec of S._sigRotTable(grid).byFile.values()) {
+                    const f = S.sigFormFromRotationLines(grid, [{ key: rec.key, h: rec.h }]); if (!f) continue; total++;
+                    const p = S.sigParseFile(f.file), f2 = p.ok && S.sigFormFromConnections(grid, p.connections, 'rotation6');
+                    if (!p.ok || p.kind !== 'rotation' || !f2 || f2.file !== f.file) bad += ' ' + f.file;
+                }
+            }
+        }
+        check('every single rotation form of every studio grid (' + nets + ' nets, ' + total + ' forms): name -> sigParseFile.connections -> sigFormFromConnections(rotation6) -> the same name', bad === '' && !capped && total > 1000, bad.slice(0, 200) + ' ' + total + ' ' + (Date.now() - T0) + ' ms');
+    }
+
+    // ================= 8. task 296: formPaste.tryText (the button "Paste Pattern") =================
+    console.log('\n== 8. formPaste.tryText ==');
+    {
+        let P = world();
+        const r1 = P.api.tryText(GOOD);
+        check('tryText of a form name: true, ONE layer, the undo is offered', r1 === true && P.layers().length === 1 && P.api.canUndo());
+        check('tryText of a rotation form: true, a layer with rotation6', (Q => Q.api.tryText('2q1_4r_23g') === true && Q.layers().length === 1 && Q.layers()[0].symmetryMode === 'rotation6')(world()));
+        const Q = world(); const rj = Q.api.tryText('{"version":2,"grid":{}}'), rp = Q.api.tryText('Das ist normaler Text mit 3q1 darin'), re = Q.api.tryText(''), rn = Q.api.tryText(null), ru = Q.api.tryText(undefined);
+        check('JSON, prose, empty text, null, undefined: false, no message, no layer, nothing touched', rj === false && rp === false && re === false && rn === false && ru === false && Q.notes.length === 0 && Q.layers().length === 0 && Q.calls.parse === 0);
+        const Q4 = world(); const rt = Q4.api.tryText('99q1_4s_21a'), rz = Q4.api.tryText('3q1_4s_zz');
+        check('a form name that is refused (studio limit, unknown token): still true (the error message is the form\'s own: the button adds none), no layer', rt === true && rz === true && Q4.errors().length === 2 && Q4.layers().length === 0);
+        const Q5 = world({ applyFails: true }); check('a form whose layer cannot be built: true with form.err.error', Q5.api.tryText(GOOD) === true && Q5.errors().length === 1 && Q5.errors()[0].text === DE('form.err.error'));
+        const Q6 = world(); Q6.overlay.classList.remove('hidden'); check('a question is open: true with form.busy (not a second message from the button)', Q6.api.tryText(GOOD) === true && Q6.last().text === DE('form.busy') && Q6.layers().length === 0);
+        // no preventDefault object, field or dialog rule applies to the button: it is a click, not a paste event
+        const Q7 = world(); Q7.doc.dialogOpen = true; check('tryText has no field or dialog rule of its own (the global paste listener has them)', Q7.api.tryText(GOOD) === true && Q7.layers().length === 1);
+    }
+
+    // ================= 9. task 296: sketch.js, the six approved places (static) =================
+    console.log('\n== 9. sketch.js: the two lines and the four messages ==');
+    {
+        const sk = read('sketch.js');
+        const keys = ['unavailable', 'denied', 'invalid', 'failed'];
+        const texts = {
+            unavailable: "'Clipboard access is not available in this browser/context.'",
+            denied: "\"Clipboard permission denied - check your browser's site settings.\"",
+            invalid: "'Clipboard does not contain a valid copied pattern.'",
+            failed: "'Failed to load the copied pattern - see console for details.'",
+        };
+        check('each of the four messages uses window.UI && UI.t ? UI.t(\'paste.err.<key>\') : <the old English text>', keys.every(k => sk.indexOf("window.UI && UI.t ? UI.t('paste.err." + k + "') : " + texts[k]) >= 0 || sk.indexOf("(window.UI && UI.t ? UI.t('paste.err." + k + "') : " + texts[k] + ")") >= 0));
+        check('the four keys exist once each in sketch.js and in the dictionary (de and en)', keys.every(k => sk.split("'paste.err." + k + "'").length === 2 && dict['paste.err.' + k] && dict['paste.err.' + k].de && dict['paste.err.' + k].en));
+        check('the display way is unchanged: every one of the four goes through say(\'paste\', ..., \'error\')', keys.every(k => new RegExp("say\\('paste', [^\\n]*paste\\.err\\." + k + "[^\\n]*, 'error'\\);").test(sk)));
+        check('the catalog rejection text is still the first choice of the invalid case (catalogRejectionText)', /catalogTransportRejection \? catalogRejectionText\(catalogTransportRejection\) : \(window\.UI && UI\.t \? UI\.t\('paste\.err\.invalid'\)/.test(sk));
+        check('line 1: resolveCatalogPatternConnections takes pattern.connections when it is an array, else transportConnectionsV2(pattern)', sk.indexOf("return Array.isArray(pattern.connections) ? pattern.connections.map(c => [c[0], c[1]]) : transportConnectionsV2(pattern);") > 0);
+        const at = sk.indexOf('if (window.formPaste && window.formPaste.tryText(text)) return;');
+        check('line 2: tryText comes once, after the clipboard read and BEFORE parseClipboardCatalogPattern(text) in the button', at > 0 && sk.split('window.formPaste.tryText(text)').length === 2 && at < sk.indexOf('const pattern = parseClipboardCatalogPattern(text);', at) && at > sk.indexOf('text = await navigator.clipboard.readText();'));
+        check('the button disables itself before and re-enables in finally (the early return of tryText goes through it)', /pastePatternBtn\.elt\.disabled = true;\s*try \{[\s\S]*?window\.formPaste\.tryText[\s\S]*?\} finally \{\s*pastePatternBtn\.elt\.disabled = false;/.test(sk));
     }
 
     console.log(`\n${checks - failures}/${checks} checks passed`);

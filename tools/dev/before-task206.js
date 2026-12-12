@@ -34,7 +34,7 @@ const HUNKS = {
 function beforeTask206(text, file) {
     const hunks = HUNKS[file];
     if (!hunks) return text;
-    let t = text;
+    let t = require('./before-task296.js')(text, file);   // task 296: its hunks are removed first (before-task296.js), so the task-206 pairs below meet the text they were made from
     for (const h of hunks) {
         const n = t.split(h.a).length - 1;
         if (n !== 1) throw new Error('beforeTask206: a task-206 hunk of ' + file + ' is found ' + n + ' times (expected once): ' + JSON.stringify(h.a.slice(0, 80)));
