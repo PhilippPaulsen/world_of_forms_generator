@@ -52,6 +52,10 @@ function world() {
     vm.createContext(sb);
     for (const f of ['core/forms.js', 'core/symmetry.js', 'core/orbits.js', 'core/catalog.js', 'core/signature.js', 'core/export.js']) vm.runInContext(read(f), sb, { filename: f });
     vm.runInContext("let exportName = ''; let connections = []; let additionalLayers = []; let symmetryMode = 'rotation_reflection6'; let altNetSeed = null; let baseNetTransform = null; let currentShape = 'square'; let nodeCount = 4; let gridSpec = { shape: 'square', ordnung: 3, lage: 1 }; let netTransformNow = () => baseNetTransform;", sb);
+    // task 299: the name field asks window.formGate (the REAL one of ui-open-file.js) before the parser; the page loads ui-open-file.js before ui-export.js
+    sb.document.addEventListener = () => {}; sb.document.querySelector = () => null;
+    sb.window.UI = { t: (k, p) => i18n.t(k, p), notify() { return {}; }, notifyClear() {} };
+    vm.runInContext(read('ui-open-file.js'), sb, { filename: 'ui-open-file.js' });
     vm.runInContext(read('ui-export.js'), sb, { filename: 'ui-export.js' });
     const run = s => vm.runInContext(s, sb), btn = els['export-name-from-pattern'], note = els['export-signature-note'], explain = els['export-signature-explain'], more = els['export-signature-more'], input = els['export-name'];
     const pairFor = (grid, token) => run(`(() => { const t = getLineKeyTable(${JSON.stringify(grid)}); return pairForLineKey(t, parseLineKey(${JSON.stringify(token)})); })()`);
