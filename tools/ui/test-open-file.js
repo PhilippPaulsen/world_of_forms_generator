@@ -6,7 +6,8 @@
  *   3. every failure changes nothing and says its own message (de and en, no file name), onFailure never touches the autosave session, resyncFailed flushes and reloads;
  *   4. undo: one step, restores the text (also after a change with the second question), one load at a time;
  *   5. the entrances: drop (types "Files"), paste (a PNG, not in a field, not with a dialog open), the button and the hidden input; Simple mode;
- *   6. the source of the file.
+ *   6. the source of the file;
+ *   7. task 286 (P3d-3): the timeline position of the chunk "WorldOfForms.view": set after a load, stopped, hooks called; missing / invalid view; undo; a failed apply sets nothing.
  *   node tools/ui/test-open-file.js
  */
 'use strict';
@@ -98,8 +99,8 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         check('ui-open-file.js loads after ui-i18n.js, ui.js, ui-timeline.js and ui-session-open.js (it needs UI.notify, UI.t, timelineConfirm)', ord('ui-i18n.js', 'ui.js', 'ui-timeline.js', 'ui-open-file.js') && ord('ui-session-open.js', 'ui-open-file.js'));
         check('test-glossary\'s order is intact: core/glossary.js before core/export.js; sketch.js still before the ui scripts', ord('core/glossary.js', 'core/export.js') && ord('sketch.js', 'ui-i18n.js'));
         check('only index.html loads the two new scripts', !gal.includes('ui-open-file.js') && !harm.includes('ui-open-file.js') && !gal.includes('ui-session-open.js') && !harm.includes('ui-session-open.js') && html.includes('ui-open-file.js') && html.includes('ui-session-open.js'));
-        const count = h => (h.match(/\?v=20270131lader/g) || []).length;
-        check('one new cache name 20270131lader (larger than 20270130open): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270130open')) && '20270131lader' > '20270130open');
+        const count = h => (h.match(/\?v=20270201chunk/g) || []).length;
+        check('one new cache name 20270201chunk (larger than 20270131lader): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270131lader')) && '20270201chunk' > '20270131lader');
         const keys = Object.keys(dict).filter(k => k.startsWith('open.'));
         check('every open.* key has de and en, with the same {placeholders}', keys.length >= 30 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length + ' keys');
         const css = read('style.css');
@@ -421,6 +422,62 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         await flushMicro(); await flushMicro(); await flushMicro();
         P3.lastConfirm().onConfirm();
         check('Simple mode: a drop loads, uiMode stays "simple"; the button is data-level="advanced" (hidden by ui-mode.js)', t.get('uiMode') === 'simple' && norm(P3.text()) === norm(srcT) && /id="btn-open-session"[^>]*data-level="advanced"/.test(read('index.html')));
+    }
+
+    // ================= 7. task 286 (P3d-3): the timeline position =================
+    console.log('\n== 7. the timeline position (view chunk) ==');
+    {
+        const VK = 'WorldOfForms.view';
+        const viewChunk = (text, o) => chunk('iTXt', Buffer.concat([Buffer.from(VK, 'latin1'), Buffer.from([0, (o && o.flag) || 0, 0, 0, 0]), Buffer.from(text, 'utf8')]));
+        const withView = (text, vtext, flag) => { const p = sessionPng(text, flag === undefined ? 1 : flag); const at = 8 + IHDR.length; const sessLen = p.length - at - IDAT.length - IEND.length; return Buffer.concat([p.subarray(0, at + sessLen), viewChunk(vtext), IDAT, IEND]); };
+        const mkTl = () => { const c = S.newCtx(); S.layeredAltNet(c); return c; };   // 2000 + 3500 ms
+        const srcT = srcText(mkTl());
+        const spy = P => { const calls = []; P.hooks.timeline = () => calls.push('timeline@' + P.T.run('timeline ? timeline.elapsedMs : null')); P.hooks.finish = () => calls.push('finish@' + P.T.run('timeline ? timeline.elapsedMs : null')); return calls; };
+        const el = P => P.T.run('timeline ? [timeline.elapsedMs, timeline.playing] : null');
+        // a good view
+        let P = page({ world: mkTl() }); let calls = spy(P);
+        await P.api.open(fileOf(withView(srcT, '{"v":1,"timelineMs":2750}'))); P.lastConfirm().onConfirm();
+        check('a load with a view chunk: timeline.elapsedMs is 2750, the timeline stands stopped', el(P)[0] === 2750 && el(P)[1] === false, JSON.stringify(el(P)));
+        check('the timeline hook and the finish hook ran AFTER the position was set (the last two calls see 2750), none before the question', calls.length >= 2 && calls.slice(-2).join() === 'timeline@2750,finish@2750' && P.errors().length === 0, calls.join());
+        check('the session itself is the file\'s (the position is no part of the session text)', norm(P.text()) === norm(srcT) && P.lastNote().text === 'Sitzung geladen.');
+        check('no warning on the good way', P.warns.length === 0, P.warns.join(' | '));
+        // undo
+        P.api.undo();
+        check('Rückgängig: the old state from the text snapshot, the position is at the start (0): documented, the snapshot holds no clock', el(P)[0] === 0 && el(P)[1] === false, JSON.stringify(el(P)));
+        // cancel: nothing set
+        P = page({ world: mkTl() }); calls = spy(P);
+        await P.api.open(fileOf(withView(srcT, '{"v":1,"timelineMs":2750}')));
+        check('before the answer nothing is set and no hook runs (the target\'s own position, 777 from the scenario, is untouched)', el(P)[0] === 777 && calls.length === 0);
+        P.lastConfirm().onCancel();
+        check('Cancel: the position stays (777), no hook ran', el(P)[0] === 777 && calls.length === 0);
+        // no view chunk: as before
+        P = page({ world: mkTl() }); calls = spy(P);
+        await P.api.open(fileOf(sessionPng(srcT, 1))); P.lastConfirm().onConfirm();
+        check('a PNG without a view chunk (task 266): loads as before, the timeline is at 0, the hooks ran once each (the apply)', el(P)[0] === 0 && calls.join() === 'timeline@0,finish@0' && P.warns.length === 0 && P.errors().length === 0, calls.join());
+        // an invalid view: a warning, the load goes on
+        for (const [label, vt] of [['too large', '{"v":1,"timelineMs":5501}'], ['wrong version', '{"v":2,"timelineMs":100}'], ['not JSON', 'xx']]) {
+            P = page({ world: mkTl() }); calls = spy(P);
+            await P.api.open(fileOf(withView(srcT, vt))); P.lastConfirm().onConfirm();
+            check(`an invalid view (${label}): the session loads, the position stays 0, one console warning, no error notice`, norm(P.text()) === norm(srcT) && el(P)[0] === 0 && P.errors().length === 0 && P.warns.filter(w => /view chunk/.test(w)).length === 1 && P.lastNote().text === 'Sitzung geladen.', P.warns.join(' | '));
+        }
+        // a session without a timeline never gets a position
+        {
+            const noTl = mkWorld('hex', 4), noT = srcText(noTl);
+            P = page({ world: mkWorld('square', 3) });
+            await P.api.open(fileOf(withView(noT, '{"v":1,"timelineMs":100}'))); P.lastConfirm().onConfirm();
+            check('a view chunk on a session without a timeline: ignored (warning), the load is the file\'s, no timeline appears', norm(P.text()) === norm(noT) && P.T.run('timeline') === null && P.warns.filter(w => /view chunk/.test(w)).length === 1);
+        }
+        // a failed apply sets nothing
+        P = page({ world: mkWorld('square', 3) });
+        P.hooks.net = () => { throw new Error('boom'); };
+        const before = P.text();
+        await P.api.open(fileOf(withView(srcT, '{"v":1,"timelineMs":2750}'))); P.lastConfirm().onConfirm();
+        check('the apply fails and rolls back: no position is set, the old state stays, an error is said', P.text() === before && P.T.run('timeline') === null && P.errors().length === 1);
+        // a throwing hook while the position is set: the load still counts as done
+        P = page({ world: mkTl() });
+        let n = 0; P.hooks.finish = () => { n++; if (n === 2) throw new Error('late'); };
+        await P.api.open(fileOf(withView(srcT, '{"v":1,"timelineMs":2750}'))); P.lastConfirm().onConfirm();
+        check('a hook that throws when the position is set does not undo the load: "Sitzung geladen.", a console warning', P.lastNote().text === 'Sitzung geladen.' && el(P)[0] === 2750 && P.warns.some(w => /timeline position/.test(w)), P.warns.join(' | '));
     }
 
     // ================= 6. the source =================

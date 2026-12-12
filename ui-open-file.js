@@ -11,6 +11,8 @@
  *   size (file.size) -> bytes -> sessionOpenRead -> planSessionRestore -> the old state as TEXT (undo) -> the question (timelineConfirm, always) -> on "Laden": the download dialog closes, the
  *   snapshot's settings.uiMode and settings.exportName become the person's own (the snapshot is the validated COPY, never the parsed object), planSessionRestore again, applySessionSnapshot with an
  *   onFailure that only warns (the startup path files the autosave session in the quarantine: never here), resyncFailed -> the writer flushes and the page loads once more (as the startup path does).
+ * Task 286 (P3d-3): r.view (the position of ui-session-open.js) is set after a successful apply only: timeline.elapsedMs, stopped, then the hooks timeline() and finish(); an undo (applyText) passes no view, so it
+ * comes back at the start of the timeline (the text snapshot holds no clock).
  * UNDO: one step, in memory, lost by a reload (deliberately: no second sessionStorage key). The notice "Sitzung geladen." carries the action "Rückgängig"; if the work differs from what the load
  * produced (compared as session text with uiMode, name and savedAt left out) a second question asks first. No keyboard shortcut (Strg/Cmd+Z means #btn-undo, the last line).
  * Messages: keys open.* of ui-i18n.js, kind "error", textContent only (UI.notify), never the file name, never a detail of the file; the details go to console.warn.
@@ -78,7 +80,18 @@
         if (o && o.classList && !o.classList.contains('hidden')) o.classList.add('hidden');
     }
     // the validated snapshot (a copy) -> applied with the person's own uiMode and name. -> { ok: true } | { ok: false, code, info }
-    function applyValidated(snapshot) {
+    // task 286 (P3d-3): the timeline position of the PNG, set after a successful apply: the clock is stopped, the hooks redraw (applyTimelineFrame, then the finish hook). Never throws.
+    function setTimelineView(view) {
+        try {
+            if (!view || typeof timeline === 'undefined' || !timeline || typeof timeline.elapsedMs !== 'number') return;
+            if (!(view.timelineMs >= 0 && view.timelineMs <= timeline.segmentDurationsMs.reduce(function (a, b) { return a + b; }, 0))) return;
+            timeline.elapsedMs = view.timelineMs; timeline.playing = false;
+            const h = root.sessionUi;
+            if (h && typeof h.timeline === 'function') h.timeline();
+            if (h && typeof h.finish === 'function') h.finish();   // its redraw shows the frame (a plain redraw() call is not allowed in this file)
+        } catch (e) { warn('the timeline position could not be set'); }
+    }
+    function applyValidated(snapshot, view) {
         const planned = planSessionRestore(snapshot, liveCanvas());
         if (!planned.ok) return { ok: false, code: planned.code, info: planned };
         snapshot.settings.uiMode = typeof uiMode !== 'undefined' ? uiMode : snapshot.settings.uiMode;
@@ -86,7 +99,7 @@
         const applied = applySessionSnapshot(snapshot, planned.plan, root.sessionUi, {
             onFailure: function (error, info) { warn('apply-failed: ' + info.step + ': ' + info.detail); },   // NEVER the quarantine: the autosave session is the person's own work
         });
-        if (applied.ok) return { ok: true };
+        if (applied.ok) { if (view) setTimelineView(view); return { ok: true }; }
         if (applied.resyncFailed) {   // the globals are back, the controls could not be set: flush the (old) state and load the page again, as the startup does
             try { if (root.sessionWriter) root.sessionWriter.flush(); } catch (e) { /* the reload happens anyway */ }
             try { root.location.reload(); } catch (e) { /* no reload possible */ }
@@ -147,6 +160,7 @@
             try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { return fail('error', { detail: 'the file could not be read' }); }
             const r = await sessionOpenRead(bytes, { name: file.name, size: file.size });
             if (!r.ok) return fail(r.code, r);
+            if (r.warnings && r.warnings.length) warn('the view chunk is not valid and is ignored (' + r.warnings.join(', ') + ')');
             const planned = planSessionRestore(r.snapshot, liveCanvas());
             if (!planned.ok) return fail(planned.code, planned);
             const oldText = snapshotText(false);
@@ -162,7 +176,7 @@
                     confirmed = true;
                     try {
                         closeDownloadDialogs();
-                        const done = applyValidated(r.snapshot);
+                        const done = applyValidated(r.snapshot, r.view);
                         if (done.ok) afterLoad(canUndo ? oldText : null); else fail(done.code, done.info);
                     } catch (e) { fail('apply-failed', { detail: e && e.message }); }
                     release(origin);

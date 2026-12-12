@@ -21,10 +21,15 @@
  *   7 flag 0: UTF-8 with fatal decoding. flag 1: DecompressionStream('deflate') (that is zlib), read piece by piece, cancelled as soon as more than
  *     SESSION_OPEN_MAX_BYTES_OUT (3 x SESSION_MAX_CHARS) bytes came out - a decompression bomb costs a few MiB, not the bomb's size   'session-too-large' / 'chunk-corrupt' / 'no-inflate'
  *   8 parseSession(text): too long, not JSON, invalid, foreign schema                    'session-too-large' / 'invalid' / 'foreign-schema'
+ * Task 286 (P3d-3): a successful result also carries `view` and `warnings`. view = { timelineMs } from the FIRST iTXt "WorldOfForms.view" (flag 0, {"v":1,"timelineMs":n}), or null. A missing chunk is no
+ *   failure (view null, no warning). An invalid one (CRC, layout, flag, not UTF-8, not JSON, v !== 1, timelineMs not finite, or outside 0..the sum of the loaded timeline's segment durations, or no timeline
+ *   in the session) gives view null and the warning 'view-invalid' in `warnings`; it never stops the load and never changes the session result.
  * 'error' = anything unexpected (the detail is a short English reason, for the console, not for the person).
  * The codes are the rows of the error table of plan 268 (section 2); the texts (i18n) come with P3d-2.
  */
 var SESSION_OPEN_KEY = 'WorldOfForms.session';
+var SESSION_OPEN_VIEW_KEY = 'WorldOfForms.view';                                 // task 286 (P3d-3): the timeline position, an optional second chunk
+var SESSION_OPEN_VIEW_MAX = 256;                                                 // a view chunk longer than this is not ours
 var SESSION_OPEN_MAX_BYTES = 64 * 1024 * 1024;                                   // the largest file that is read at all
 var SESSION_OPEN_MAX_BYTES_OUT = 3 * (typeof SESSION_MAX_CHARS === 'number' ? SESSION_MAX_CHARS : 2 * 1024 * 1024);   // UTF-8 needs up to 3 bytes per UTF-16 unit; parseSession checks the characters afterwards
 
@@ -47,8 +52,8 @@ var _SO_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
 
 // The chunk heads of the whole file -> { ok: true, chunk: { at, length } | null } | the failure. `chunk` = the first iTXt with our keyword (at = the offset of its length field).
 function _soScan(b) {
-    let p = 8, first = true, sawEnd = false, chosen = null;
-    const key = SESSION_OPEN_KEY;
+    let p = 8, first = true, sawEnd = false, chosen = null, view = null;
+    const key = SESSION_OPEN_KEY, vkey = SESSION_OPEN_VIEW_KEY;
     while (p < b.length) {
         if (p + 12 > b.length) return _soFail('chunk-corrupt', 'truncated chunk head at ' + p);
         const length = _soU32(b, p), type = _soType(b, p + 4);
@@ -60,11 +65,41 @@ function _soScan(b) {
             for (let i = 0; same && i < key.length; i++) if (b[p + 8 + i] !== key.charCodeAt(i)) same = false;
             if (same) chosen = { at: p, length: length };
         }
+        if (type === 'iTXt' && view === null && length > vkey.length) {
+            let sameV = b[p + 8 + vkey.length] === 0;
+            for (let i = 0; sameV && i < vkey.length; i++) if (b[p + 8 + i] !== vkey.charCodeAt(i)) sameV = false;
+            if (sameV) view = { at: p, length: length };
+        }
         p += 12 + length;
         if (type === 'IEND') { sawEnd = true; break; }   // bytes behind IEND are ignored
     }
     if (!sawEnd) return _soFail('chunk-corrupt', 'no IEND (the file is cut off)');
-    return { ok: true, chunk: chosen };
+    return { ok: true, chunk: chosen, view: view };
+}
+
+// task 286: the view chunk -> { timelineMs } or null (invalid). `view` = { at, length } from _soScan, `timeline` = the loaded snapshot's timeline (or null). Never throws.
+function _soReadView(b, view, timeline) {
+    try {
+        const at = view.at, len = view.length, data = at + 8, end = data + len;
+        if (len > SESSION_OPEN_VIEW_MAX) return null;
+        if (_soCrc32(b, at + 4, end) !== _soU32(b, end)) return null;
+        let p = data + SESSION_OPEN_VIEW_KEY.length + 1;
+        if (p + 2 > end) return null;
+        const flag = b[p], method = b[p + 1];
+        p += 2;
+        if (flag !== 0 || method !== 0) return null;
+        for (let k = 0; k < 2; k++) {
+            while (p < end && b[p] !== 0) p++;
+            if (p >= end) return null;
+            p++;
+        }
+        const o = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(p, end)));
+        if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 1 || typeof o.timelineMs !== 'number' || !isFinite(o.timelineMs)) return null;
+        if (!timeline || !Array.isArray(timeline.segmentDurationsMs)) return null;
+        const total = timeline.segmentDurationsMs.reduce(function (x, y) { return x + y; }, 0);
+        if (!(o.timelineMs >= 0 && o.timelineMs <= total)) return null;
+        return { timelineMs: o.timelineMs };
+    } catch (e) { return null; }
 }
 
 // zlib stream -> Uint8Array, or a failure; stops reading when more than `cap` bytes came out
@@ -139,7 +174,12 @@ async function sessionOpenRead(bytes, opts) {
 
         if (typeof parseSession !== 'function') return _soFail('error', 'core/session.js is not loaded');
         const parsed = parseSession(text);
-        if (parsed.ok) return { ok: true, text: text, snapshot: parsed.snapshot, flag: flag };
+        if (parsed.ok) {
+            let view = null;
+            const warnings = [];
+            if (scan.view) { view = _soReadView(bytes, scan.view, parsed.snapshot.timeline); if (!view) warnings.push('view-invalid'); }
+            return { ok: true, text: text, snapshot: parsed.snapshot, flag: flag, view: view, warnings: warnings };
+        }
         if (parsed.code === 'too-large') return _soFail('session-too-large', parsed.detail, { parseCode: parsed.code });
         if (parsed.code === 'schema-version' || parsed.code === 'trail-key-version') {
             let found = null;   // only on this path: the number the file carries, so the caller can say "newer" or "older"
