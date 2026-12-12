@@ -1419,6 +1419,19 @@ html[data-tab="farbe"] #btn-gallery { display: none; }
   .dialog-content .restart-actions button:hover { background: var(--hover-bg); }
 }
 
+/* task 290: the tabs "Bild | Animation" of the Download dialog (a segmented control, ui-export.js) and the two panels; no html.ph rule: the buttons already get --target from the phone and coarse rules, 44px here */
+.dialog-content .export-tabs { display: flex; gap: 0; margin: 4px 0 12px; }
+.dialog-content .export-tabs[hidden], .dialog-content .export-panel[hidden] { display: none; }
+.dialog-content .export-tabs .format-btn { flex: 1; min-height: 44px; margin-top: 0; border-radius: 0; }
+.dialog-content .export-tabs .format-btn + .format-btn { margin-left: -1px; }
+.dialog-content .export-tabs .format-btn:first-child { border-radius: 4px 0 0 4px; }
+.dialog-content .export-tabs .format-btn:last-child { border-radius: 0 4px 4px 0; }
+.dialog-content .export-tabs .format-btn[aria-selected="true"] { background: var(--text); color: var(--background); }
+.dialog-content .export-tabs .format-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.dialog-content #export-panel-anim .export-anim { margin-top: 0; padding-top: 0; border-top: none; }   /* the panel is under the tab bar: the rule and the gap that set the block off from the buttons above are not needed */
+/* task 290: a dialog never gets taller than the window (the Download dialog was 1019px high on a 1280 x 800 window and began above it); the content scrolls inside. html.ph has its own rule further down (the screen height --ph-h) */
+.dialog-content { box-sizing: border-box; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+
 /* === The animation export block in the Download dialog (task 116; index.html #export-anim, sketch.js animExport*()) ===================================================================
    A column inside .dialog-content: no html.ph rule is needed (the dialog scrolls, the buttons, the select and the number field already get the --target size from the phone and the coarse rules). */
 .export-anim { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--text); }

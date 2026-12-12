@@ -91,3 +91,59 @@ function exportSignatureNow() {
   if (overlay) new MutationObserver(function () { if (!overlay.classList.contains('hidden')) { shown = null; render(); } }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
   render();
 })();
+
+/*
+ * Task 290: the tabs "Bild | Animation" of the Download dialog (#export-tabs, #export-panel-image, #export-panel-anim). UI only.
+ *   - The tabs exist only while #export-anim is not hidden (sketch.js alone sets that; here it is only READ and observed) and the mode is not Einfach; otherwise the bar is hidden and the dialog shows the image panel as before.
+ *   - The shown tab is derived: no animation -> image; an animation export running (animExportUi.running, read only) -> animation; else the tab the person chose last. The choice is kept in this page only (a variable:
+ *     not in the session, not in localStorage), and the first one is the image tab.
+ *   - While the export runs the tab Bild is aria-disabled with a reason (UI.setDisabled). If the animation goes away while the focus is in its panel, the focus moves to the tab Bild (or, with no bar, to PNG).
+ *   - Keys: left / right arrow, Home, End move and select (automatic activation); one tab stop: only the shown tab has tabindex 0.
+ */
+(function () {
+  const g = (id) => document.getElementById(id);
+  const overlay = g('export-overlay'), bar = g('export-tabs'), tImg = g('export-tab-image'), tAnim = g('export-tab-anim'), pImg = g('export-panel-image'), pAnim = g('export-panel-anim'), anim = g('export-anim'), run = g('export-anim-run');
+  if (!overlay || !bar || !tImg || !tAnim || !pImg || !pAnim || !anim) return;
+  const tr = (key) => (typeof UI !== 'undefined' && UI.t ? UI.t(key) : key);
+  let chosen = 'image';   // the last tab a person chose: this page only
+  function running() { try { return typeof animExportUi !== 'undefined' && !!animExportUi.running; } catch (e) { return false; } }
+  function available() { return !anim.hidden && document.documentElement.getAttribute('data-mode') !== 'simple'; }
+  function render() {
+    const avail = available(), busy = avail && running();
+    const shown = !avail ? 'image' : (busy ? 'anim' : chosen);
+    const hadFocusInAnim = pAnim.contains(document.activeElement);
+    if (bar.hidden === avail) bar.hidden = !avail;
+    tImg.setAttribute('aria-selected', String(shown === 'image')); tImg.setAttribute('tabindex', shown === 'image' ? '0' : '-1');
+    tAnim.setAttribute('aria-selected', String(shown === 'anim')); tAnim.setAttribute('tabindex', shown === 'anim' ? '0' : '-1');
+    if (pImg.hidden !== (shown !== 'image')) pImg.hidden = shown !== 'image';
+    if (pAnim.hidden !== (shown !== 'anim')) pAnim.hidden = shown !== 'anim';
+    if (typeof UI !== 'undefined' && UI.setDisabled) UI.setDisabled(tImg, busy ? tr('export.tab.busy') : '');
+    else if (busy) tImg.setAttribute('aria-disabled', 'true'); else tImg.removeAttribute('aria-disabled');
+    if (hadFocusInAnim && shown === 'image') { const t = bar.hidden ? g('export-png') : tImg; if (t && t.focus) t.focus(); }
+  }
+  function choose(which, focus) {
+    if (which === 'image' && tImg.getAttribute('aria-disabled') === 'true') return;   // the export keeps the animation tab
+    if (!available()) return;
+    chosen = which; render();
+    if (focus) (which === 'image' ? tImg : tAnim).focus();
+  }
+  tImg.addEventListener('click', function () { choose('image', false); });
+  tAnim.addEventListener('click', function () { choose('anim', false); });
+  bar.addEventListener('keydown', function (e) {
+    const k = e.key;
+    if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+    e.preventDefault();
+    const cur = tAnim.getAttribute('aria-selected') === 'true' ? 'anim' : 'image';
+    const next = k === 'Home' ? 'image' : (k === 'End' ? 'anim' : (cur === 'image' ? 'anim' : 'image'));
+    choose(next, true);
+  });
+  if (typeof MutationObserver !== 'undefined') {
+    const mo = new MutationObserver(render);
+    mo.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+    mo.observe(anim, { attributes: true, attributeFilter: ['hidden'] });   // read only: sketch.js owns it
+    if (run) mo.observe(run, { attributes: true, attributeFilter: ['hidden'] });   // the export starts / ends (sketch.js lock())
+  }
+  document.addEventListener('modechange', render);
+  if (typeof UI !== 'undefined' && UI.onSync) UI.onSync(render);
+  render();
+})();

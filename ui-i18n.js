@@ -478,6 +478,11 @@
     'export.session.done': { de: 'Sitzung eingebettet ({kb} KB).', en: 'Session embedded ({kb} KB).' },
     'export.session.tooBig': { de: 'Die Sitzung ist zu groß und wurde nicht eingebettet.', en: 'The session is too large and was not embedded.' },
     'export.session.failed': { de: 'Die Sitzung konnte nicht eingebettet werden.', en: 'The session could not be embedded.' },
+    // task 290: the tabs of the Download dialog
+    'export.tabs.label': { de: 'Exportart', en: 'Export type' },
+    'export.tab.image': { de: 'Bild', en: 'Image' },
+    'export.tab.anim': { de: 'Animation', en: 'Animation' },
+    'export.tab.busy': { de: 'Der Animationsexport läuft.', en: 'The animation export is running.' },
     'lines.toggle': { de: 'Linien an/aus', en: 'Lines on/off' },
     // task 143: the confirmation of Clear and Reset Color (UI.confirm)
     'confirm.cancel': { de: 'Abbrechen', en: 'Cancel' },
