@@ -4,7 +4,7 @@
  *
  * THREE ENTRANCES, ONE FUNCTION (openFile): the "Öffnen" button of the rail "Mehr" (#btn-open-session with the hidden #open-session-input, Erweitert only: data-level="advanced"),
  * a drop anywhere on the document (only when dataTransfer.types holds "Files"; always preventDefault, or the browser would replace the page by the picture; the hint is the class
- * .open-drop-target on #canvas-container alone) and a paste on the document (only when clipboardData.files holds a PNG, the target is no field and no dialog is open). Drop and paste work
+ * .open-drop-target on #canvas-container alone) and a paste on the document (only when clipboardData.files holds a PNG, the target is no field and no dialog is open; text: task 295, below). Drop and paste work
  * in both modes; only the button is Erweitert. One load at a time (busy), also while the question is open.
  *
  * ORDER (nothing about the work changes before the last step; every failure is a message and the end):
@@ -17,6 +17,15 @@
  * produced (compared as session text with uiMode, name and savedAt left out) a second question asks first. No keyboard shortcut (Strg/Cmd+Z means #btn-undo, the last line).
  * Messages: keys open.* of ui-i18n.js, kind "error", textContent only (UI.notify), never the file name, never a detail of the file; the details go to console.warn.
  * window.sessionOpenFile = { open(file), undo(), canUndo(), busy() } is the seam of the tests and of the browser check.
+ *
+ * Task 295 (P3e-1): the SAME paste listener also takes a FORM NAME (core/signature.js, the file form "3q1_4s_21a_32g") as text and puts it on a NEW LAYER (plan 294).
+ * GATE (pasteFormCandidate): trim, at most 512 characters, at most ONE ending .png / .json / .svg cut off, then the head /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/; a text that does not pass is ignored
+ * without preventDefault (ordinary pasting stays untouched); the field, the open dialog and the busy lock are left alone as for the PNG. From the gate on every failure is a message (keys form.err.*).
+ * STUDIO LIMIT BEFORE THE PARSER: validateGridSpec(spec, { enforceMax: true }) runs BEFORE sigParseFile (core/signature.js lets the order go up to 399: "99q1_4s_21a" would freeze the tab).
+ * Resolution (main group forms only): sigParseFile -> parseTransportV2 -> applyCatalogPatternToNewLayer (sketch.js, called only) -> layerApi.select(activeLayer), updateCrossLayerStatus(), updatePatternNameStatus(),
+ * the sequence of the button "Paste Pattern"; no layer field is written from here. Pure rotation forms (...r_...) are refused here (form.err.rotation; P3e-2).
+ * UNDO: NOTE_KEY 'paste-form' (apart from 'open-session'); the object of the layer and a print of its pairs are kept; the layer is found again by indexOf. Unchanged and no timeline keyframe: removed at once;
+ * changed or a keyframe: the question (timelineConfirm); already gone: the action disappears. window.formPaste = { paste(text), undo(), canUndo() } is the seam of the tests.
  */
 (function (root) {
     'use strict';
@@ -223,6 +232,118 @@
         return true;
     }
 
+    // ---- task 295 (P3e-1): a form name pasted as text -> a new layer -----------------------------------------------------------------------------
+    const PASTE_KEY = 'paste-form';
+    const FORM_EXT = /\.(png|json|svg)$/i;
+    const FORM_HEAD = /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/;
+    const FORM_ERR = { syntax: 'form.err.syntax', tooBig: 'form.err.tooBig', group: 'form.err.group', token: 'form.err.token', check: 'form.err.check', tooMany: 'form.err.tooMany', rotation: 'form.err.rotation', error: 'form.err.error' };
+    let pasteStore = null;   // { layer, print }: ONE step
+    function pasteFormCandidate(raw) {
+        if (typeof raw !== 'string') return null;
+        const s = raw.trim();
+        if (s.length === 0 || s.length > 512) return null;
+        const name = s.replace(FORM_EXT, '');
+        const m = FORM_HEAD.exec(name);
+        if (!m) return null;
+        return { name: name, order: +m[1], shape: m[2] === 'd' ? 'triangle' : m[2] === 'q' ? 'square' : 'hex', lage: +m[3], group: m[4] + '*', rotation: m[5] === 'r' };
+    }
+    function formWarn(msg) { try { console.warn('[form] paste: ' + msg); } catch (e) { /* no console */ } }
+    function formFail(code, detail) {
+        formWarn(code + (detail ? ': ' + String(detail).slice(0, 200) : ''));
+        UI.notify(t(FORM_ERR[code] || FORM_ERR.error), { kind: 'error' });
+        return { ok: false, code: code };
+    }
+    function reasonCode(reason) {   // the reason of sigParseFile -> the code of its message
+        const r = typeof reason === 'string' ? reason : '';
+        if (/^(head|grid|not a string)$/.test(r)) return 'syntax';
+        if (/^group/.test(r)) return 'group';
+        if (/^check value/.test(r)) return 'check';
+        if (/^unexpected/.test(r)) return 'error';
+        return 'token';   // characters outside, too few parts, a token that does not exist, not the canonical spelling ("name (1)" of a browser copy too)
+    }
+    function layerPrint(layer) { try { return JSON.stringify(layer.connections); } catch (e) { return null; } }
+    function formCoreReady() {
+        return typeof validateGridSpec === 'function' && typeof sigParseFile === 'function' && typeof parseTransportV2 === 'function' && typeof mainGroupSpec === 'function'
+            && typeof applyCatalogPatternToNewLayer === 'function' && !!root.layerApi && typeof root.layerApi.select === 'function' && typeof additionalLayers !== 'undefined';
+    }
+    function syncAfterLayer() {
+        try {
+            if (typeof activeLayer !== 'undefined' && root.layerApi && typeof root.layerApi.select === 'function') root.layerApi.select(activeLayer);
+            if (typeof updateCrossLayerStatus === 'function') updateCrossLayerStatus();
+            if (typeof updatePatternNameStatus === 'function') updatePatternNameStatus();
+        } catch (e) { formWarn('the views could not be synchronised: ' + (e && e.message)); }
+    }
+    // cand = the result of pasteFormCandidate. -> { ok, code }
+    function pasteForm(cand) {
+        if (busy || otherQuestionOpen()) { UI.notify(t('form.busy'), { kind: 'info' }); return { ok: false, code: 'busy' }; }
+        const origin = document.activeElement;
+        try {
+            if (!formCoreReady()) return formFail('error', 'the form files are not loaded');
+            // the studio limit FIRST: the parser of the core has no ceiling of its own (order 99 would not come back)
+            const gate = validateGridSpec({ shape: cand.shape, ordnung: cand.order, lage: cand.lage }, { enforceMax: true });
+            if (!gate.ok) return formFail('tooBig', gate.error);
+            if (mainGroupSpec(cand.shape).name !== cand.group) return formFail('group', 'the group does not belong to the net');
+            if (cand.rotation) return formFail('rotation', 'pure rotation form');
+            const r = sigParseFile(cand.name);
+            if (!r.ok) return formFail(reasonCode(r.reason), r.reason);
+            if (r.kind !== 'main') return formFail('rotation', 'kind ' + r.kind);
+            const tp = parseTransportV2({ shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage, group: mainGroupSpec(r.grid.shape).name, lines: r.form.tokens });
+            if (!tp.ok) return formFail(/^lines must be/.test(tp.detail || '') ? 'tooMany' : 'error', tp.detail);
+            const before = additionalLayers.length;
+            const done = applyCatalogPatternToNewLayer(tp.pattern);
+            const layer = done && additionalLayers.length === before + 1 ? additionalLayers[additionalLayers.length - 1] : null;
+            syncAfterLayer();
+            focusBack(origin);
+            if (!layer) return formFail('error', 'the layer could not be built');
+            const simple = typeof uiMode !== 'undefined' && uiMode === 'simple';
+            pasteStore = { layer: layer, print: layerPrint(layer), text: t(simple ? 'form.done.simple' : 'form.done', { name: r.form.display }) };
+            offerUndo();
+            return { ok: true, code: 'done' };
+        } catch (e) {
+            return formFail('error', e && e.message);
+        }
+    }
+    // the notice with the action; a press closes it (ui.js), so every way that keeps the step offers it again
+    function offerUndo() {
+        if (!pasteStore) return;
+        UI.notifyClear(PASTE_KEY);   // ui.js shows a keyed notice that left only after notifyClear(key)
+        UI.notify(pasteStore.text, { key: PASTE_KEY, kind: 'info', sticky: true, action: { label: t('form.undo'), onClick: undoPaste } });
+    }
+    function undoPaste() {
+        if (busy || otherQuestionOpen()) { UI.notify(t('form.busy'), { kind: 'info' }); return false; }
+        const st = pasteStore;
+        if (!st) return false;
+        const find = function () { return typeof additionalLayers !== 'undefined' ? additionalLayers.indexOf(st.layer) : -1; };
+        if (find() < 0) { pasteStore = null; UI.notifyClear(PASTE_KEY); return false; }   // gone already: the action goes too
+        const origin = document.activeElement;
+        function run() {
+            const idx = find();
+            if (idx < 0 || !root.layerApi || typeof root.layerApi.remove !== 'function') { pasteStore = null; UI.notifyClear(PASTE_KEY); return false; }
+            try {
+                root.layerApi.remove(idx);
+                if (typeof updateCrossLayerStatus === 'function') updateCrossLayerStatus();
+                if (typeof updatePatternNameStatus === 'function') updatePatternNameStatus();
+            } catch (e) { formWarn('undo failed: ' + (e && e.message)); offerUndo(); return false; }
+            pasteStore = null;
+            UI.notifyClear(PASTE_KEY);
+            UI.notify(t('form.undone'), { key: PASTE_KEY, kind: 'info' });
+            return true;
+        }
+        const idx0 = find();
+        const keyframe = typeof timeline !== 'undefined' && !!timeline && ((Array.isArray(timeline.keyframeLayerIds) && timeline.keyframeLayerIds.indexOf(idx0) >= 0) || timeline.playbackLayerIndex === idx0);
+        if (!keyframe && layerPrint(st.layer) === st.print) { const ok = run(); focusBack(origin); return ok; }
+        if (typeof root.timelineConfirm !== 'function') { formFail('error', 'no confirmation dialog'); return false; }
+        busy = true;
+        let confirmed = false;
+        root.timelineConfirm({
+            title: t('form.undo.title'), text: t('form.undo.text'), confirmLabel: t('form.undo.go'),
+            onConfirm: function () { confirmed = true; run(); release(origin); },
+            onCancel: function () { if (!confirmed) { release(origin); offerUndo(); } },
+            returnFocus: function () { focusBack(origin); },
+        });
+        return true;
+    }
+
     // ---- the entrances ---------------------------------------------------------------------------------------------------------------------------
     const btn = document.getElementById('btn-open-session');
     if (btn && input) {
@@ -267,15 +388,27 @@
     }
     function dialogOpen() { return !!document.querySelector('.dialog-overlay:not(.hidden)'); }
     document.addEventListener('paste', function (e) {
-        const files = e.clipboardData && e.clipboardData.files;
-        if (!files || !files.length) return;   // text stays untouched
-        let png = null;
-        for (let i = 0; i < files.length && !png; i++) if (files[i] && files[i].type === 'image/png') png = files[i];
-        if (!png) return;
+        const cd = e.clipboardData;
+        const files = cd && cd.files;
+        if (files && files.length) {
+            let png = null;
+            for (let i = 0; i < files.length && !png; i++) if (files[i] && files[i].type === 'image/png') png = files[i];
+            if (!png) return;
+            if (isField(e.target) || dialogOpen()) return;
+            e.preventDefault();
+            openFile(png);
+            return;
+        }
+        if (!cd || typeof cd.getData !== 'function') return;   // task 295: text; the stubs of the old tests have no getData
         if (isField(e.target) || dialogOpen()) return;
+        let text;
+        try { text = cd.getData('text/plain'); } catch (x) { return; }
+        const cand = pasteFormCandidate(text);
+        if (!cand) return;   // anything else is ordinary pasting: untouched
         e.preventDefault();
-        openFile(png);
+        pasteForm(cand);
     });
 
+    root.formPaste = { paste: function (text) { const c = pasteFormCandidate(text); return c ? pasteForm(c) : { ok: false, code: 'ignored' }; }, undo: undoPaste, canUndo: function () { return !!pasteStore; }, candidate: pasteFormCandidate };
     root.sessionOpenFile = { open: openFile, undo: undo, canUndo: function () { return !!undoStore; }, busy: function () { return busy; } };
 })(typeof window !== 'undefined' ? window : globalThis);
