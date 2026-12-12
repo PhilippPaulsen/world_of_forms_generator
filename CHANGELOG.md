@@ -14,6 +14,7 @@ versions follow `vMAJOR.MINOR.PATCH`. The detail per task is in `reports/NNN.md`
 - `vendor/VERSIONS.md`: version, source and SHA-256 of the bundled p5.js. (Task 129)
 
 ### Changed
+- p5 translation download switched off (task 247): one line in `vendor/p5-1.9.0.js` (`FetchResources.read`) so that browsers set to es/ko/zh/hi no longer request `cdn.jsdelivr.net` and p5 no longer waits for it at start-up; p5's console messages stay English. Patch, reason and SHA-256 in `vendor/VERSIONS.md`; new guard `tools/ui/test-p5-no-remote-i18n.js`.
 - Typeface: Suisse Int'l is no longer in the repository (commercial licence, no redistribution in public repos). `style.css` and `color-harmony/ui/tokens.css` declare the faces with URLs under `https://bachmann-paulsen.de/fonts/` (Book, Semibold; Farborgel also Bold and Book Italic), `--font-ui` falls back to `"SuisseIntl Fallback"`, `system-ui`, Helvetica Neue, Arial. Locally and in forks the fallback appears (plus an expected CORS message in the console); on the website Suisse is loaded externally. The six font files were removed from the working tree, `.gitignore` blocks them, `tools/ui/test-no-suisse-fonts.js` guards it. Shared `?v=` marker 20270107font. (Task 130)
 - p5.js 1.9.0 (the same non-minified build as before) is served from `vendor/p5-1.9.0.js`, no longer from jsDelivr. `tools/ui/test-p5-names.js` reads the local tag. (Task 129)
 - Shared `?v=` marker 20270106rela in `index.html`, `gallery.html`, `color-harmony/ui/index.html`. (Task 129)
