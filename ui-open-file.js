@@ -21,6 +21,7 @@
  * Task 295 (P3e-1): the SAME paste listener also takes a FORM NAME (core/signature.js, the file form "3q1_4s_21a_32g") as text and puts it on a NEW LAYER (plan 294).
  * GATE (pasteFormCandidate): trim, at most 512 characters, at most ONE ending .png / .json / .svg cut off, then the head /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/; a text that does not pass is ignored
  * without preventDefault (ordinary pasting stays untouched); the field, the open dialog and the busy lock are left alone as for the PNG. From the gate on every failure is a message (keys form.err.*).
+ * Task 299: window.formGate(text) = head + studio limit, no parsing; the name field of the Download dialog (ui-export.js) asks it before sigParseFile.
  * STUDIO LIMIT BEFORE THE PARSER: validateGridSpec(spec, { enforceMax: true }) runs BEFORE sigParseFile (core/signature.js lets the order go up to 399: "99q1_4s_21a" would freeze the tab).
  * Resolution: sigParseFile -> (main form: parseTransportV2; pure rotation form (...r_...), task 296: symmetryMode 'rotation6' and the pairs of sigParseFile itself) -> applyCatalogPatternToNewLayer (sketch.js, called only) -> layerApi.select(activeLayer), updateCrossLayerStatus(), updatePatternNameStatus(),
  * the sequence of the button "Paste Pattern"; no layer field is written from here. Task 296 (P3e-2): window.formPaste.tryText(text) is the entrance of the button "Paste Pattern" (sketch.js): true = handled as a form (also with an error message), false = anything else.
@@ -415,6 +416,14 @@
         pasteForm(cand);
     });
 
+    // task 299: the gate for every text that might be a file form, WITHOUT parsing: the head, then the studio limit. ui-export.js (name field) asks this before sigParseFile; true = the parser may run
+    function formGate(text) {
+        if (typeof text !== 'string' || typeof validateGridSpec !== 'function') return false;
+        const m = FORM_HEAD.exec(text);
+        if (!m) return false;
+        try { return validateGridSpec({ shape: m[2] === 'd' ? 'triangle' : m[2] === 'q' ? 'square' : 'hex', ordnung: +m[1], lage: +m[3] }, { enforceMax: true }).ok === true; } catch (e) { return false; }
+    }
+    root.formGate = formGate;
     root.formPaste = { tryText: function (text) { const c = pasteFormCandidate(text); if (!c) return false; pasteForm(c); return true; }, paste: function (text) { const c = pasteFormCandidate(text); return c ? pasteForm(c) : { ok: false, code: 'ignored' }; }, undo: undoPaste, canUndo: function () { return !!pasteStore; }, candidate: pasteFormCandidate };
     root.sessionOpenFile = { open: openFile, undo: undo, canUndo: function () { return !!undoStore; }, busy: function () { return busy; } };
 })(typeof window !== 'undefined' ? window : globalThis);

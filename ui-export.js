@@ -73,7 +73,7 @@ function exportSignatureNow() {
     // task 291: the success lines (display name, file name, scope) go into the explanation behind the "?"; the note keeps the reason of a locked button and the stale hint
     if (c.stem) { facts.push(tr('export.sig.display', { name: c.form.display })); facts.push(tr('export.sig.file', { name: c.stem })); facts.push(tr('export.sig.scope')); }
     else lines.push(tr(WHY[c.reason]));
-    const field = typeof exportName === 'string' ? exportName : '', looksLikeForm = field !== '' && sigParseFile(field).ok;
+    const field = typeof exportName === 'string' ? exportName : '', looksLikeForm = field !== '' && typeof window.formGate === 'function' && window.formGate(field) && sigParseFile(field).ok;   // task 299: the studio limit BEFORE the parser (order 99 does not come back); no gate = no file form
     if (looksLikeForm && field !== c.stem) lines.push(tr('export.sig.stale'));
     const text = lines.join('\n');
     if (note.textContent !== text) note.textContent = text;
