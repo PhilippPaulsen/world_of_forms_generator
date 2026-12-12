@@ -62627,7 +62627,7 @@
                   // need to run when we use "partialBundledLanguages" in the init
                   // function.
                   callback(null, fallbackResources[language][namespace]);
-                } else if (languages.includes(language)) {
+                } else if (false && languages.includes(language)) { // WoF task 247: never fetch translations from a CDN
                   // The user's language is included in the list of languages
                   // that we so far added translations for.
                   var url = this.services.interpolator.interpolate(loadPath, {
