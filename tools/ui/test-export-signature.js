@@ -29,7 +29,8 @@ console.log('== 1. markup, keys, loading ==');
     check('index.html loads core/catalog.js and core/signature.js after core/orbits.js and before ui-export.js', order.every(i => i > 0) && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], order.join());
     const cn = require('./cache-name').inspect(), VER = cn.name;   // task 302: name, counts, predecessor live in tools/ui/cache-name.js
     check('one cache name (' + VER + ') in the agreed places, the predecessor nowhere; the two new tags carry it', cn.identical.ok && cn.counts.ok && cn.noPredecessor.ok && cn.larger.ok && html.includes('core/signature.js?v=' + VER) && html.includes('core/catalog.js?v=' + VER), cn.counts.detail);
-    check('gallery.html and the Harmony page do not load signature.js', !gal.includes('core/signature.js') && !harm.includes('core/signature.js'));
+    const galTags = [...gal.matchAll(/<script src="([^"?]+)\?v=/g)].map(m => m[1]), gi = f => galTags.indexOf(f);
+    check('gallery.html loads core/signature.js exactly once, after core/catalog.js and core/tiling.js and before gallery-render.js; the Harmony page does not', galTags.filter(f => f === 'core/signature.js').length === 1 && gi('core/catalog.js') >= 0 && gi('core/catalog.js') < gi('core/signature.js') && gi('core/tiling.js') < gi('core/signature.js') && gi('core/signature.js') < gi('gallery-render.js') && !harm.includes('core/signature.js'), galTags.join());
     const css = read('style.css'), pos = css.indexOf('export-name-from-pattern'), phone = css.indexOf('html.ph');
     check('style.css: the rules of task 259 exist (44 px button, note) and carry no html.ph', pos > 0 && /#export-name-from-pattern \{ min-height: 44px/.test(css) && /export-signature-note \{[^}]*color-secondary/.test(css) && !/export-name-from-pattern[^{]*html\.ph|html\.ph[^{]*export-name-from-pattern|html\.ph[^{]*export-signature/.test(css));
 }

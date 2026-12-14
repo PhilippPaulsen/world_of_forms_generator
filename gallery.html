@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>World of Forms — Pattern Catalog</title>
+  <title>Formorgel — Pattern register</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20270205tor">
+  <link rel="stylesheet" href="style.css?v=20270206reg">
 
   <style>
     /* Same flat black/white design tokens as index.html's own inline
@@ -495,12 +495,86 @@
     #detail-close:hover {
       background: var(--hover-bg);
     }
+
+    /* ===== Task 304: the register view (Formorgel) and the view switch. Everything below is new; the catalog rules above are untouched. ===== */
+    .view-head { width: 100%; max-width: 1100px; box-sizing: border-box; padding: 20px 20px 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 6px; }
+    .site-title { font-size: 22px; }
+    .site-sub { margin: 0; font-size: 13px; opacity: 0.75; }
+    .view-tabs { display: flex; gap: 6px; flex-basis: 100%; margin-top: 6px; }
+    .view-tab { min-height: 44px; min-width: 44px; padding: 0 16px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .view-tab[aria-selected="true"] { background: var(--text); color: var(--background); }
+    .catalog-title { font-size: 18px; margin: 0; }
+    #catalog-view[hidden], #register-view[hidden] { display: none; }
+    .reg-view { width: 100%; max-width: 1100px; box-sizing: border-box; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
+    .reg-view button:focus-visible, .view-tab:focus-visible, .reg-filters summary:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
+    .reg-btn { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .reg-btn[aria-pressed="true"] { background: var(--text); color: var(--background); }
+    .reg-btn:disabled { opacity: 0.4; cursor: default; }
+    .reg-filter-grid { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 8px; }
+    .reg-group { display: flex; flex-direction: column; gap: 4px; }
+    .reg-label { font-size: 11px; font-weight: 600; opacity: 0.75; text-transform: uppercase; letter-spacing: 0.03em; }
+    .reg-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .reg-filters summary { font-size: 13px; font-weight: 600; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+    .reg-status { font-size: 13px; }
+    .reg-pager { display: flex; align-items: center; gap: 12px; }
+    .reg-note { font-size: 12px; opacity: 0.75; margin: 0; }
+    .reg-family { content-visibility: auto; contain-intrinsic-size: auto 220px; margin-bottom: 14px; }
+    .reg-family-head { font-size: 13px; margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--muted-border); }
+    .reg-bays { display: block; }
+    .reg-bays-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .reg-bay-title { font-size: 11px; font-weight: 600; opacity: 0.75; text-transform: uppercase; margin-bottom: 4px; }
+    .reg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+    .reg-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 4px; background: var(--background); color: var(--text); border: 1px solid var(--muted-border); border-radius: 4px; cursor: pointer; font: inherit; }
+    .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: #fff; }
+    .reg-name { font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; text-align: center; }
+    .reg-list:not(.show-mesh) .reg-mesh { display: none; }
+    @media (min-width: 1024px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(144px, 160px)); } .reg-filters summary { display: none; } }
+    @media (min-width: 768px) and (max-width: 1023px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } .reg-filters summary { display: none; } }
+    @media (max-width: 767px) { .reg-tiles { grid-template-columns: repeat(2, 1fr); } .reg-bays-2 { grid-template-columns: 1fr; } .view-head, .reg-view { padding-left: 12px; padding-right: 12px; } }
+    @media (prefers-reduced-motion: reduce) { .reg-view *, .view-head * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
   </style>
 </head>
 <body>
+  <header class="view-head">
+    <h1 class="site-title">Formorgel</h1>
+    <p class="site-sub">Pattern register</p>
+    <div class="view-tabs" role="tablist" aria-label="View">
+      <button type="button" role="tab" id="tab-register" class="view-tab" aria-controls="register-view" aria-selected="true" tabindex="0">Register</button>
+      <button type="button" role="tab" id="tab-catalog" class="view-tab" aria-controls="catalog-view" aria-selected="false" tabindex="-1">Catalog</button>
+    </div>
+  </header>
+
+  <!-- Task 304 (P6a): the register view, the standard view. English only, no translation keys. Built by gallery-register.js (initRegister). -->
+  <div id="register-view" class="reg-view" role="tabpanel" aria-labelledby="tab-register">
+    <details id="reg-filters" class="reg-filters" open>
+      <summary>Filters</summary>
+      <div class="reg-filter-grid">
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-shape">Shape</span><div class="reg-row" id="reg-row-shape" role="group" aria-labelledby="reg-lbl-shape"></div></div>
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-order">Order</span><div class="reg-row" id="reg-row-order" role="group" aria-labelledby="reg-lbl-order"></div></div>
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-lage">Position</span><div class="reg-row" id="reg-row-lage" role="group" aria-labelledby="reg-lbl-lage"></div></div>
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-group">Group</span><div class="reg-row" id="reg-row-group" role="group" aria-labelledby="reg-lbl-group"></div></div>
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-view">Display</span><div class="reg-row" role="group" aria-labelledby="reg-lbl-view"><button type="button" class="reg-btn" id="reg-mesh-toggle" aria-pressed="false">Mesh edge</button></div></div>
+      </div>
+    </details>
+    <div class="reg-status"><span id="reg-net-label"></span> · <span id="reg-count" aria-live="polite"></span></div>
+    <div class="reg-pager">
+      <button type="button" class="reg-btn" id="reg-prev">← Previous</button>
+      <span id="reg-page-info" aria-live="polite"></span>
+      <button type="button" class="reg-btn" id="reg-next">Next →</button>
+    </div>
+    <div id="reg-list" class="reg-list"></div>
+    <div class="reg-pager">
+      <button type="button" class="reg-btn" id="reg-prev-bottom">← Previous</button>
+      <span id="reg-page-info-bottom"></span>
+      <button type="button" class="reg-btn" id="reg-next-bottom">Next →</button>
+    </div>
+    <p class="reg-note">Some forms have more than one spelling.</p>
+  </div>
+
+  <div id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden>
   <div class="page-container">
     <div>
-      <h1>Pattern Catalog</h1>
+      <h2 class="catalog-title">Pattern Catalog</h2>
       <div id="manifest-status">Loading manifest…</div>
     </div>
 
@@ -560,6 +634,7 @@
       <button class="filter-btn" id="next-page-bottom">Next →</button>
     </div>
   </div>
+  </div>
 
   <!-- Detail view (Roadmap 1.11 gallery Phase (c), pass 2): full
        tessellation, rendered on demand when a grid thumbnail is
@@ -597,20 +672,22 @@
        same exposure (no build step, every local script at a fixed URL
        every deploy), so its own scripts need the same protection.
        Bump alongside index.html's whenever any of these files change. -->
-  <script src="core/forms.js?v=20270205tor"></script>
-  <script src="core/orbits.js?v=20270205tor"></script>
-  <script src="core/glossary.js?v=20270205tor"></script>
-  <script src="core/catalog.js?v=20270205tor"></script>
-  <script src="core/symmetry.js?v=20270205tor"></script>
-  <script src="core/curves.js?v=20270205tor"></script>
-  <script src="core/netwarp.js?v=20270205tor"></script>
-  <script src="core/tiling.js?v=20270205tor"></script>
-  <script src="gallery-render.js?v=20270205tor"></script>
+  <script src="core/forms.js?v=20270206reg"></script>
+  <script src="core/orbits.js?v=20270206reg"></script>
+  <script src="core/glossary.js?v=20270206reg"></script>
+  <script src="core/catalog.js?v=20270206reg"></script>
+  <script src="core/symmetry.js?v=20270206reg"></script>
+  <script src="core/curves.js?v=20270206reg"></script>
+  <script src="core/netwarp.js?v=20270206reg"></script>
+  <script src="core/tiling.js?v=20270206reg"></script>
+  <script src="core/signature.js?v=20270206reg"></script>
+  <script src="gallery-render.js?v=20270206reg"></script>
   <!-- Roadmap 1.11 gallery Phase (c), pass 3: the real Node combination-
        enumeration tool, loaded verbatim (not a browser-side rewrite) -
        now dual-environment-safe via the guard added to its own trailing
        module.exports line. -->
-  <script src="tools/gallery/combinations.js?v=20270205tor"></script>
-  <script src="gallery.js?v=20270205tor"></script>
+  <script src="tools/gallery/combinations.js?v=20270206reg"></script>
+  <script src="gallery-register.js?v=20270206reg"></script>
+  <script src="gallery.js?v=20270206reg"></script>
 </body>
 </html>

@@ -821,7 +821,38 @@ function wireDetailView() {
   });
 }
 
+// Task 304: the view switch Register | Catalog (a tablist: arrows, Home, End). It only shows and hides the two panels; the catalog code below does not know about it.
+function showView(which) {
+  const reg = which !== 'catalog';
+  $('register-view').hidden = !reg;
+  $('catalog-view').hidden = reg;
+  for (const [id, on] of [['tab-register', reg], ['tab-catalog', !reg]]) {
+    $(id).setAttribute('aria-selected', on ? 'true' : 'false');
+    $(id).setAttribute('tabindex', on ? '0' : '-1');
+  }
+}
+
+function wireViewTabs() {
+  const tabs = ['tab-register', 'tab-catalog'];
+  tabs.forEach((id, i) => {
+    $(id).addEventListener('click', () => showView(i === 0 ? 'register' : 'catalog'));
+    $(id).addEventListener('keydown', (e) => {
+      let to = -1;
+      if (e.key === 'ArrowRight') to = (i + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') to = (i + tabs.length - 1) % tabs.length;
+      else if (e.key === 'Home') to = 0;
+      else if (e.key === 'End') to = tabs.length - 1;
+      if (to < 0) return;
+      e.preventDefault();
+      showView(to === 0 ? 'register' : 'catalog');
+      $(tabs[to]).focus();
+    });
+  });
+}
+
 function init() {
+  wireViewTabs();
+  initRegister();   // task 304: gallery-register.js (the register view is the standard view)
   wirePagerControls();
   wireDetailView();
   wireComboPagerControls();

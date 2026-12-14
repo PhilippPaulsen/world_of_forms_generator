@@ -86,3 +86,262 @@ function _regBuild(grid) {
 function regMainForms(grid) { return _regBuild(grid).main; }
 function regRotationForms(grid) { return _regBuild(grid).rot; }
 function regFamilies(grid) { return _regBuild(grid).families; }
+
+
+// =====================================================================================================================================================================
+// View (task 304, P6a part 1): the register view of gallery.html. Everything above this line is the data part (task 303) and stays as it is.
+// DOM + the render shim of gallery-render.js (centroid, nodes, symmetryMode, svgPathCollector ... are the shim's globals) + core/tiling.js drawShapeCell.
+// Names: the net code is core/orbits.js gridCodeFor ("4q1"); the shape words are the studio's (ui-i18n.js shape.*, en); "order" / "position" are the terms of core/glossary.js.
+// No data-i18n on this page (tools/ui/test-i18n.js): English only.
+// =====================================================================================================================================================================
+
+const REG_SHAPES = [['triangle', 'Triangle'], ['square', 'Square'], ['hex', 'Hexagon']];   // the order of the studio's shape buttons
+const REG_ORDERS = [1, 2, 3, 4, 5, 6];
+const REG_LAGEN = [1, 2];
+const REG_TILE_SIZE_FACTOR = 1.3;     // = CATALOG_SHAPE_SIZE_FACTOR of gallery-render.js: the same mesh size as the catalog thumbnails
+const REG_TILE_CANVAS = 300;          // = CATALOG_CANVAS_SIZE
+const REG_ROT_MODE = 'rotation6';     // what the studio's pasteForm uses for a pure rotation form (every shape)
+const REG_PAGE_DESKTOP = 48, REG_PAGE_TABLET = 36, REG_PAGE_PHONE = 24;   // whole families per page, at most this many tiles (a family has at most 24)
+const REG_LENGTHS = ['short', 'medium', 'long'];
+
+const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false };
+const _REG_NETS = new Map();          // net key -> { spec, grid (buildGrid result), table }
+let _regTileSeq = 0;                  // unique ids of the <symbol>s of one page
+let _regAnchor = null;                // { z1, z2 } of the first family of the shown page (kept when the page size changes)
+
+function regNetSpec(shape, order, lage) { return { shape: shape, ordnung: order, lage: lage === 2 ? 2 : 1 }; }
+function regShapeWord(shape) { for (const s of REG_SHAPES) if (s[0] === shape) return s[1]; return shape; }
+function regNetLabel(spec) { return regShapeWord(spec.shape) + ' · order ' + spec.ordnung + ' · position ' + spec.lage; }
+function regNetCode(spec) { return gridCodeFor(spec); }
+function regNetSpecs() {   // the 36 nets: shape x order 1..6 x position 1/2
+    const out = [];
+    for (const s of REG_SHAPES) for (const o of REG_ORDERS) for (const l of REG_LAGEN) out.push(regNetSpec(s[0], o, l));
+    return out;
+}
+function regPageSizeForWidth(w) { return w >= 1024 ? REG_PAGE_DESKTOP : w >= 768 ? REG_PAGE_TABLET : REG_PAGE_PHONE; }
+function regPageSize() { return regPageSizeForWidth(typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : 1280); }
+
+function _regNet(spec) {   // built once per net, on demand
+    const k = _regGridKey(spec);
+    if (_REG_NETS.has(k)) return _REG_NETS.get(k);
+    const v = validateGridSpec(spec, { enforceMax: true });
+    if (!v.ok) throw new Error('register: ' + v.error);
+    const net = { spec: spec, grid: buildGrid(spec, { sizeFactor: REG_TILE_SIZE_FACTOR, canvasW: REG_TILE_CANVAS, canvasH: REG_TILE_CANVAS }), table: getLineKeyTable(spec) };
+    _REG_NETS.set(k, net);
+    return net;
+}
+
+// ---- tile geometry: the centres of the copies of the mesh (the vectors of tileSquare / tileHex / tileTriangle of core/tiling.js, read from buildGrid().outerCorners) ----------
+// -> { cells: [{ x, y, flip }] (flip = turned by 180 degrees, triangle only), mesh: path data of the mesh outlines, box: [x, y, w, h] }
+function regTileLayout(shape, grid) {
+    const c = grid.centroid, oc = grid.outerCorners, cells = [];
+    const add = (x, y, flip) => cells.push({ x: x, y: y, flip: !!flip });
+    if (shape === 'square') {            // 3 x 3; v1 = c1 - c0, v2 = c3 - c0 (tileSquare)
+        const v1 = { x: oc[1].x - oc[0].x, y: oc[1].y - oc[0].y }, v2 = { x: oc[3].x - oc[0].x, y: oc[3].y - oc[0].y };
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) add(c.x + i * v1.x + j * v2.x, c.y + i * v1.y + j * v2.y, false);
+    } else if (shape === 'hex') {        // the middle hexagon and the ring of 6; v1 = c2 - c0, v2 = c4 - c0 (tileHex)
+        const v1 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y }, v2 = { x: oc[4].x - oc[0].x, y: oc[4].y - oc[0].y };
+        add(c.x, c.y, false);
+        for (const u of [[1, 0], [-1, 0], [0, 1], [0, -1], [-1, 1], [1, -1]]) add(c.x + u[0] * v1.x + u[1] * v2.x, c.y + u[0] * v1.y + u[1] * v2.y, false);
+    } else {                             // the rhombus of 3 x 3 rhombi = 9 up + 9 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
+        const A = oc[0], B = oc[1], C = oc[2], v1 = { x: C.x - B.x, y: C.y - B.y }, v2 = { x: C.x - A.x, y: C.y - A.y };
+        const dx = (2 / 3) * v2.x - (1 / 3) * v1.x, dy = (2 / 3) * v2.y - (1 / 3) * v1.y;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+            const ux = c.x + i * v1.x + j * v2.x, uy = c.y + i * v1.y + j * v2.y;
+            add(ux, uy, false);
+            add(ux + dx, uy + dy, true);
+        }
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, mesh = '';
+    for (const cell of cells) {
+        mesh += 'M';
+        oc.forEach((p, n) => {
+            const px = cell.flip ? cell.x - (p.x - c.x) : cell.x + (p.x - c.x), py = cell.flip ? cell.y - (p.y - c.y) : cell.y + (p.y - c.y);
+            x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
+            mesh += (n ? ' L' : '') + _regNum(px) + ' ' + _regNum(py);
+        });
+        mesh += ' Z ';
+    }
+    const pad = 0.015 * Math.max(x1 - x0, y1 - y0);
+    return { cells: cells, mesh: mesh.trim(), box: [x0 - pad, y0 - pad, (x1 - x0) + 2 * pad, (y1 - y0) + 2 * pad] };
+}
+
+function _regNum(v) { const r = Math.round(v * 100) / 100; return String(Object.is(r, -0) ? 0 : r); }
+function _regRound(d) { return String(d).replace(/-?\d+\.\d+/g, m => _regNum(+m)); }
+
+// the connections (node id pairs) of an entry: a main form = the representative pair of its line key; a rotation form = the pairs of sigParseFile (they carry the hand)
+function _regConnections(net, entry, rotation) {
+    if (!rotation) return [pairForLineKey(net.table, entry.key)];
+    const r = sigParseFile(entry.file);
+    if (!r.ok || !Array.isArray(r.connections) || r.connections.length === 0) throw new Error('register: no pairs for ' + entry.file);
+    return r.connections;
+}
+
+// One tile as an SVG string: ONE mesh as a <symbol> (drawShapeCell, collected as path data), then <use> per copy (9 / 18 / 7). Lines only, no fill.
+function regTileSVG(net, entry, rotation) {
+    const spec = net.spec, g = net.grid, mode = rotation ? REG_ROT_MODE : CATALOG_MODE;
+    centroid = g.centroid; outerCorners = g.outerCorners; currentShape = spec.shape; nodes = g.nodes; symmetryMode = mode;
+    width = REG_TILE_CANVAS; height = REG_TILE_CANVAS; additionalLayers = [];
+    const conns = _regConnections(net, entry, rotation);
+    let d = '';
+    svgPathCollector = [];
+    try { drawShapeCell(conns, g.centroid, false, g.nodes, 0, undefined, spec.shape, mode); d = svgPathCollector.map(_regRound).join(' '); } finally { svgPathCollector = null; }
+    const lay = net.layout || (net.layout = regTileLayout(spec.shape, g)), id = 'rm' + (++_regTileSeq), c = g.centroid;
+    let uses = '';
+    for (const cell of lay.cells) {
+        const tf = cell.flip ? 'translate(' + _regNum(cell.x) + ' ' + _regNum(cell.y) + ') rotate(180) translate(' + _regNum(-c.x) + ' ' + _regNum(-c.y) + ')' : 'translate(' + _regNum(cell.x - c.x) + ' ' + _regNum(cell.y - c.y) + ')';
+        uses += '<use href="#' + id + '" transform="' + tf + '"/>';
+    }
+    return '<svg class="reg-tile-svg" xmlns="http://www.w3.org/2000/svg" viewBox="' + lay.box.map(_regNum).join(' ') + '" aria-hidden="true" focusable="false">' +
+        '<path class="reg-mesh" d="' + lay.mesh + '" fill="none" stroke="#d4d4d4" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
+        '<symbol id="' + id + '" overflow="visible"><path d="' + d + '" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></symbol>' + uses + '</svg>';
+}
+
+// ---- the list: families, filters, pages (pure, no DOM) ------------------------------------------------------------------------------------------------------------
+function regFamilyLabel(f) { return 'Family ' + lkFamilyName(f.z1, f.z2); }
+function regKeepEntry(e, state) { return (!state.mirrorEqual || e.achiral) && (state.lengths.length === 0 || state.lengths.indexOf(e.length) >= 0); }
+// -> [{ z1, z2, main: [..] } | { z1, z2, dreh: [..], spiegel: [..] }] in the order of regFamilies, families without a hit left out
+function regViewFamilies(spec, state) {
+    const out = [];
+    for (const f of regFamilies(spec)) {
+        if (state.group === 'main') { const main = f.main.filter(e => regKeepEntry(e, state)); if (main.length) out.push({ z1: f.z1, z2: f.z2, main: main }); }
+        else { const dreh = f.drehlinge.filter(e => regKeepEntry(e, state)), spiegel = f.spiegelinge.filter(e => regKeepEntry(e, state)); if (dreh.length || spiegel.length) out.push({ z1: f.z1, z2: f.z2, dreh: dreh, spiegel: spiegel }); }
+    }
+    return out;
+}
+function regFamilySize(f) { return f.main ? f.main.length : f.dreh.length + f.spiegel.length; }
+function regCountForms(fams) { return fams.reduce((n, f) => n + regFamilySize(f), 0); }
+// whole families per page, never more than `size` tiles (a family larger than `size` stands alone)
+function regPaginate(fams, size) {
+    const pages = [];
+    let cur = [], n = 0;
+    for (const f of fams) {
+        const s = regFamilySize(f);
+        if (cur.length && n + s > size) { pages.push(cur); cur = []; n = 0; }
+        cur.push(f); n += s;
+    }
+    if (cur.length) pages.push(cur);
+    return pages;
+}
+
+// ---- the DOM ------------------------------------------------------------------------------------------------------------------------------------------------------
+function _regEl(id) { return document.getElementById(id); }
+function _regPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+
+function _regButton(text, attrs) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'reg-btn'; b.textContent = text;
+    for (const k in attrs) b.setAttribute(k, attrs[k]);
+    return b;
+}
+
+function _regBuildControls() {
+    const rows = [
+        ['reg-row-shape', REG_SHAPES.map(s => ({ text: s[1], key: 'shape', val: s[0] }))],
+        ['reg-row-order', REG_ORDERS.map(o => ({ text: String(o), key: 'order', val: o }))],
+        ['reg-row-lage', REG_LAGEN.map(l => ({ text: String(l), key: 'lage', val: l }))],
+        ['reg-row-group', [{ text: 'Main group', key: 'group', val: 'main' }, { text: 'Rotation only', key: 'group', val: 'rotation' }]],
+    ];
+    for (const r of rows) {
+        const host = _regEl(r[0]);
+        if (!host) continue;
+        for (const o of r[1]) {
+            const b = _regButton(o.text, { 'data-key': o.key, 'data-val': String(o.val) });
+            b.addEventListener('click', () => regSetState(o.key, o.val));
+            host.appendChild(b);
+        }
+    }
+    const mesh = _regEl('reg-mesh-toggle');
+    if (mesh) mesh.addEventListener('click', () => regSetState('mesh', !regState.mesh));
+}
+
+function regSetState(key, val) {
+    if (key === 'shape' || key === 'order' || key === 'lage' || key === 'group') { regState.page = 0; _regAnchor = null; }
+    if (key === 'order') val = +val;
+    if (key === 'lage') val = +val === 2 ? 2 : 1;
+    regState[key] = val;
+    regRender();
+}
+function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); }
+function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); }
+
+function _regSyncControls() {
+    const host = _regEl('register-view');
+    if (!host) return;
+    for (const b of host.querySelectorAll('button[data-key]')) {
+        const k = b.getAttribute('data-key'), v = b.getAttribute('data-val');
+        _regPressed(b, String(regState[k]) === v);
+    }
+    const mesh = _regEl('reg-mesh-toggle');
+    if (mesh) _regPressed(mesh, regState.mesh);
+}
+
+function _regTileButton(net, entry, rotation) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'reg-tile';
+    b.setAttribute('aria-label', entry.display);
+    b.setAttribute('data-file', entry.file);
+    b.innerHTML = regTileSVG(net, entry, rotation) + '<span class="reg-name">' + entry.display + '</span>';
+    return b;
+}
+function _regBay(title, entries, net, rotation) {
+    const bay = document.createElement('div');
+    bay.className = 'reg-bay';
+    if (title) { const h = document.createElement('div'); h.className = 'reg-bay-title'; h.textContent = title; bay.appendChild(h); }
+    const tiles = document.createElement('div');
+    tiles.className = 'reg-tiles';
+    for (const e of entries) tiles.appendChild(_regTileButton(net, e, rotation));
+    bay.appendChild(tiles);
+    return bay;
+}
+
+function regRender() {
+    const list = _regEl('reg-list');
+    if (!list) return;
+    const spec = regNetSpec(regState.shape, regState.order, regState.lage), t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
+    const net = _regNet(spec), fams = regViewFamilies(spec, regState), total = regCountForms(fams), size = regPageSize();
+    const pages = regPaginate(fams, size);
+    if (_regAnchor) { const ix = pages.findIndex(p => p.some(f => f.z1 === _regAnchor.z1 && f.z2 === _regAnchor.z2)); if (ix >= 0) regState.page = ix; }
+    regState.page = Math.min(regState.page, Math.max(0, pages.length - 1));
+    const page = pages[regState.page] || [];
+    _regAnchor = page.length ? { z1: page[0].z1, z2: page[0].z2 } : null;
+    list.textContent = '';
+    _regTileSeq = 0;
+    const rotation = regState.group === 'rotation';
+    for (const f of page) {
+        const sec = document.createElement('section');
+        sec.className = 'reg-family';
+        sec.setAttribute('aria-labelledby', 'reg-fam-' + f.z1 + '-' + f.z2);
+        const h = document.createElement('h3');
+        h.id = 'reg-fam-' + f.z1 + '-' + f.z2; h.className = 'reg-family-head'; h.textContent = regFamilyLabel(f) + ' · ' + regFamilySize(f) + (regFamilySize(f) === 1 ? ' form' : ' forms');
+        sec.appendChild(h);
+        const body = document.createElement('div');
+        body.className = rotation ? 'reg-bays reg-bays-2' : 'reg-bays';
+        if (rotation) { body.appendChild(_regBay('Rotational form', f.dreh, net, true)); body.appendChild(_regBay('Mirror form', f.spiegel, net, true)); }
+        else body.appendChild(_regBay('', f.main, net, false));
+        sec.appendChild(body);
+        list.appendChild(sec);
+    }
+    list.className = 'reg-list' + (regState.mesh ? ' show-mesh' : '');
+    const label = _regEl('reg-net-label');
+    if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
+    const count = _regEl('reg-count');
+    if (count) count.textContent = total + (total === 1 ? ' form' : ' forms');
+    const info = 'Page ' + (pages.length ? regState.page + 1 : 0) + ' of ' + pages.length;
+    for (const id of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(id); if (e) e.textContent = info; }
+    for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page <= 0; }
+    for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page >= pages.length - 1; }
+    _regSyncControls();
+    regState.lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+}
+
+function initRegister() {
+    if (!_regEl('register-view')) return;
+    _regBuildControls();
+    for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(-1)); }
+    for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(1)); }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        for (const q of ['(min-width: 1024px)', '(min-width: 768px)']) { const m = window.matchMedia(q); if (m && m.addEventListener) m.addEventListener('change', () => regRender()); }
+    }
+    regRender();   // the start net only (4q1 is not the default of regState: see the start values above), never all 36
+}
