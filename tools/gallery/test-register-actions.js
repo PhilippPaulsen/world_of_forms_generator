@@ -354,6 +354,9 @@ async function suite(files, log) {
         check('combine: the selection stays over a change of page; the bar stays (above the list when no selected tile is on the page)', P.R('_regSel.length') === 3 && pressedHere === 0 && !!barOf() && barOf().parent === P.el('reg-list'));
         P.tiles()[0].click();
         check('combine: a tile of the next page joins (4 orbits) and the name reads back', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 4 && barOf().parent === P.tiles()[0].parent);
+        P.R('regGoPage(-1)');
+        const pr = P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true');
+        check('combine: back on the first page (the last selected tile is on the other page) the bar sits in the row of the last selected tile that IS on this page', pr.length === 3 && !!barOf() && barOf().parent !== P.el('reg-list') && barOf().parent === pr[pr.length - 1].parent);
         // the rotation view: mixed hands are allowed and name uniquely
         P.R("regSetState('group', 'rotation')");
         P.R(`regSetNet('square', 4, 2)`); P.R("regSetState('group', 'rotation')");
@@ -431,6 +434,7 @@ const SAB = [
     ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    return r;", "regRecentAdd(String(raw), r.form.display);\n    return r;"]], /recently: only the file name|search: with \.png/],
     ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
     ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
+    ['bar placed by the last selected tile only (not found on this page: top of the list)', [['gallery-register.js', "for (let i = _regSel.length - 1; i >= 0 && !tile; i--) tile = _regTileOf(_regSel[i].file);", "tile = _regSel.length ? _regTileOf(_regSel[_regSel.length - 1].file) : null;"]], /combine: back on the first page/],
     ['Combine allows 5', [['gallery-register.js', 'const REG_SEL_MAX = 4;', 'const REG_SEL_MAX = 5;']], /combine: a 5th tile/],
     ['Combine ignores the hand (h always +1)', [['gallery-register.js', "_regSel.push({ file: file, key: l.key, h: l.h });", "_regSel.push({ file: file, key: l.key, h: 1 });"]], /combine \(rotation only\)/],
     ['search does not fill the selection', [['gallery-register.js', "const fill = files.length >= 2 && files.length <= REG_SEL_MAX;", "const fill = false;"]], /search: a form of (2|3) orbits|search: a rotation form of 2/],
