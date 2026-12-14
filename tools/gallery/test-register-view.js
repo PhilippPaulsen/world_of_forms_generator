@@ -96,7 +96,7 @@ function suite(files, log) {
         check('markup: <title> and header "Formorgel" / "Pattern register"', /<title>Formorgel — Pattern register<\/title>/.test(html) && /<h1[^>]*>Formorgel<\/h1>/.test(html) && /<p class="site-sub">Pattern register<\/p>/.test(html));
         check('markup: tablist "View" with the tabs Register (selected, tabindex 0) and Catalog, aria-controls the panels', /role="tablist" aria-label="View"/.test(html) && /id="tab-register"[^>]*aria-controls="register-view" aria-selected="true" tabindex="0"/.test(html) && /id="tab-catalog"[^>]*aria-controls="catalog-view" aria-selected="false" tabindex="-1"/.test(html));
         check('markup: panels are tabpanels labelled by their tab; the catalog panel is hidden at the start', /id="register-view"[^>]*role="tabpanel" aria-labelledby="tab-register"/.test(html) && /id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden/.test(html));
-        check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="button")[^>]*id="reg-/.test(html));
+        check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
         check('markup: count and page info are aria-live="polite"', /id="reg-count" aria-live="polite"/.test(html) && /id="reg-page-info" aria-live="polite"/.test(html));
         check('markup: the note about several spellings', /Some forms have more than one spelling\./.test(html));
         check('markup: no data-i18n on the page (English only)', !/data-i18n/.test(html));
@@ -221,9 +221,9 @@ function suite(files, log) {
     T('tiles', () => {
         const sq = tile('square', 4, 1, 0, 5), tr = tile('triangle', 4, 1, 0, 5), hx = tile('hex', 4, 1, 0, 5), l2 = tile('square', 4, 2, 0, 5), rt = tile('square', 4, 1, 1, 5);
         const uses = s => (s.svg.match(/<use /g) || []).length;
-        check('tile: square = 9 <use>, triangle = 18, hexagon = 7', uses(sq) === 9 && uses(tr) === 18 && uses(hx) === 7, [uses(sq), uses(tr), uses(hx)].join());
+        check('tile: square = 9 <use>, triangle = 16, hexagon = 7', uses(sq) === 9 && uses(tr) === 16 && uses(hx) === 7, [uses(sq), uses(tr), uses(hx)].join());
         check('tile SVG text (hash): square 4q1 32g', sq.e.file === '4q1_4s_32g' && hash(sq.svg) === '2a044d1063e03a53', sq.e.file + ' ' + hash(sq.svg));
-        check('tile SVG text (hash): triangle 4d1 31e', tr.e.file === '4d1_3s_31e' && hash(tr.svg) === 'a4adb0dcbbd930d3', tr.e.file + ' ' + hash(tr.svg));
+        check('tile SVG text (hash): triangle 4d1 31e', tr.e.file === '4d1_3s_31e' && hash(tr.svg) === 'b53e1d2530f595e9', tr.e.file + ' ' + hash(tr.svg));
         check('tile SVG text (hash): hexagon 4s1 32a', hx.e.file === '4s1_6s_32a' && hash(hx.svg) === '1ba7194de0aa5f56', hx.e.file + ' ' + hash(hx.svg));
         check('tile SVG text (hash): position 2 (square 4q2 32g) differs from position 1 and is stable', l2.e.file === '4q2_4s_32g' && hash(l2.svg) === 'cb78dcd7f04e04cf' && hash(l2.svg) !== hash(sq.svg), hash(l2.svg));
         check('tile SVG text (hash): a rotation form (square 4q1 rotation 23a)', rt.e.file === '4q1_4r_23a' && hash(rt.svg) === '596c14bed86a904b', rt.e.file + ' ' + hash(rt.svg));
@@ -263,14 +263,14 @@ function suite(files, log) {
                 const nonInt = lay.cells.filter(c => { const dx = c.x - c0.x - (c.flip ? dn.x : 0), dy = c.y - c0.y - (c.flip ? dn.y : 0), a = (dx * v2.y - dy * v2.x) / det, b = (v1.x * dy - v1.y * dx) / det; return Math.abs(a - Math.round(a)) > 1e-6 || Math.abs(b - Math.round(b)) > 1e-6; });
                 let near = 0;   // square / hexagon: the places are exactly the N tiles the real tile function draws nearest to the centre (3 x 3 resp. middle + ring)
                 if (spec.shape !== 'triangle') { const N = lay.cells.length, srt = rec.slice().sort((a, b) => Math.hypot(a.x - c0.x, a.y - c0.y) - Math.hypot(b.x - c0.x, b.y - c0.y)).slice(0, N); near = lay.cells.filter(c => !srt.some(r => Math.abs(r.x - c.x) < 1e-6 && Math.abs(r.y - c.y) < 1e-6)).length; }
-                let zig = 0;   // triangle: the rows start within half a base length of each other (a zigzag, not a slant)
-                if (spec.shape === 'triangle') { const rows = []; for (let j = 0; j < 3; j++) rows.push(Math.min(...lay.cells.slice(j * 6, j * 6 + 6).filter(c => !c.flip).map(c => c.x))); zig = (Math.max(...rows) - Math.min(...rows)) / Math.hypot(v1.x, v1.y); }
+                let zig = 0;   // triangle (task 305): rows of 3, 2, 3 rhombi; the row centres are equal (mirror symmetric), the row lengths are 3 / 2 / 3
+                if (spec.shape === 'triangle') { const lens = [6, 4, 6]; let at = 0; const cen = []; lens.forEach(n => { const xs = lay.cells.slice(at, at + n).filter(c => !c.flip).map(c => c.x); at += n; cen.push((Math.min(...xs) + Math.max(...xs)) / 2); }); zig = Math.max(...cen) - Math.min(...cen); }
                 return { cells: lay.cells.length, recorded: rec.length, miss: miss.length, nonInt: nonInt.length, ratio: lay.box[2] / lay.box[3], zig: zig, near: near };
             })()`);
             check(`vectors (${shape}): every place of the register tile is a tile the real tile function of core/tiling.js draws (same centre, same turn)`, out.recorded > out.cells && out.miss === 0, JSON.stringify(out));
             check(`vectors (${shape}): ${shape === 'triangle' ? 'places' : 'the places are the nearest tiles of the real tiling'}`, out.near === 0, JSON.stringify(out));
             check(`vectors (${shape}): every place is an integer combination of v1 and v2 of tiling.js`, out.nonInt === 0, JSON.stringify(out));
-            if (shape === 'triangle') check('tile shape (triangle): the rows of rhombi lie in a zigzag (row starts within half a base length), the tile is a block, not a rhombus', out.zig <= 0.5 + 1e-6, 'shift ' + out.zig.toFixed(3) + ' base lengths');
+            if (shape === 'triangle') check('tile shape (triangle): rows of 3 / 2 / 3 rhombi, the row centres are equal (mirror symmetric), 16 triangles', out.zig <= 1e-6 && out.cells === 16, 'centre shift ' + out.zig.toFixed(6) + ' px, cells ' + out.cells);
             check(`tile aspect (${shape}): width / height of the hull between 0.7 and 1.4`, out.ratio >= 0.7 && out.ratio <= 1.4, out.ratio.toFixed(3));
         }
     });
@@ -290,7 +290,7 @@ const SAB = [
     ['square tile with 6 <use> instead of 9', 'gallery-register.js', 'for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) add(c.x + i * v1.x', 'for (let i = -1; i <= 1; i++) for (let j = -1; j <= 0; j++) add(c.x + i * v1.x', /tile: square = 9/],
     ['triangle without the turn of 180 degrees', 'gallery-register.js', "') rotate(180) translate('", "') translate('", /tile SVG text \(hash\): triangle/],
     ['tile vector: the square takes c2 instead of c3 for v2', 'gallery-register.js', 'v2 = { x: oc[3].x - oc[0].x, y: oc[3].y - oc[0].y };\n        for (let i = -1', 'v2 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y };\n        for (let i = -1', /vectors \(square\)/],
-    ['triangle places slanted again (no zigzag)', 'gallery-register.js', 'const ii = i - Math.floor(j / 2)', 'const ii = i', /tile shape \(triangle\)/],
+    ['triangle rows not centred (start without the row shift)', 'gallery-register.js', '(3 - rowLen[j]) / 2 - j / 2', '(3 - rowLen[j]) / 2', /tile shape \(triangle\)/],
     ['aria-pressed not written', 'gallery-register.js', "function _regPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }", 'function _regPressed(btn, on) { }', /4q2 main group, mirror-equal|length short|rotation only: 206/],
     ['tile without aria-label', 'gallery-register.js', "b.setAttribute('aria-label', entry.display);", "", /aria-label/],
     ['mesh edge on at the start', 'gallery-register.js', 'lengths: [], page: 0, mesh: false };', 'lengths: [], page: 0, mesh: true };', /start state|start: aria-pressed/],

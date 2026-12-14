@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Formorgel — Pattern register</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20270206reg">
+  <link rel="stylesheet" href="style.css?v=20270207act">
 
   <style>
     /* Same flat black/white design tokens as index.html's own inline
@@ -506,9 +506,24 @@
     .catalog-title { font-size: 18px; margin: 0; }
     #catalog-view[hidden], #register-view[hidden] { display: none; }
     .reg-view { width: 100%; max-width: 1100px; box-sizing: border-box; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
-    .reg-view button:focus-visible, .view-tab:focus-visible, .reg-filters summary:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
+    .reg-view button:focus-visible, .reg-view a.reg-link:focus-visible, .view-tab:focus-visible, .reg-filters summary:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
     .reg-btn { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
     .reg-btn[aria-pressed="true"] { background: var(--text); color: var(--background); }
+    .reg-search { margin: 8px 0; } .reg-search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .reg-input { flex: 1 1 260px; min-width: 0; min-height: 44px; padding: 0 10px; font: inherit; font-size: 15px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; }
+    .reg-input:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
+    .reg-msgline { margin: 4px 0; min-height: 22px; font-size: 14px; }
+    .reg-recent { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .reg-recent[hidden] { display: none; }
+    .reg-recent .reg-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .reg-tile.reg-hit { box-shadow: inset 0 0 0 3px #f5a800; background: #fff6dc; }
+    .reg-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; background: var(--background); color: var(--text); border: 2px solid var(--text); border-radius: 4px; }
+    .reg-bar-tile { width: 150px; flex: 0 0 150px; } .reg-bar-tile .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: #fff; }
+    .reg-bar-info { flex: 1 1 200px; min-width: 0; font-size: 14px; } .reg-bar-display { font-weight: 600; } .reg-bar-file { display: block; overflow-wrap: anywhere; font-size: 13px; margin: 2px 0; }
+    .reg-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
+    .reg-link { display: inline-flex; align-items: center; text-decoration: none; }
+    .reg-disabled { opacity: 0.55; cursor: default; } .reg-bar-hint { flex: 1 1 100%; margin: 0; font-size: 13px; }
+    .reg-bar-copy[hidden] { display: none; } .reg-bar-copy { flex: 1 1 100%; }
+    .reg-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--text); }
     .reg-btn:disabled { opacity: 0.4; cursor: default; }
     .reg-filter-grid { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 8px; }
     .reg-group { display: flex; flex-direction: column; gap: 4px; }
@@ -546,6 +561,12 @@
 
   <!-- Task 304 (P6a): the register view, the standard view. English only, no translation keys. Built by gallery-register.js (initRegister). -->
   <div id="register-view" class="reg-view" role="tabpanel" aria-labelledby="tab-register">
+    <form id="reg-search" class="reg-search" role="search" autocomplete="off">
+      <label for="reg-search-input" class="reg-label">Find a form</label>
+      <div class="reg-search-row"><input id="reg-search-input" class="reg-input" type="text" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="4q2_4s_21a or 4q2/4* 21a"><button type="submit" class="reg-btn" id="reg-search-go">Find</button></div>
+    </form>
+    <p class="reg-msgline"><span id="reg-msg" role="status" aria-live="polite"></span> <button type="button" class="reg-btn" id="reg-msg-action" hidden></button></p>
+    <div id="reg-recent" class="reg-recent" hidden><span class="reg-label" id="reg-lbl-recent">Recently viewed</span><div class="reg-row" id="reg-recent-list" role="group" aria-labelledby="reg-lbl-recent"></div><button type="button" class="reg-btn" id="reg-recent-clear">Clear</button></div>
     <details id="reg-filters" class="reg-filters" open>
       <summary>Filters</summary>
       <div class="reg-filter-grid">
@@ -674,22 +695,22 @@
        same exposure (no build step, every local script at a fixed URL
        every deploy), so its own scripts need the same protection.
        Bump alongside index.html's whenever any of these files change. -->
-  <script src="core/forms.js?v=20270206reg"></script>
-  <script src="core/orbits.js?v=20270206reg"></script>
-  <script src="core/glossary.js?v=20270206reg"></script>
-  <script src="core/catalog.js?v=20270206reg"></script>
-  <script src="core/symmetry.js?v=20270206reg"></script>
-  <script src="core/curves.js?v=20270206reg"></script>
-  <script src="core/netwarp.js?v=20270206reg"></script>
-  <script src="core/tiling.js?v=20270206reg"></script>
-  <script src="core/signature.js?v=20270206reg"></script>
-  <script src="gallery-render.js?v=20270206reg"></script>
+  <script src="core/forms.js?v=20270207act"></script>
+  <script src="core/orbits.js?v=20270207act"></script>
+  <script src="core/glossary.js?v=20270207act"></script>
+  <script src="core/catalog.js?v=20270207act"></script>
+  <script src="core/symmetry.js?v=20270207act"></script>
+  <script src="core/curves.js?v=20270207act"></script>
+  <script src="core/netwarp.js?v=20270207act"></script>
+  <script src="core/tiling.js?v=20270207act"></script>
+  <script src="core/signature.js?v=20270207act"></script>
+  <script src="gallery-render.js?v=20270207act"></script>
   <!-- Roadmap 1.11 gallery Phase (c), pass 3: the real Node combination-
        enumeration tool, loaded verbatim (not a browser-side rewrite) -
        now dual-environment-safe via the guard added to its own trailing
        module.exports line. -->
-  <script src="tools/gallery/combinations.js?v=20270206reg"></script>
-  <script src="gallery-register.js?v=20270206reg"></script>
-  <script src="gallery.js?v=20270206reg"></script>
+  <script src="tools/gallery/combinations.js?v=20270207act"></script>
+  <script src="gallery-register.js?v=20270207act"></script>
+  <script src="gallery.js?v=20270207act"></script>
 </body>
 </html>

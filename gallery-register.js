@@ -143,12 +143,13 @@ function regTileLayout(shape, grid) {
         const v1 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y }, v2 = { x: oc[4].x - oc[0].x, y: oc[4].y - oc[0].y };
         add(c.x, c.y, false);
         for (const u of [[1, 0], [-1, 0], [0, 1], [0, -1], [-1, 1], [1, -1]]) add(c.x + u[0] * v1.x + u[1] * v2.x, c.y + u[0] * v1.y + u[1] * v2.y, false);
-    } else {                             // 3 x 3 rhombi = 9 up + 9 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
+    } else {                             // rhombi in rows of 3, 2, 3 = 8 up + 8 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
         const A = oc[0], B = oc[1], C = oc[2], v1 = { x: C.x - B.x, y: C.y - B.y }, v2 = { x: C.x - A.x, y: C.y - A.y };
         const dx = (2 / 3) * v2.x - (1 / 3) * v1.x, dy = (2 / 3) * v2.y - (1 / 3) * v1.y;
-        // rows j = 0..2, places i = 0..2 with the alternating shift (i - floor(j / 2)) * v1: the rows lie in a zigzag, not slanted, so the 3 x 3 rhombi make a near-square block (hull ratio ~1.0)
-        for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
-            const ii = i - Math.floor(j / 2), ux = c.x + ii * v1.x + j * v2.x, uy = c.y + ii * v1.y + j * v2.y;
+        // rows of 3, 2, 3 rhombi (task 305): a row step is half a base length to the right in x, so a row of n places starts at (3 - n) / 2 - j / 2 base lengths: whole lattice places, all row centres equal (mirror symmetric)
+        const rowLen = [3, 2, 3];
+        for (let j = 0; j <= 2; j++) for (let i = 0; i < rowLen[j]; i++) {
+            const ii = i + Math.round((3 - rowLen[j]) / 2 - j / 2), ux = c.x + ii * v1.x + j * v2.x, uy = c.y + ii * v1.y + j * v2.y;
             add(ux, uy, false);
             add(ux + dx, uy + dy, true);
         }
@@ -172,14 +173,14 @@ function _regRound(d) { return String(d).replace(/-?\d+\.\d+/g, m => _regNum(+m)
 
 // the connections (node id pairs) of an entry: a main form = the representative pair of its line key; a rotation form = the pairs of sigParseFile (they carry the hand)
 function _regConnections(net, entry, rotation) {
-    if (!rotation) return [pairForLineKey(net.table, entry.key)];
+    if (!rotation && !entry.multi) return [pairForLineKey(net.table, entry.key)];
     const r = sigParseFile(entry.file);
     if (!r.ok || !Array.isArray(r.connections) || r.connections.length === 0) throw new Error('register: no pairs for ' + entry.file);
     return r.connections;
 }
 
 // One tile as an SVG string: ONE mesh as a <symbol> (drawShapeCell, collected as path data), then <use> per copy (9 / 18 / 7). Lines only, no fill.
-function regTileSVG(net, entry, rotation, mesh) {
+function regTileSVG(net, entry, rotation, mesh, idPrefix) {
     if (mesh === undefined) mesh = regState.mesh;
     const spec = net.spec, g = net.grid, mode = rotation ? REG_ROT_MODE : CATALOG_MODE;
     centroid = g.centroid; outerCorners = g.outerCorners; currentShape = spec.shape; nodes = g.nodes; symmetryMode = mode;
@@ -188,7 +189,7 @@ function regTileSVG(net, entry, rotation, mesh) {
     let d = '';
     svgPathCollector = [];
     try { drawShapeCell(conns, g.centroid, false, g.nodes, 0, undefined, spec.shape, mode); d = svgPathCollector.map(_regRound).join(' '); } finally { svgPathCollector = null; }
-    const lay = net.layout || (net.layout = regTileLayout(spec.shape, g)), id = 'rm' + (++_regTileSeq), c = g.centroid;
+    const lay = net.layout || (net.layout = regTileLayout(spec.shape, g)), id = (idPrefix || 'rm') + (++_regTileSeq), c = g.centroid;
     let uses = '';
     for (const cell of lay.cells) {
         const tf = cell.flip ? 'translate(' + _regNum(cell.x) + ' ' + _regNum(cell.y) + ') rotate(180) translate(' + _regNum(-c.x) + ' ' + _regNum(-c.y) + ')' : 'translate(' + _regNum(cell.x - c.x) + ' ' + _regNum(cell.y - c.y) + ')';
@@ -299,7 +300,9 @@ function _regTileButton(net, entry, rotation) {
     b.type = 'button'; b.className = 'reg-tile';
     b.setAttribute('aria-label', entry.display);
     b.setAttribute('data-file', entry.file);
+    b.setAttribute('aria-pressed', 'false');
     b.innerHTML = regTileSVG(net, entry, rotation) + '<span class="reg-name">' + entry.display + '</span>';
+    b.addEventListener('click', () => regSelToggle(entry.file));
     return b;
 }
 function _regBay(title, entries, net, rotation) {
@@ -317,6 +320,8 @@ function regRender() {
     const list = _regEl('reg-list');
     if (!list) return;
     const spec = regNetSpec(regState.shape, regState.order, regState.lage), t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
+    const focusFile = _regFocusedTileFile();
+    if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }   // a selection belongs to ONE view (net and group)
     const net = _regNet(spec), fams = regViewFamilies(spec, regState), total = regCountForms(fams), size = regPageSize();
     const pages = regPaginate(fams, size);
     if (_regAnchor) { const ix = pages.findIndex(p => p.some(f => f.z1 === _regAnchor.z1 && f.z2 === _regAnchor.z2)); if (ix >= 0) regState.page = ix; }
@@ -350,7 +355,287 @@ function regRender() {
     for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page <= 0; }
     for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page >= pages.length - 1; }
     _regSyncControls();
+    regSelRefresh(false);
+    if (focusFile) { const t = _regTileOf(focusFile); if (t && typeof t.focus === 'function') t.focus(); }
     regState.lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+}
+
+// ---- Operation (task 305): find a form, recently viewed, open by hash ------------------------------------------------------------------------------------------
+// Every text from outside passes regGate BEFORE regParse (sigParseFile) and never reaches the parser otherwise (REG_GATE).
+const REG_INPUT_MAX = 512;                                // = the limit of pasteFormCandidate in ui-open-file.js
+const REG_RECENT_KEY = 'wof-register-recent', REG_RECENT_MAX = 12;   // localStorage: { v: 1, forms: [file names, newest first] }
+const REG_MSG = { notForm: 'Not a form name', tooLarge: 'Order too large', noSuch: 'No such form in this net', check: 'Check value does not match' };
+const REG_DISPLAY = /^([1-9]\d{0,2})(q|d|\*)([12])\/([346])\*\s+(\S.*)$/;   // 4q2/4* 52a+66d, hexagon 4*1/6* 32a
+let _regRecent = [];                                      // file names, newest first
+const _regRecentDisplay = new Map();                      // file -> display form (for the buttons)
+let _regAltFile = null;                                   // the rotation reading of an ambiguous display form
+
+// the text of a search / a hash / a file name -> the text to look up, or null (empty, over the limit)
+function regNormalizeInput(raw) {
+    if (typeof raw !== 'string') return null;
+    let t = raw.trim();
+    if (t.length === 0 || t.length > REG_INPUT_MAX) return null;
+    if (!/\s/.test(t)) t = t.replace(/^.*[\\/]/, '');     // a path in front of a file name (a display form has a space and keeps its slash)
+    t = /\.session\.json$/i.test(t) ? t.replace(/\.session\.json$/i, '') : t.replace(/\.(png|svg|json)$/i, '');
+    return t.length ? t : null;
+}
+// a display form (4q2/4* 52a+66d) -> the two file names it can mean [main, rotation]; null when the text is no display form. Text only: no parser is called.
+function regDisplayToFiles(text) {
+    const m = REG_DISPLAY.exec(text);
+    if (!m) return null;
+    const toks = m[5].split(/\s*\+\s*/), head = m[1] + (m[2] === '*' ? 's' : m[2]) + m[3] + '_' + m[4];
+    const rot = toks.map(t => t.replace(/[A-N]/g, '').replace(/_/g, 'u'));
+    return [head + 's_' + catalogSegmentV2(toks), head + 'r_' + catalogSegmentV2(rot)];
+}
+// one file name -> { ok, form } | { ok: false, msg }; the gate first
+function regLookup(text) {
+    if (!regGate(text)) return { ok: false, msg: REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm };
+    const r = regParse(text);
+    if (r.ok) return { ok: true, form: r.form };
+    const why = String(r.reason || '');
+    return { ok: false, msg: /^check value/.test(why) ? REG_MSG.check : /^(characters|head|not a string)/.test(why) ? REG_MSG.notForm : REG_MSG.noSuch };
+}
+// raw text -> { ok, form, alt } | { ok: false, msg }. alt = the rotation form when a display form reads as both (the main form wins)
+function regFindForm(raw) {
+    const text = regNormalizeInput(raw);
+    if (text === null) return { ok: false, msg: REG_MSG.notForm };
+    const cands = regDisplayToFiles(text) || [text];
+    const found = [];
+    let failure = null;
+    for (const c of cands) { const r = regLookup(c); if (r.ok) found.push(r.form); else if (!failure) failure = r; }
+    if (!found.length) return failure;
+    return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };
+}
+// the single-orbit file names of a form, in the order of its lines
+function regOrbitFiles(form) {
+    const out = [];
+    for (const l of form.lines) {
+        const one = form.kind === 'rotation' ? sigFormFromRotationLines(form.grid, [{ key: l.key, h: l.h }]) : sigFormFromKeys(form.grid, [l.key]);
+        if (one) out.push(one.file);
+    }
+    return out;
+}
+
+function regSetMessage(text, action) {
+    const m = _regEl('reg-msg'), a = _regEl('reg-msg-action');
+    if (m) m.textContent = text || '';
+    if (a) { if (action) { a.textContent = action.label; a.hidden = false; _regAltFile = action.file; } else { a.hidden = true; _regAltFile = null; } }
+}
+
+// show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset)
+function regOpenForm(form) {
+    const g = form.grid, spec = regNetSpec(g.shape, g.ordnung, g.lage), files = regOrbitFiles(form), file = files[0];
+    regState.shape = g.shape; regState.order = g.ordnung; regState.lage = g.lage; regState.group = form.kind === 'rotation' ? 'rotation' : 'main';
+    const has = (fams, f) => fams.some(x => (x.main || x.dreh.concat(x.spiegel)).some(e => e.file === f));
+    if (!files.every(f => has(regViewFamilies(spec, regState), f))) { regState.mirrorEqual = false; regState.lengths = []; }
+    const pages = regPaginate(regViewFamilies(spec, regState), regPageSize());
+    const ix = pages.findIndex(p => has(p, file));
+    regState.page = Math.max(0, ix); _regAnchor = null;
+    _regSel = []; _regSelNet = regSelNetKey();
+    const fill = files.length >= 2 && files.length <= REG_SEL_MAX;   // a form of 2..4 orbits fills the Combine selection
+    if (fill) _regSel = form.lines.map((l, i) => ({ file: files[i], key: l.key, h: l.h }));
+    regRender();
+    regHighlight(file);
+    return { orbits: files.length, over: files.length > REG_SEL_MAX };
+}
+function regHighlight(file) {
+    const list = _regEl('reg-list');
+    if (!list) return null;
+    for (const b of list.querySelectorAll('.reg-hit')) b.classList.remove('reg-hit');
+    const tile = [...list.querySelectorAll('button.reg-tile')].find(b => b.getAttribute('data-file') === file);
+    if (tile) { tile.classList.add('reg-hit'); if (typeof tile.focus === 'function') tile.focus(); }
+    return tile || null;
+}
+
+// the one entry of the search, a recently-viewed button and the hash
+function regSearch(raw) {
+    const r = regFindForm(raw);
+    if (!r.ok) { regSetMessage(r.msg); return r; }
+    const o = regOpenForm(r.form);
+    regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
+    regRecentAdd(r.form.file, r.form.display);
+    return r;
+}
+function regOpenHash() {
+    if (typeof location === 'undefined') return;
+    let h = String(location.hash || '').replace(/^#/, '');
+    if (!h) return;
+    try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }
+    const input = _regEl('reg-search-input');
+    if (input) input.value = h;
+    regSearch(h);
+}
+
+// ---- recently viewed: at most 12 file names of forms that passed the gate, localStorage in try/catch, memory only without storage ------------------------------
+function regRecentLoad() {
+    const out = [];
+    try {
+        const o = JSON.parse(localStorage.getItem(REG_RECENT_KEY));
+        if (o && o.v === 1 && Array.isArray(o.forms)) for (const f of o.forms) {
+            if (typeof f !== 'string' || out.length >= REG_RECENT_MAX || out.indexOf(f) >= 0) continue;
+            const r = regLookup(f);
+            if (r.ok && r.form.file === f) { out.push(f); _regRecentDisplay.set(f, r.form.display); }
+        }
+    } catch (e) { /* no storage or damaged: start empty */ }
+    return out;
+}
+function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }
+function regRecentAdd(file, display) {
+    if (typeof file !== 'string' || !regLookup(file).ok) return;
+    _regRecentDisplay.set(file, display);
+    _regRecent = [file].concat(_regRecent.filter(f => f !== file)).slice(0, REG_RECENT_MAX);
+    regRecentSave(); regRecentRender();
+}
+function regRecentClear() { _regRecent = []; try { localStorage.removeItem(REG_RECENT_KEY); } catch (e) { /* memory only */ } regRecentRender(); regSetMessage('Recently viewed cleared'); }
+function regRecentRender() {
+    const box = _regEl('reg-recent'), list = _regEl('reg-recent-list');
+    if (!box || !list) return;
+    list.textContent = '';
+    for (const f of _regRecent) {
+        const b = _regButton(_regRecentDisplay.get(f) || f, { 'data-recent': f, 'aria-label': f });
+        b.addEventListener('click', () => { const inp = _regEl('reg-search-input'); if (inp) inp.value = f; regSearch(f); });
+        list.appendChild(b);
+    }
+    box.hidden = _regRecent.length === 0;
+}
+
+// ---- selection, the bar under the row of the tile, the actions (task 305) ---------------------------------------------------------------------------------------------
+const REG_SEL_MAX = 4;   // orbits in one selection (Combine: up to 4)
+let _regSel = [];        // [{ file (one orbit), key, h }] of one view
+let _regSelNet = null;
+let _regLastTile = null; // the file of the tile last operated, for the focus after Esc
+
+function regSelNetKey() { return regState.shape + '|' + regState.order + '|' + regState.lage + '|' + regState.group; }
+function _regTileOf(file) { const list = _regEl('reg-list'); return list ? [...list.querySelectorAll('button.reg-tile')].find(b => b.getAttribute('data-file') === file) || null : null; }
+function _regFocusedTileFile() {
+    const a = typeof document !== 'undefined' ? document.activeElement : null;
+    return a && typeof a.getAttribute === 'function' && a.getAttribute('data-file') && (!a.classList || a.classList.contains('reg-tile')) ? a.getAttribute('data-file') : null;
+}
+// the form of the selection (null when empty); the name only from the public functions, and it must read back to itself
+function regSelForm() {
+    if (!_regSel.length) return null;
+    const g = regNetSpec(regState.shape, regState.order, regState.lage);
+    const form = regState.group === 'rotation' ? sigFormFromRotationLines(g, _regSel.map(o => ({ key: o.key, h: o.h }))) : sigFormFromKeys(g, _regSel.map(o => o.key));
+    if (!form) return null;
+    const back = sigParseFile(form.file);
+    return back.ok && back.form.file === form.file ? form : null;
+}
+function regSelToggle(file) {
+    _regLastTile = file;
+    const i = _regSel.findIndex(o => o.file === file);
+    if (i >= 0) _regSel.splice(i, 1);
+    else {
+        const r = regLookup(file);
+        if (!r.ok) return;
+        const l = r.form.lines[0];
+        if (_regSel.length >= REG_SEL_MAX) { regSetMessage('At most ' + REG_SEL_MAX + ' orbits'); return; }
+        _regSel.push({ file: file, key: l.key, h: l.h });
+    }
+    regSelRefresh(true);
+}
+function regSelClear(refocus) {
+    _regSel = [];
+    regSelRefresh(false);
+    if (refocus && _regLastTile) { const t = _regTileOf(_regLastTile); if (t && typeof t.focus === 'function') t.focus(); }
+}
+
+function _regCopyField(text) {   // last resort: the name in a read-only field, selected
+    const list = _regEl('reg-list'), f = list ? list.querySelector('input.reg-bar-copy') : null;
+    if (!f) return;
+    f.hidden = false; f.value = text;
+    if (typeof f.focus === 'function') f.focus();
+    if (typeof f.select === 'function') f.select();
+}
+async function regCopy(text, what) {
+    try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') { await navigator.clipboard.writeText(text); regSetMessage('Copied ' + what); return true; }
+    } catch (e) { /* denied: the fallback */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        if (typeof ta.select === 'function') ta.select();
+        const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;
+        if (typeof ta.remove === 'function') ta.remove();
+        if (ok) { regSetMessage('Copied ' + what); return true; }
+    } catch (e) { /* no copy at all */ }
+    _regCopyField(text);
+    regSetMessage('Copy failed. The ' + what + ' is selected: press Ctrl/Cmd+C');
+    return false;
+}
+// The link of the Studio for a form: the v2 link of the catalog for a main-group form; null for a rotation form (task 306 puts the ?form= link here)
+function regStudioHref(form) {
+    if (!form || form.kind === 'rotation') return null;
+    return catalogLinkV2({ grid: form.grid, lines: form.tokens });
+}
+function regShareLink(form) {
+    const base = typeof location !== 'undefined' ? String(location.href || '').replace(/#.*$/, '') : 'gallery.html';
+    return base + '#' + form.file;
+}
+
+function _regBarButton(text, fn) { const b = _regButton(text, {}); b.addEventListener('click', fn); return b; }
+function regBuildBar(form) {
+    const bar = document.createElement('div');
+    bar.id = 'reg-bar'; bar.className = 'reg-bar';
+    bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Selected form');
+    const g = form.grid, net = _regNet(regNetSpec(g.shape, g.ordnung, g.lage));
+    const fig = document.createElement('div');
+    fig.className = 'reg-bar-tile';
+    fig.innerHTML = regTileSVG(net, { file: form.file, key: form.lines[0].key, multi: true }, form.kind === 'rotation', undefined, 'rb');
+    const info = document.createElement('div');
+    info.className = 'reg-bar-info';
+    const disp = document.createElement('div'); disp.className = 'reg-bar-display'; disp.textContent = form.display;
+    const file = document.createElement('code'); file.className = 'reg-bar-file'; file.textContent = form.file;
+    const cnt = document.createElement('div'); cnt.className = 'reg-bar-count'; cnt.textContent = form.lines.length + (form.lines.length === 1 ? ' orbit' : ' orbits');
+    info.appendChild(disp); info.appendChild(file); info.appendChild(cnt);
+    const acts = document.createElement('div');
+    acts.className = 'reg-bar-actions';
+    const href = regStudioHref(form);
+    if (href) {
+        const a = document.createElement('a');
+        a.className = 'reg-btn reg-link'; a.setAttribute('href', href); a.textContent = 'Open in Studio';
+        a.addEventListener('click', () => regRecentAdd(form.file, form.display));
+        acts.appendChild(a);
+    } else {
+        const d = _regButton('Open in Studio', { 'aria-disabled': 'true', 'aria-describedby': 'reg-bar-hint' });
+        d.className = 'reg-btn reg-disabled';
+        acts.appendChild(d);
+    }
+    acts.appendChild(_regBarButton('Copy name', () => { regRecentAdd(form.file, form.display); regCopy(form.file, 'name'); }));
+    acts.appendChild(_regBarButton('Copy link', () => { regRecentAdd(form.file, form.display); regCopy(regShareLink(form), 'link'); }));
+    acts.appendChild(_regBarButton('Close', () => regSelClear(true)));
+    bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts);
+    if (!href) { const h = document.createElement('p'); h.id = 'reg-bar-hint'; h.className = 'reg-bar-hint'; h.textContent = 'Copy the name, then use Paste Pattern in the Studio'; bar.appendChild(h); }
+    const cf = document.createElement('input'); cf.id = 'reg-bar-copy'; cf.className = 'reg-input reg-bar-copy'; cf.setAttribute('readonly', ''); cf.setAttribute('aria-label', 'Name to copy'); cf.hidden = true;
+    bar.appendChild(cf);
+    return bar;
+}
+// the bar sits in the grid of the last selected tile, right after the end of its row (the whole width)
+function _regPlaceBar(bar) {
+    const list = _regEl('reg-list');
+    let tile = null;   // the last selected tile that is on this page (a selection can reach over pages)
+    for (let i = _regSel.length - 1; i >= 0 && !tile; i--) tile = _regTileOf(_regSel[i].file);
+    if (!tile || !tile.parentNode) { list.insertBefore(bar, list.firstChild || null); return; }
+    const row = tile.parentNode, kids = Array.from(row.children).filter(c => c !== bar), ix = kids.indexOf(tile);
+    let cols = kids.length;
+    try { const t = getComputedStyle(row).gridTemplateColumns; if (t && t !== 'none') cols = Math.max(1, t.split(/\s+/).length); } catch (e) { /* no layout: the bar goes to the end of the bay */ }
+    const end = Math.min(kids.length - 1, (Math.floor(ix / cols) + 1) * cols - 1);
+    row.insertBefore(bar, kids[end + 1] || null);
+}
+function regSelRefresh(opened) {
+    const list = _regEl('reg-list');
+    if (!list) return;
+    const old = list.querySelector('div.reg-bar'); if (old && typeof old.remove === 'function') old.remove();
+    const sel = new Set(_regSel.map(o => o.file));
+    for (const b of list.querySelectorAll('button.reg-tile')) _regPressed(b, sel.has(b.getAttribute('data-file')));
+    const form = regSelForm();
+    if (!form) { if (_regSel.length) regSetMessage('Could not build a name'); return; }
+    _regPlaceBar(regBuildBar(form));
+    if (opened && _regSel.length === 1) regRecentAdd(form.file, form.display);
+}
+
+function _regOnKey(e) {
+    if (e.key === 'Escape' && _regSel.length) { if (typeof e.preventDefault === 'function') e.preventDefault(); regSelClear(true); }
 }
 
 function initRegister() {
@@ -368,4 +653,15 @@ function initRegister() {
         for (const q of ['(min-width: 1024px)', '(min-width: 768px)']) { const m = window.matchMedia(q); if (m && m.addEventListener) m.addEventListener('change', () => regRender()); }
     }
     regRender();   // the start net only (4q1 is not the default of regState: see the start values above), never all 36
+    const lst = _regEl('reg-list');
+    if (lst) lst.addEventListener('keydown', _regOnKey);
+    const sf = _regEl('reg-search');
+    if (sf) sf.addEventListener('submit', ev => { ev.preventDefault(); const inp = _regEl('reg-search-input'); regSearch(inp ? inp.value : ''); });
+    const act = _regEl('reg-msg-action');
+    if (act) act.addEventListener('click', () => { if (_regAltFile) { const r = regLookup(_regAltFile); if (r.ok) { const o = regOpenForm(r.form); regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : '')); regRecentAdd(r.form.file, r.form.display); } } });
+    const clr = _regEl('reg-recent-clear');
+    if (clr) clr.addEventListener('click', regRecentClear);
+    _regRecent = regRecentLoad(); regRecentRender();
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('hashchange', () => { if (typeof showView === 'function') showView('register'); regOpenHash(); });
+    regOpenHash();
 }

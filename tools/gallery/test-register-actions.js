@@ -1,0 +1,471 @@
+// tools/gallery/test-register-actions.js - task 305 (P6a part 2): the operation of the register view (search, recently viewed, hash, selection / actions, combine),
+// driven with the REAL scripts of gallery.html in a vm (gallery.js is not loaded: initRegister is called by the test). Sabotage: one mutated copy of a real file per class.
+//   node tools/gallery/test-register-actions.js
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const HTML = read('gallery.html');
+const SCRIPTS = [...HTML.matchAll(/<script\s+src="([^"]+)"[^>]*><\/script>/g)].map(m => m[1].replace(/\?.*$/, '')).filter(s => s !== 'gallery.js');
+
+// ---- a DOM that is enough for the register view: ids from gallery.html, classes, attributes, focus, events ------------------------------------------------
+class El {
+    constructor(tag, id) { this.tagName = tag; this.id = id || ''; this.attrs = {}; this.children = []; this.parent = null; this.listeners = {}; this._text = ''; this.innerHTML = ''; this.hidden = false; this.disabled = false; this.value = ''; this.style = {}; this.cls = new Set();
+        const self = this; this.classList = { add(c) { self.cls.add(c); }, remove(c) { self.cls.delete(c); }, contains(c) { return self.cls.has(c); }, toggle(c, on) { if (on === undefined ? !self.cls.has(c) : on) self.cls.add(c); else self.cls.delete(c); } }; }
+    set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    get className() { return [...this.cls].join(' '); }
+    set textContent(v) { this._text = String(v); this.children.forEach(c => { c.parent = null; }); this.children = []; }
+    get parentNode() { return this.parent; }
+    get firstChild() { return this.children[0] || null; }
+    get textContent() { return this._text + this.children.map(c => c.textContent || '').join(''); }
+    appendChild(c) { c.parent = this; this.children.push(c); return c; }
+    insertBefore(c, ref) { c.parent = this; const i = this.children.indexOf(ref); if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; }
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+    fire(ev, extra) { const e = Object.assign({ type: ev, key: '', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { }, target: this }, extra); for (const f of this.listeners[ev] || []) f(e); if (e.bubbles !== false && this.parent) this.parent._bubble(ev, e); return e; }
+    _bubble(ev, e) { for (const f of this.listeners[ev] || []) f(e); if (this.parent) this.parent._bubble(ev, e); }
+    click() { return this.fire('click'); }
+    focus() { this.ownerDoc.activeElement = this; }
+    walk(fn) { for (const c of this.children) { fn(c); c.walk(fn); } }
+    matches(sel) {
+        const m = /^([a-z0-9]*)((?:\.[a-z0-9_-]+)*)(?:\[([a-z-]+)(?:="([^"]*)")?\])?$/i.exec(sel);
+        if (!m) return false;
+        if (m[1] && this.tagName !== m[1]) return false;
+        for (const c of m[2].split('.').filter(Boolean)) if (!this.cls.has(c)) return false;
+        if (m[3]) { const v = this.getAttribute(m[3]); if (v === null || (m[4] !== undefined && v !== m[4])) return false; }
+        return true;
+    }
+    querySelectorAll(sel) { const out = []; this.walk(n => { if (n.matches(sel)) out.push(n); }); return out; }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    closest(sel) { for (let n = this; n; n = n.parent) if (n.matches(sel)) return n; return null; }
+    scrollIntoView() { }
+}
+
+function makeDom(opts) {
+    const byId = new Map();
+    const document = { activeElement: null, listeners: {},
+        getElementById(id) { return byId.get(id) || null; },
+        createElement(tag) { const e = new El(tag); e.ownerDoc = document; return e; },
+        createDocumentFragment() { const e = new El('fragment'); e.ownerDoc = document; return e; },
+        createTextNode(t) { const e = new El('#text'); e.ownerDoc = document; e._text = String(t); return e; },
+        querySelector: () => null, querySelectorAll: () => [], addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+        body: null, execCommand: () => !!(opts && opts.exec) };
+    for (const m of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)\bid="([^"]+)"([^>]*)>/g)) {
+        const el = document.createElement(m[1]); el.id = m[3];
+        const attrs = m[2] + ' ' + m[4];
+        for (const a of attrs.matchAll(/\s([a-z-]+)(?:="([^"]*)")?/g)) { if (a[1] === 'id') continue; if (a[1] === 'class') el.className = a[2]; else if (a[1] === 'hidden') el.hidden = true; else el.attrs[a[1]] = a[2] === undefined ? '' : a[2]; }
+        if (m[1] === 'button') el.attrs.type = el.attrs.type || 'submit';
+        byId.set(m[3], el);
+    }
+    document.body = document.createElement('body');
+    return { document, byId };
+}
+
+function makeStorage(mode) {   // mode: 'ok' | 'throw' | 'absent'
+    const mem = new Map();
+    if (mode === 'absent') return null;
+    const boom = () => { throw new Error('storage blocked'); };
+    return { mem, getItem: k => mode === 'throw' ? boom() : (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mode === 'throw' ? boom() : void mem.set(k, String(v)), removeItem: k => mode === 'throw' ? boom() : void mem.delete(k) };
+}
+
+// One page: the scripts of gallery.html in order (spies go in just before the register script), then initRegister().
+function bootPage(files, opts) {
+    opts = opts || {};
+    const dom = makeDom(opts), handlers = {}, clip = { text: null, mode: opts.clipboard || 'ok' };
+    const storage = makeStorage(opts.storage || 'ok');
+    const sandbox = { console: { log() { }, warn() { }, info() { }, error() { } }, document: dom.document, setTimeout, clearTimeout, URLSearchParams, URL, Promise, performance,
+        navigator: opts.clipboard === 'absent' ? {} : { clipboard: { writeText: async t => { if (clip.mode === 'reject') throw new Error('denied'); clip.text = t; } } },
+        location: { href: 'http://localhost/gallery.html', search: '', pathname: '/gallery.html', origin: 'http://localhost', hash: opts.hash || '' },
+        addEventListener: (ev, fn) => { (handlers[ev] = handlers[ev] || []).push(fn); }, matchMedia: () => ({ matches: false, addEventListener() { } }),
+        fetch: async () => ({ ok: false, status: 404, text: async () => '' }) };
+    if (storage) sandbox.localStorage = storage;
+    const ctx = vm.createContext(sandbox);
+    ctx.window = ctx; ctx.innerWidth = opts.width || 1280;
+    const errors = [];
+    for (const rel of SCRIPTS) {
+        if (rel === 'gallery-register.js') vm.runInContext(`(function(){ const p = sigParseFile; globalThis.__spy = { parse: 0, args: [] }; sigParseFile = function (t) { __spy.parse++; __spy.args.push(t); const m = /^([0-9]+)[dqs]/.exec(String(t)); if (m && +m[1] > 6) return { ok: false, reason: 'spy: order over the ceiling is never built' }; return p(t); }; })();`, ctx);
+        const text = files[rel] !== undefined ? files[rel] : read(rel);
+        try { vm.runInContext(text, ctx, { filename: rel }); } catch (e) { errors.push(rel + ': ' + String(e.message).slice(0, 120)); }
+    }
+    try { vm.runInContext('initRegister()', ctx); } catch (e) { errors.push('initRegister: ' + String(e.message).slice(0, 160)); }
+    return { dom, ctx, handlers, storage, clip, errors, R: code => vm.runInContext(code, ctx),
+        el: id => dom.document.getElementById(id),
+        search(text) { this.el('reg-search-input').value = text; this.el('reg-search').fire('submit'); },
+        msg() { return this.el('reg-msg').textContent; },
+        hit() { return this.el('reg-list').querySelectorAll('button.reg-hit').map(b => b.getAttribute('data-file')); },
+        focusedFile() { const a = dom.document.activeElement; return a && a.getAttribute ? a.getAttribute('data-file') : null; },
+        tiles() { return this.el('reg-list').querySelectorAll('button.reg-tile'); },
+        state() { return JSON.parse(this.R('JSON.stringify({ shape: regState.shape, order: regState.order, lage: regState.lage, group: regState.group })')); } };
+}
+
+// ---- the suite: returns the names of the failed checks ----------------------------------------------------------------------------------------------
+async function suite(files, log) {
+    const fails = [];
+    const check = (name, ok, detail) => { if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 150) + ']' : ''}`); if (!ok) fails.push(name); };
+    const T = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.stack).slice(0, 220)); } };
+    const html = files['gallery.html'] !== undefined ? files['gallery.html'] : HTML;
+    const P0 = bootPage(files);
+    check('the page boots without an error', P0.errors.length === 0, P0.errors.join(' | '));
+    const R = P0.R;
+    // sample forms of net 4q2 (data of the real functions)
+    const S = JSON.parse(R(`JSON.stringify((function () {
+        const spec = regNetSpec('square', 4, 2), M = regMainForms(spec), RO = regRotationForms(spec), keyOf = e => e.key;
+        const one = M[10], chiral = RO.find(e => e.h === 1), mirror = RO.find(e => e.h === -1), achiral = RO.find(e => e.h === 0);
+        const two = sigFormFromKeys(spec, [M[3].key, M[40].key]), three = sigFormFromKeys(spec, [M[3].key, M[40].key, M[60].key]);
+        const rot2 = sigFormFromRotationLines(spec, [{ key: chiral.key, h: 1 }, { key: RO.find(e => e.h === -1 && e.family.z1 !== chiral.family.z1).key, h: -1 }]);
+        return { one: one.file, oneDisp: one.display, chiral: chiral.file, chiralDisp: chiral.display, mirror: mirror.file, mirrorDisp: mirror.display, achiral: achiral.file, two: two.file, twoDisp: two.display, three: three.file, rot2: rot2.file, rot2Disp: rot2.display,
+            ambMain: '4q2_4s_32g', ambRot: '4q2_4r_32g', ambText: '4q2/4* 32g' };
+    })())`));
+    const orbit1 = f => R(`regOrbitFiles(sigParseFile(${JSON.stringify(f)}).form)[0]`);
+
+    // 1. search: every kind of input finds the form: net, group, page, the tile highlighted and focused, the message, an entry in recently --------------------------------
+    const kinds = [
+        ['file form, main group', S.one, S.one], ['file form, rotation (chiral)', S.chiral, S.chiral], ['file form, rotation (achiral)', S.achiral, S.achiral], ['file form with 2 orbits', S.two, S.two], ['file form with 3 orbits', S.three, S.three],
+        ['rotation form with 2 orbits, mixed hands', S.rot2], ['with .png', S.one + '.png', S.one], ['with .PNG (case)', S.one + '.PNG', S.one], ['with .svg', S.one + '.svg', S.one], ['with .json', S.one + '.json', S.one], ['with .session.json', S.one + '.session.json', S.one],
+        ['with a Windows path and .png', 'C:\\Users\\x\\Downloads\\' + S.one + '.png', S.one], ['with a folder path', '/tmp/a.b/' + S.one, S.one], ['with blanks around', '   ' + S.one + '  ', S.one],
+        ['display form, main group', S.oneDisp, S.one], ['display form with 2 orbits', S.twoDisp, S.two], ['display form, rotation (mirror hand, no main reading)', S.mirrorDisp, S.mirror], ['display form, rotation, mixed hands', S.rot2Disp, S.rot2],
+    ];
+    await T('search', () => {
+        const P = bootPage(files);
+        for (const [name, text, expect] of kinds) {
+            P.search(text);
+            const f = P.R(`(function () { const r = regFindForm(${JSON.stringify(text)}); return r.ok ? r.form.file : null; })()`);
+            const o1 = f ? P.R(`regOrbitFiles(sigParseFile(${JSON.stringify(f)}).form)[0]`) : null;
+            const st = P.state(), form = f ? JSON.parse(P.R(`JSON.stringify((function () { const x = sigParseFile(${JSON.stringify(f)}).form; return { grid: x.grid, kind: x.kind, display: x.display }; })())`)) : null;
+            const ok = !!f && (expect === undefined ? true : f === expect) && P.hit().join() === o1 && P.focusedFile() === o1 && st.shape === form.grid.shape && st.order === form.grid.ordnung && st.lage === form.grid.lage && st.group === (form.kind === 'rotation' ? 'rotation' : 'main') && P.msg() === 'Found ' + form.display;
+            check('search: ' + name, ok, f + ' hit ' + P.hit().join() + ' focus ' + P.focusedFile() + ' msg ' + P.msg());
+        }
+        check('search: the display form of 4q2 reads as the same file as the file form', P.R(`regFindForm(${JSON.stringify(S.oneDisp)}).form.file`) === S.one && P.R(`regFindForm(${JSON.stringify(S.twoDisp)}).form.file`) === S.two);
+    });
+    await T('search (stem)', () => {
+        const info = JSON.parse(R(`JSON.stringify((function () {
+            for (const spec of regNetSpecs()) for (const e of regMainForms(spec)) { if (e.file.endsWith('-')) { const f = sigParseFile(e.file).form; return { file: e.file, stem: sigStemOf(f) }; } }
+            return null; })())`));
+        check('search: a stem with the tail _x finds the form (the form file ends with a bar)', !!info && /_x[0-9a-f]{6}$/.test(info.stem) && R(`regFindForm(${JSON.stringify(info.stem)}).form.file`) === info.file, info && info.stem);
+        const bad = info.stem.slice(0, -1) + (info.stem.slice(-1) === '0' ? '1' : '0');
+        const P = bootPage(files); P.search(bad);
+        check('search: a stem with a wrong check value says "Check value does not match"', P.msg() === 'Check value does not match' && P.hit().length === 0, P.msg());
+    });
+    await T('search (sample)', () => {   // from every one of the 36 nets every 97th form, as file form and as display form
+        let n = 0, bad = [];
+        const list = JSON.parse(R(`JSON.stringify(regNetSpecs().map(spec => { const out = []; let i = 0; for (const e of regMainForms(spec).concat(regRotationForms(spec))) { if (i++ % 97 === 0) out.push([e.file, e.display]); } return out; }))`));
+        for (const net of list) for (const [file, disp] of net) {
+            n++;
+            const a = JSON.parse(R(`JSON.stringify((function () { const r = regFindForm(${JSON.stringify(file)}), d = regFindForm(${JSON.stringify(disp)}); return { a: r.ok && r.form.file, d: d.ok && d.form.file, alt: d.ok && d.alt ? d.alt.file : null }; })())`));
+            if (a.a !== file || !(a.d === file || a.alt === file)) bad.push(file);
+        }
+        check('search: ' + n + ' forms of all 36 nets are found by file form and by display form (an ambiguous display form leads to the main form, the rotation form is the alternative)', n > 300 && bad.length === 0, bad.slice(0, 3).join());
+    });
+
+    // 2. the gate: sigParseFile is never called for a text the gate refuses -------------------------------------------------------------------------------------------
+    await T('gate', () => {
+        const P = bootPage(files);
+        for (const [text, msg] of [['99q1_4s_21a', 'Order too large'], ['399q1_4s_21a', 'Order too large'], ['20s2_6s_2', 'Order too large'], ['99q1/4* 21a', 'Order too large'], ['99q1_4s_21a.png', 'Order too large'],
+            ['hello', 'Not a form name'], ['', 'Not a form name'], ['   ', 'Not a form name'], ['x'.repeat(513), 'Not a form name'], ['4q2_4s_21a' + '_21a'.repeat(200), 'Not a form name'], ['1000q1_4s_21a', 'Not a form name'], ['4q2 4s 21a', 'Not a form name']]) {
+            P.R('__spy.parse = 0'); P.search(text);
+            check('gate: "' + text.slice(0, 20) + (text.length > 20 ? '...' : '') + '" -> ' + msg + ', sigParseFile never called, nothing found', P.msg() === msg && P.R('__spy.parse') === 0 && P.hit().length === 0 && P.R('_regRecent.length') === 0, P.msg() + ' parse ' + P.R('__spy.parse'));
+        }
+        P.search('4q2_4s_99z');
+        check('messages: a form file whose token does not exist says "No such form in this net"', P.msg() === 'No such form in this net', P.msg());
+        const sw = S.two.split('_'); const swapped = [sw[0], sw[1], sw[3], sw[2]].join('_');
+        const P2 = P; P2.search(swapped);
+        check('messages: tokens in a non-canonical order are refused (no repair)', P2.msg() === 'No such form in this net', P2.msg());
+        P2.search(S.one);
+        check('messages: a success replaces the message and the live region is polite', P2.msg() === 'Found ' + S.oneDisp && /id="reg-msg"[^>]*aria-live="polite"/.test(html), P2.msg());
+    });
+    await T('ambiguous', () => {
+        const P = bootPage(files); P.search(S.ambText);
+        const btn = P.el('reg-msg-action');
+        check('ambiguous display form: the main form wins, the message offers "Show as rotation form"', P.R('regState.group') === 'main' && P.hit()[0] === '4q2_4s_32g' && btn.hidden === false && btn.textContent === 'Show as rotation form', P.msg());
+        btn.click();
+        check('ambiguous display form: the button shows the rotation form (group rotation, tile focused)', P.R('regState.group') === 'rotation' && P.focusedFile() === S.ambRot, P.focusedFile());
+        P.search(S.one);
+        check('ambiguous display form: the button disappears with the next search', btn.hidden === true);
+    });
+
+    // 3. recently viewed ------------------------------------------------------------------------------------------------------------------------------------------------
+    await T('recently', () => {
+        const P = bootPage(files);
+        const all = JSON.parse(P.R(`JSON.stringify(regMainForms(regNetSpec('square', 4, 2)).slice(0, 15).map(e => e.file))`));
+        check('recently: empty at the start, the row is hidden', P.el('reg-recent').hidden === true && P.R('_regRecent.length') === 0);
+        for (const f of all) P.search(f);
+        const stored = JSON.parse(P.storage.mem.get('wof-register-recent'));
+        check('recently: at most 12, the newest first, only file names', P.R('_regRecent.length') === 12 && stored.forms.length === 12 && stored.forms[0] === all[14] && stored.forms[11] === all[3], stored.forms.length);
+        check('recently: the format is { v: 1, forms: [...] } under the key wof-register-recent', stored.v === 1 && Object.keys(stored).sort().join() === 'forms,v' && [...P.storage.mem.keys()].join() === 'wof-register-recent');
+        P.search(all[5]); P.search(all[5]);
+        const s2 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
+        check('recently: a repeated form moves to the front without a duplicate', s2[0] === all[5] && s2.filter(f => f === all[5]).length === 1 && s2.length === 12);
+        check('recently: the buttons: one per form, label = the display form, aria-label = the file name, row visible', P.el('reg-recent').hidden === false && P.el('reg-recent-list').children.length === 12 && P.el('reg-recent-list').children[0].getAttribute('aria-label') === all[5]);
+        P.search('  ' + all[1] + '.PNG '); P.search('hello'); P.search('99q1_4s_21a');
+        const s3 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
+        check('recently: only the file name of a form that passed the gate is stored (never the typed text), a refused text adds nothing', s3[0] === all[1] && !s3.some(f => !/^[0-9a-z._-]+$/.test(f)) && !s3.some(f => /png/i.test(f)), s3.slice(0, 2).join());
+        const first = P.el('reg-recent-list').children[3];
+        first.click();
+        check('recently: a click on a button takes the way of the search (the tile is highlighted and focused)', P.focusedFile() === P.R(`regOrbitFiles(sigParseFile(${JSON.stringify(first.getAttribute('data-recent'))}).form)[0]`));
+        P.el('reg-recent-clear').click();
+        check('recently: Clear empties the list, removes the key and hides the row', P.R('_regRecent.length') === 0 && !P.storage.mem.has('wof-register-recent') && P.el('reg-recent').hidden === true);
+        // a reload reads the list again; damaged content is dropped
+        const Q = bootPage(files, {});
+        Q.storage.mem.set('wof-register-recent', JSON.stringify({ v: 1, forms: [all[2], 'hello', 7, all[2], '99q1_4s_21a', all[4], { a: 1 }] }));
+        Q.R('_regRecent = regRecentLoad()');
+        check('recently: reading drops everything that is not a form of the gate (and duplicates)', Q.R('_regRecent').join() === [all[2], all[4]].join(), Q.R('_regRecent').join());
+        Q.storage.mem.set('wof-register-recent', '{not json');
+        check('recently: damaged JSON gives an empty list, no error', Q.R('regRecentLoad().length') === 0);
+    });
+    await T('recently without storage', () => {
+        for (const mode of ['throw', 'absent']) {
+            const P = bootPage(files, { storage: mode });
+            P.search(S.one); P.search(S.two);
+            check('recently (' + mode + '): the page boots, the search works, the list lives in memory (try/catch)', P.errors.length === 0 && P.R('_regRecent.length') === 2 && P.hit().length === 1, P.errors.join());
+            P.el('reg-recent-clear').click();
+            check('recently (' + mode + '): Clear works without storage', P.R('_regRecent.length') === 0);
+        }
+    });
+
+    // 4. the hash opens a form the way the search does -----------------------------------------------------------------------------------------------------------------
+    await T('hash', () => {
+        const P = bootPage(files, { hash: '#' + S.chiral });
+        check('hash: loading with #<file form> opens the form (group rotation, tile focused, message)', P.R('regState.group') === 'rotation' && P.focusedFile() === orbit1(S.chiral) && /^Found /.test(P.msg()), P.msg());
+        const D = bootPage(files, { hash: '#' + encodeURIComponent(S.twoDisp) });
+        check('hash: a percent-encoded display form (blanks, slash) in the hash is decoded and found', D.focusedFile() === orbit1(S.two) && D.msg() === 'Found ' + S.twoDisp, D.msg());
+        const Q = bootPage(files, { hash: '#hello' });
+        check('hash: an invalid hash says "Not a form name" and the page works', Q.msg() === 'Not a form name' && Q.errors.length === 0 && Q.tiles().length > 0);
+        const G = bootPage(files, { hash: '#99q1_4s_21a' });
+        check('hash: a hash over the gate says "Order too large", sigParseFile is never called', G.msg() === 'Order too large' && G.R('__spy.parse') === 0);
+        const B = bootPage(files, { hash: '#%E0%A4%A' });
+        check('hash: a hash that cannot be decoded is refused, no error', B.msg() === 'Not a form name' && B.errors.length === 0);
+        const H = bootPage(files);
+        H.ctx.location.hash = '#' + S.two; for (const f of H.handlers.hashchange || []) f({});
+        check('hash: a change of the hash opens the form', H.focusedFile() === orbit1(S.two) && /^Found /.test(H.msg()), H.msg());
+        const N = bootPage(files, { hash: '' });
+        check('hash: without a hash nothing is searched (the start net only)', N.R('__spy.parse') === 0 && N.msg() === '');
+    });
+
+
+    // 6. selection, the bar, the actions ---------------------------------------------------------------------------------------------------------------------------------
+    await T('bar', async () => {
+        const P = bootPage(files), tiles = P.tiles(), t0 = tiles[2], file = t0.getAttribute('data-file');
+        check('tiles: every tile is a <button type=button> with aria-pressed=false and no key handler of its own (Enter and Space click it natively)', tiles.length > 10 && tiles.every(b => b.tagName === 'button' && b.type === 'button' && b.getAttribute('aria-pressed') === 'false' && !(b.listeners.keydown || []).length));
+        t0.click();
+        const bar = P.el('reg-list').querySelector('div.reg-bar');
+        const form = JSON.parse(P.R(`JSON.stringify((function () { const f = sigParseFile(${JSON.stringify(file)}).form; return { file: f.file, display: f.display, kind: f.kind, grid: f.grid, tokens: f.tokens }; })())`));
+        check('bar: a tap on a tile selects it (aria-pressed=true) and opens one bar, role=region, labelled "Selected form"', !!bar && t0.getAttribute('aria-pressed') === 'true' && bar.getAttribute('role') === 'region' && bar.getAttribute('aria-label') === 'Selected form' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1);
+        check('bar: it shows the display form, the file form and "1 orbit", and a picture', bar.querySelector('div.reg-bar-display').textContent === form.display && bar.querySelector('code.reg-bar-file').textContent === form.file && bar.querySelector('div.reg-bar-count').textContent === '1 orbit' && /<use /.test(bar.querySelector('div.reg-bar-tile').innerHTML));
+        const stripId = h => String(h).replace(/(rm|rb)\d+/g, 'x');
+        check('bar: its picture is the picture of the tile (same drawing)', stripId(bar.querySelector('div.reg-bar-tile').innerHTML) === stripId(t0.innerHTML.replace(/<span.*$/, '')), '');
+        check('bar: the symbol ids of the bar do not collide with those of the list', !/id="rm/.test(bar.querySelector('div.reg-bar-tile').innerHTML) && /id="rb/.test(bar.querySelector('div.reg-bar-tile').innerHTML));
+        check('recently: opening the bar records the form', P.R('_regRecent[0]') === file);
+        // the bar sits in the grid of the tile: inside the row container, after the row of the tile, over the full width (CSS grid-column 1 / -1)
+        check('bar: it sits in the tile container of the tile (a grid item, not outside the list) and the CSS spans the whole row', bar.parent === t0.parent && /\.reg-bar \{ grid-column: 1 \/ -1;/.test(html));
+        // a second tile joins the selection (Combine)
+        const t5 = P.tiles()[5]; t5.click();
+        check('selection: a second tile joins the first; still one bar, now "2 orbits"', t0.getAttribute('aria-pressed') === 'true' && t5.getAttribute('aria-pressed') === 'true' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1 && P.el('reg-list').querySelector('div.reg-bar-count').textContent === '2 orbits');
+        t0.click(); t5.click();
+        check('selection: a tap on a selected tile deselects it; the last one closes the bar', t5.getAttribute('aria-pressed') === 'false' && t0.getAttribute('aria-pressed') === 'false' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 0);
+        // keyboard: Esc closes the bar and gives the focus back to the tile
+        const t7 = P.tiles()[7]; t7.click(); t7.focus();
+        const barNow = P.el('reg-list').querySelector('div.reg-bar');
+        const copyBtn = barNow.querySelectorAll('button').find(b => b.textContent === 'Copy name'); copyBtn.focus();
+        const e = barNow.fire('keydown', { key: 'Escape' });
+        check('keyboard: Esc (from a button of the bar) closes the bar, unpresses the tile, the focus returns to the tile, the key is handled', P.el('reg-list').querySelectorAll('div.reg-bar').length === 0 && t7.getAttribute('aria-pressed') === 'false' && P.dom.document.activeElement === t7 && e.defaultPrevented === true);
+        t7.click(); P.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(b => b.textContent === 'Close').click();
+        check('keyboard: the Close button does the same as Esc', P.el('reg-list').querySelectorAll('div.reg-bar').length === 0 && P.dom.document.activeElement === t7);
+        P.dom.document.activeElement = null; const t9 = P.tiles()[9]; t9.click();
+        const eNo = P.el('reg-list').fire('keydown', { key: 'Enter' });
+        check('keyboard: another key leaves the bar open', P.el('reg-list').querySelectorAll('div.reg-bar').length === 1 && eNo.defaultPrevented === false);
+        // the focus survives a redraw (the tiles are rebuilt)
+        t9.focus(); P.R('regRender()');
+        check('keyboard: after a redraw the focus is on the NEW tile with the same file, the bar and the selection are back', P.focusedFile() === t9.getAttribute('data-file') && P.dom.document.activeElement !== t9 && !!P.el('reg-list').querySelector('div.reg-bar') && P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length === 1);
+        // a selection belongs to one view
+        P.R("regSetNet('square', 4, 2)");
+        check('selection: a change of net clears the selection and the bar', !P.el('reg-list').querySelector('div.reg-bar') && P.tiles().every(b => b.getAttribute('aria-pressed') === 'false'));
+        P.tiles()[1].click(); P.R("regSetState('group', 'rotation')");
+        check('selection: a change of group clears it', !P.el('reg-list').querySelector('div.reg-bar'));
+    });
+    await T('actions', async () => {
+        const P = bootPage(files, { clipboard: 'ok' });
+        P.tiles()[4].click();
+        const bar = P.el('reg-list').querySelector('div.reg-bar'), file = bar.querySelector('code.reg-bar-file').textContent;
+        const form = JSON.parse(P.R(`JSON.stringify((function () { const f = sigParseFile(${JSON.stringify(file)}).form; return { file: f.file, grid: f.grid, tokens: f.tokens, keys: f.lines.map(l => l.key) }; })())`));
+        const a = bar.querySelector('a.reg-link'), href = a && a.getAttribute('href');
+        check('studio: a main-group form has the link "Open in Studio" (an <a>, the same tab, no target)', !!a && a.textContent === 'Open in Studio' && a.getAttribute('target') === null, href);
+        const u = new URL(href, 'http://localhost/gallery.html'), u2 = new URL(href, 'https://example.org/studio/gallery.html');
+        check('studio: the link is index.html?v=2&shape&ordnung&lage&group&lines of the transport (relative)', /^index\.html\?/.test(href) && u.searchParams.get('v') === '2' && u.searchParams.get('shape') === form.grid.shape && u.searchParams.get('ordnung') === String(form.grid.ordnung) && u.searchParams.get('lage') === String(form.grid.lage) && u.searchParams.get('group') === P.R(`mainGroupSpec('${form.grid.shape}').name`) && u.searchParams.get('lines') === form.tokens.join(','), href);
+        check('studio: the link equals the transport of core/orbits.js (formatTransportUrlV2)', href === 'index.html' + P.R(`formatTransportUrlV2(${JSON.stringify(form.grid)}, ${JSON.stringify(form.keys)})`));
+        check('studio: relative to the page it is the sibling index.html in the repository root and under /studio/', u.pathname === '/index.html' && u2.pathname === '/studio/index.html' && u2.origin === 'https://example.org');
+        a.click();
+        check('studio: opening it records the form in recently', P.R('_regRecent[0]') === file);
+        // a rotation form: no link, a disabled button with the hint, the place of the later ?form= link is regStudioHref
+        P.R("regSetState('group', 'rotation')"); P.tiles()[3].click();
+        const rb = P.el('reg-list').querySelector('div.reg-bar');
+        const dis = rb.querySelectorAll('button').find(b => b.textContent === 'Open in Studio');
+        check('studio: a rotation form has no link; "Open in Studio" is a disabled button (aria-disabled, no href) described by the hint "Copy the name, then use Paste Pattern in the Studio"', !rb.querySelector('a.reg-link') && !!dis && dis.getAttribute('aria-disabled') === 'true' && dis.getAttribute('aria-describedby') === 'reg-bar-hint' && rb.querySelector('p.reg-bar-hint').textContent === 'Copy the name, then use Paste Pattern in the Studio');
+        check('studio: regStudioHref is null for a rotation form (the place of the link of task 306)', P.R("regStudioHref(sigParseFile(" + JSON.stringify(rb.querySelector('code.reg-bar-file').textContent) + ").form)") === null);
+        // copy
+        const copy = async (Q, label) => { const b = Q.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(x => x.textContent === label); b.click(); await new Promise(r => setTimeout(r, 5)); };
+        const Q = bootPage(files, { clipboard: 'ok' }); Q.ctx.location.href = 'http://localhost/gallery.html#old'; Q.tiles()[2].click();
+        const qf = Q.el('reg-list').querySelector('code.reg-bar-file').textContent;
+        await copy(Q, 'Copy name');
+        check('copy name: the file form goes to the clipboard, message "Copied name"', Q.clip.text === qf && Q.msg() === 'Copied name', Q.clip.text);
+        await copy(Q, 'Copy link');
+        check('copy link: <page without hash>#<file form>, message "Copied link"', Q.clip.text === 'http://localhost/gallery.html#' + qf && Q.msg() === 'Copied link', Q.clip.text);
+        const L = new URL(Q.clip.text), Lp = bootPage(files, { hash: L.hash });
+        check('copy link: the link opens the same form (the hash takes the way of the search)', Lp.msg() === 'Found ' + P.R(`sigParseFile(${JSON.stringify(qf)}).form.display`) && Lp.hit()[0] === Lp.R(`regOrbitFiles(sigParseFile(${JSON.stringify(qf)}).form)[0]`));
+        // clipboard refused: fallback, then the selected field
+        const F = bootPage(files, { clipboard: 'reject', exec: true }); F.tiles()[2].click(); await copy(F, 'Copy name');
+        check('copy: the clipboard refuses, the fallback (execCommand) copies, message "Copied name"', F.msg() === 'Copied name');
+        const N = bootPage(files, { clipboard: 'absent', exec: true }); N.tiles()[2].click(); await copy(N, 'Copy name');
+        check('copy: no clipboard object at all, the fallback copies', N.msg() === 'Copied name');
+        const X = bootPage(files, { clipboard: 'reject', exec: false }); X.tiles()[2].click(); await copy(X, 'Copy name');
+        const field = X.el('reg-list').querySelector('input.reg-bar-copy');
+        check('copy: nothing copies: the name stands selected in a read-only field and the message says so', field.hidden === false && field.value === X.el('reg-list').querySelector('code.reg-bar-file').textContent && /^Copy failed/.test(X.msg()), X.msg());
+        check('copy: Copy name and Copy link record the form in recently', Q.R('_regRecent[0]') === qf);
+    });
+    await T('targets', async () => {
+        check('targets: buttons, links and the field have min-height 44px (tablet), the focus ring is 3px, the selected tile is not shown by colour only', /\.reg-btn \{ min-height: 44px; min-width: 44px;/.test(html) && /\.reg-input \{[^}]*min-height: 44px/.test(html) && /\.reg-view button:focus-visible, \.reg-view a\.reg-link:focus-visible[^}]*outline: 3px solid/.test(html) && /\.reg-tile\[aria-pressed="true"\] \{ box-shadow: inset 0 0 0 3px/.test(html) && /\.reg-tile\.reg-hit \{ box-shadow/.test(html));
+        check('targets: the tile is at least 44px (min-height) and there is no hover-only rule in the register CSS', /\.reg-tile \{[^}]*min-height: 44px/.test(html) && !/\.reg-[a-z-]+:hover/.test(html));
+    });
+
+    // 7. Combine: up to 4 orbits of one view ---------------------------------------------------------------------------------------------------------------------------
+    await T('combine', async () => {
+        const P = bootPage(files), tl = P.tiles(), barOf = () => P.el('reg-list').querySelector('div.reg-bar');
+        const sig = f => JSON.parse(P.R(`JSON.stringify((function () { const r = sigParseFile(${JSON.stringify(f)}); return r.ok ? { file: r.form.file, kind: r.form.kind, n: r.form.lines.length, tokens: r.form.tokens } : null; })())`));
+        [0, 3, 8, 12].forEach(i => tl[i].click());
+        const f4 = barOf().querySelector('code.reg-bar-file').textContent, want4 = P.R(`sigFormFromKeys(regNetSpec(regState.shape, regState.order, regState.lage), [${[0, 3, 8, 12].map(i => `sigParseFile(${JSON.stringify(tl[i].getAttribute('data-file'))}).form.lines[0].key`).join(',')}]).file`);
+        check('combine: 4 tiles of one view give one form of 4 orbits, named by sigFormFromKeys, read back by sigParseFile to itself', f4 === want4 && sig(f4) && sig(f4).n === 4 && sig(f4).file === f4 && barOf().querySelector('div.reg-bar-count').textContent === '4 orbits', f4);
+        tl[15].click();
+        check('combine: a 5th tile is refused: message "At most 4 orbits", still 4 selected, the tile is not pressed', P.msg() === 'At most 4 orbits' && tl[15].getAttribute('aria-pressed') === 'false' && P.R('_regSel.length') === 4);
+        tl[3].click();
+        check('combine: deselecting one leaves 3 orbits and a new name', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 3 && P.R('_regSel.length') === 3);
+        check('combine: only the first tile recorded the form in recently (no intermediate state)', P.R('_regRecent.length') === 1 && P.R('_regRecent[0]') === tl[0].getAttribute('data-file'));
+        const copyName = barOf().querySelectorAll('button').find(b => b.textContent === 'Copy name'); copyName.click(); await new Promise(r => setTimeout(r, 5));
+        check('combine: Copy name copies the combined name and records it in recently', P.clip.text === barOf().querySelector('code.reg-bar-file').textContent && P.R('_regRecent[0]') === P.clip.text && P.R('_regRecent.length') === 2, P.clip.text);
+        const href = barOf().querySelector('a.reg-link').getAttribute('href'), u = new URL(href, 'http://localhost/gallery.html');
+        check('combine (main group): "Open in Studio" carries all lines of the combined form', u.searchParams.get('lines') === sig(P.clip.text).tokens.join(',') && u.searchParams.get('lines').split(',').length === 3, href);
+        // across pages: the selection stays, the bar moves to the top of the list when its tile is not on the page
+        P.R('regGoPage(1)');
+        const pressedHere = P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length;
+        check('combine: the selection stays over a change of page; the bar stays (above the list when no selected tile is on the page)', P.R('_regSel.length') === 3 && pressedHere === 0 && !!barOf() && barOf().parent === P.el('reg-list'));
+        P.tiles()[0].click();
+        check('combine: a tile of the next page joins (4 orbits) and the name reads back', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 4 && barOf().parent === P.tiles()[0].parent);
+        P.R('regGoPage(-1)');
+        const pr = P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true');
+        check('combine: back on the first page (the last selected tile is on the other page) the bar sits in the row of the last selected tile that IS on this page', pr.length === 3 && !!barOf() && barOf().parent !== P.el('reg-list') && barOf().parent === pr[pr.length - 1].parent);
+        // the rotation view: mixed hands are allowed and name uniquely
+        P.R("regSetState('group', 'rotation')");
+        P.R(`regSetNet('square', 4, 2)`); P.R("regSetState('group', 'rotation')");
+        const pick = f => { for (let k = 0; k < 40; k++) { const t = P.tiles().find(x => x.getAttribute('data-file') === f); if (t) return t; P.R('regGoPage(1)'); } return null; };
+        const info2 = JSON.parse(P.R(`JSON.stringify((function () { const R = regRotationForms(regNetSpec('square', 4, 2)), a = R.find(e => e.h === 1), b = R.find(e => e.h === -1 && (e.family.z1 !== a.family.z1 || e.family.z2 !== a.family.z2)); return { a: a.file, b: b.file, p: a.partner }; })())`));
+        P.R('regGoPage(-100)');
+        for (const f of [info2.a, info2.b, info2.p]) { const t = pick(f); if (t) t.click(); }
+        const rf = barOf().querySelector('code.reg-bar-file').textContent, rs = sig(rf);
+        const wantR = P.R(`sigFormFromRotationLines(regNetSpec('square', 4, 2), [${[info2.a, info2.b, info2.p].map(f => `{ key: sigParseFile(${JSON.stringify(f)}).form.lines[0].key, h: sigParseFile(${JSON.stringify(f)}).form.lines[0].h }`).join(',')}]).file`);
+        check('combine (rotation only): a chiral orbit, a mirror-hand orbit of another family and the mirror partner together: mixed hands are named by sigFormFromRotationLines and read back to themselves', rs && rs.kind === 'rotation' && rs.n === 3 && rs.file === rf && rf === wantR, rf);
+        check('combine (rotation only): no hint text about hands is needed (no restriction)', !barOf().querySelector('p.reg-bar-hint').textContent.includes('hand') && barOf().querySelector('p.reg-bar-hint').textContent === 'Copy the name, then use Paste Pattern in the Studio');
+    });
+    await T('combine from the search', async () => {
+        const P = bootPage(files), barOf = () => P.el('reg-list').querySelector('div.reg-bar');
+        P.search(S.two);
+        check('search: a form of 2 orbits fills the Combine selection (2 tiles pressed, bar with the name)', P.R('_regSel.length') === 2 && barOf() && barOf().querySelector('code.reg-bar-file').textContent === S.two && P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length >= 1 && P.R('_regRecent[0]') === S.two);
+        P.search(S.three);
+        check('search: a form of 3 orbits fills it with 3', P.R('_regSel.length') === 3 && barOf().querySelector('code.reg-bar-file').textContent === S.three);
+        P.search(S.rot2);
+        check('search: a rotation form of 2 orbits with mixed hands fills it (group rotation)', P.R('regState.group') === 'rotation' && P.R('_regSel.length') === 2 && barOf().querySelector('code.reg-bar-file').textContent === S.rot2);
+        P.search(S.one);
+        check('search: a form of 1 orbit highlights the tile but does not open the bar', P.R('_regSel.length') === 0 && !barOf() && P.hit().length === 1);
+        const five = P.R(`sigFormFromKeys(regNetSpec('square', 4, 2), regMainForms(regNetSpec('square', 4, 2)).slice(0, 30).filter((e, i) => i % 6 === 0).map(e => e.key)).file`);
+        P.search(five);
+        check('search: more than 4 orbits: message "This form has 5 orbits; Combine builds up to 4", the selection stays empty, the first orbit is highlighted, recently has the form', /This form has 5 orbits; Combine builds up to 4$/.test(P.msg()) && P.R('_regSel.length') === 0 && !barOf() && P.hit().length === 1 && P.R('_regRecent[0]') === five, P.msg());
+    });
+    await T('combine (sample)', async () => {
+        const out = JSON.parse(R(`JSON.stringify((function () {
+            let seed = 305, n = 0, bad = [], mixed = 0;
+            const rnd = m => { seed = (seed * 48271) % 2147483647; return seed % m; };
+            for (const spec of regNetSpecs()) {
+                for (const rotation of [false, true]) {
+                    const L = rotation ? regRotationForms(spec) : regMainForms(spec);
+                    for (let r = 0; r < 28; r++) {
+                        const k = 2 + rnd(3), pick = [];
+                        if (L.length < k) continue;
+                        while (pick.length < k) { const e = L[rnd(L.length)]; if (!pick.some(p => p.file === e.file)) pick.push(e); }
+                        const form = rotation ? sigFormFromRotationLines(spec, pick.map(e => ({ key: e.key, h: e.h }))) : sigFormFromKeys(spec, pick.map(e => e.key));
+                        n++;
+                        const back = form ? sigParseFile(form.file) : null;
+                        if (!back || !back.ok || back.form.file !== form.file || back.form.lines.length !== k) bad.push(spec.shape + spec.ordnung + spec.lage + (rotation ? 'r' : 's'));
+                        else if (rotation && new Set(pick.map(e => e.h).filter(h => h !== 0)).size > 1) mixed++;
+                    }
+                }
+            }
+            return { n, bad: bad.slice(0, 5), mixed };
+        })())`));
+        check('combine: ' + out.n + ' random combinations of 2..4 orbits over all 36 nets (main and rotation, ' + out.mixed + ' with mixed hands) read back to themselves, with the right number of orbits', out.n > 1500 && out.bad.length === 0 && out.mixed > 100, JSON.stringify(out));
+    });
+
+    // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
+    await T('markup', () => {
+        check('markup: the search is a form role=search with a label for the input; the message is role=status / aria-live=polite', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /id="reg-msg" role="status" aria-live="polite"/.test(html));
+        check('markup: Recently viewed row and its Clear button exist, hidden at the start', /id="reg-recent"[^>]*hidden/.test(html) && /id="reg-recent-clear"/.test(html));
+        check('markup: no data-i18n on the register view (the gallery is English only)', !/data-i18n/.test(html));
+    });
+    return fails;
+}
+
+(async () => {
+// ---- run -------------------------------------------------------------------------------------------------------------------------------------------------
+console.log('\n== the real files ==');
+const real = await suite({}, true);
+if (process.env.NOSAB) { console.log(real.length ? real.length + ' FAILED' : 'real ok'); process.exit(real.length ? 1 : 0); }
+let failures = real.length;
+
+console.log('\n== sabotage: each class must turn the suite red ==');
+const SAB = [
+    ['gate: sigParseFile reached without the gate', [['gallery-register.js', "    if (!regGate(text)) return { ok: false, msg: REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm };\n", ''], ['gallery-register.js', "    if (!regGate(text)) return { ok: false, reason: 'gate' };   // REG_GATE\n", '']], /gate:/],
+    ['message of the gate swapped', [['gallery-register.js', 'REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm', 'REG_FORM_HEAD.test(text) ? REG_MSG.notForm : REG_MSG.tooLarge']], /gate:/],
+    ['.session.json not cut off', [['gallery-register.js', "t = /\\.session\\.json$/i.test(t) ? t.replace(/\\.session\\.json$/i, '') : t.replace(", "t = t.replace("]], /search: with \.session\.json/],
+    ['path in front of the file name not cut off', [['gallery-register.js', "if (!/\\s/.test(t)) t = t.replace(/^.*[\\\\/]/, '');", '']], /search: with a (Windows path|folder path)/],
+    ['display form read with the parser of the display (hand of the tokens lost: rotation tokens as they are)', [['gallery-register.js', "const rot = toks.map(t => t.replace(/[A-N]/g, '').replace(/_/g, 'u'));", 'const rot = toks;']], /search: (display form, rotation|display form with 2 orbits|[0-9]+ forms)/],
+    ['recently keeps 13', [['gallery-register.js', 'REG_RECENT_MAX = 12', 'REG_RECENT_MAX = 13']], /recently: at most 12/],
+    ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    return r;", "regRecentAdd(String(raw), r.form.display);\n    return r;"]], /recently: only the file name|search: with \.png/],
+    ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
+    ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
+    ['bar placed by the last selected tile only (not found on this page: top of the list)', [['gallery-register.js', "for (let i = _regSel.length - 1; i >= 0 && !tile; i--) tile = _regTileOf(_regSel[i].file);", "tile = _regSel.length ? _regTileOf(_regSel[_regSel.length - 1].file) : null;"]], /combine: back on the first page/],
+    ['Combine allows 5', [['gallery-register.js', 'const REG_SEL_MAX = 4;', 'const REG_SEL_MAX = 5;']], /combine: a 5th tile/],
+    ['Combine ignores the hand (h always +1)', [['gallery-register.js', "_regSel.push({ file: file, key: l.key, h: l.h });", "_regSel.push({ file: file, key: l.key, h: 1 });"]], /combine \(rotation only\)/],
+    ['search does not fill the selection', [['gallery-register.js', "const fill = files.length >= 2 && files.length <= REG_SEL_MAX;", "const fill = false;"]], /search: a form of (2|3) orbits|search: a rotation form of 2/],
+    ['search: no message for more than 4 orbits', [['gallery-register.js', "(o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), r.alt", "'', r.alt"]], /search: more than 4/],
+    ['recently records every state of the selection', [['gallery-register.js', "if (opened && _regSel.length === 1) regRecentAdd", "if (opened) regRecentAdd"]], /combine: only the first tile/],
+    ['Esc does not close the bar', [['gallery-register.js', "if (e.key === 'Escape' && _regSel.length)", "if (e.key === 'Escape_' && _regSel.length)"]], /keyboard: Esc/],
+    ['focus not given back after Esc', [['gallery-register.js', "if (refocus && _regLastTile) {", "if (false) {"]], /keyboard: Esc|keyboard: the Close/],
+    ['focus lost after a redraw', [['gallery-register.js', "if (focusFile) { const t = _regTileOf(focusFile);", "if (false) { const t = _regTileOf(focusFile);"]], /keyboard: after a redraw/],
+    ['link without v=2 (studio link built by hand)', [['gallery-register.js', "return catalogLinkV2({ grid: form.grid, lines: form.tokens });", "return 'index.html?shape=' + form.grid.shape + '&lines=' + form.tokens.join(',');"]], /studio: the link/],
+    ['rotation form gets a link', [['gallery-register.js', "if (!form || form.kind === 'rotation') return null;", "if (!form) return null;"]], /studio: a rotation form|studio: regStudioHref/],
+    ['copy link keeps the old hash', [['gallery-register.js', "String(location.href || '').replace(/#.*$/, '')", "String(location.href || '')"]], /copy link/],
+    ['no fallback when the clipboard refuses', [['gallery-register.js', "const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;", "const ok = false;"]], /copy: the clipboard refuses|copy: no clipboard/],
+    ['bar picture ids collide with the list', [['gallery-register.js', "form.kind === 'rotation', undefined, 'rb');", "form.kind === 'rotation', undefined);"]], /bar: the symbol ids/],
+    ['selection survives a change of net', [['gallery-register.js', "if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }", "_regSelNet = regSelNetKey();"]], /selection: a change of net/],
+    ['ambiguous display form: the rotation form wins', [['gallery-register.js', 'return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };', 'return { ok: true, form: found[found.length - 1], alt: found.length > 1 ? found[0] : null };']], /ambiguous display form/],
+];
+for (const [name, edits, expect] of SAB) {
+    const files = {};
+    let bad = null;
+    for (const [file, from, to] of edits) {
+        const text = files[file] !== undefined ? files[file] : (file === 'gallery.html' ? HTML : read(file));
+        const n = text.split(from).length - 1;
+        if (n !== 1) { bad = `the marker occurs ${n} times: ${from.slice(0, 50)}`; break; }
+        files[file] = text.replace(from, () => to);
+    }
+    if (bad) { failures++; console.log(`FAIL  sabotage "${name}": ${bad}`); continue; }
+    const fails = await suite(files, false);
+    const hit = fails.some(f => expect.test(f));
+    if (!hit) failures++;
+    console.log(`${hit ? 'PASS' : 'FAIL'}  sabotage "${name}" turns the suite red`, hit ? '[' + fails.filter(f => expect.test(f))[0].slice(0, 70) + ']' : '[red: ' + fails.length + '; ' + fails.join(' | ').slice(0, 160) + ']');
+}
+console.log(failures ? `\n${failures} FAILED` : '\nall checks passed');
+process.exit(failures ? 1 : 0);
+})();
