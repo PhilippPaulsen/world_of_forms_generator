@@ -143,12 +143,13 @@ function regTileLayout(shape, grid) {
         const v1 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y }, v2 = { x: oc[4].x - oc[0].x, y: oc[4].y - oc[0].y };
         add(c.x, c.y, false);
         for (const u of [[1, 0], [-1, 0], [0, 1], [0, -1], [-1, 1], [1, -1]]) add(c.x + u[0] * v1.x + u[1] * v2.x, c.y + u[0] * v1.y + u[1] * v2.y, false);
-    } else {                             // 3 x 3 rhombi = 9 up + 9 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
+    } else {                             // rhombi in rows of 3, 2, 3 = 8 up + 8 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
         const A = oc[0], B = oc[1], C = oc[2], v1 = { x: C.x - B.x, y: C.y - B.y }, v2 = { x: C.x - A.x, y: C.y - A.y };
         const dx = (2 / 3) * v2.x - (1 / 3) * v1.x, dy = (2 / 3) * v2.y - (1 / 3) * v1.y;
-        // rows j = 0..2, places i = 0..2 with the alternating shift (i - floor(j / 2)) * v1: the rows lie in a zigzag, not slanted, so the 3 x 3 rhombi make a near-square block (hull ratio ~1.0)
-        for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
-            const ii = i - Math.floor(j / 2), ux = c.x + ii * v1.x + j * v2.x, uy = c.y + ii * v1.y + j * v2.y;
+        // rows of 3, 2, 3 rhombi (task 305): a row step is half a base length to the right in x, so a row of n places starts at (3 - n) / 2 - j / 2 base lengths: whole lattice places, all row centres equal (mirror symmetric)
+        const rowLen = [3, 2, 3];
+        for (let j = 0; j <= 2; j++) for (let i = 0; i < rowLen[j]; i++) {
+            const ii = i + Math.round((3 - rowLen[j]) / 2 - j / 2), ux = c.x + ii * v1.x + j * v2.x, uy = c.y + ii * v1.y + j * v2.y;
             add(ux, uy, false);
             add(ux + dx, uy + dy, true);
         }
