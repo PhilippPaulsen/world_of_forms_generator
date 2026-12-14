@@ -99,8 +99,8 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         check('ui-open-file.js loads after ui-i18n.js, ui.js, ui-timeline.js and ui-session-open.js (it needs UI.notify, UI.t, timelineConfirm)', ord('ui-i18n.js', 'ui.js', 'ui-timeline.js', 'ui-open-file.js') && ord('ui-session-open.js', 'ui-open-file.js'));
         check('test-glossary\'s order is intact: core/glossary.js before core/export.js; sketch.js still before the ui scripts', ord('core/glossary.js', 'core/export.js') && ord('sketch.js', 'ui-i18n.js'));
         check('only index.html loads the two new scripts', !gal.includes('ui-open-file.js') && !harm.includes('ui-open-file.js') && !gal.includes('ui-session-open.js') && !harm.includes('ui-session-open.js') && html.includes('ui-open-file.js') && html.includes('ui-session-open.js'));
-        const count = h => (h.match(/\?v=20270205tor/g) || []).length;
-        check('one new cache name 20270205tor (larger than 20270203form): 60 + 12 + 21 places, the old name nowhere in the three pages', count(html) === 60 && count(gal) === 12 && count(harm) === 21 && ![html, gal, harm].some(h => h.includes('20270203form')) && '20270205tor' > '20270203form');
+        const cn = require('./cache-name').inspect();   // task 302: name, counts and predecessor live in tools/ui/cache-name.js
+        check('the three pages carry one cache name (' + cn.name + ') in the agreed places, the predecessor nowhere', cn.identical.ok && cn.counts.ok && cn.noPredecessor.ok && cn.larger.ok, cn.counts.detail);
         const keys = Object.keys(dict).filter(k => k.startsWith('open.'));
         check('every open.* key has de and en, with the same {placeholders}', keys.length >= 30 && keys.every(k => dict[k].de && dict[k].en && (dict[k].de.match(/\{\w+\}/g) || []).sort().join() === (dict[k].en.match(/\{\w+\}/g) || []).sort().join()), keys.length + ' keys');
         const css = read('style.css');
