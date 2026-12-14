@@ -424,15 +424,19 @@ function regSetMessage(text, action) {
 
 // show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset)
 function regOpenForm(form) {
-    const g = form.grid, spec = regNetSpec(g.shape, g.ordnung, g.lage), file = regOrbitFiles(form)[0];
+    const g = form.grid, spec = regNetSpec(g.shape, g.ordnung, g.lage), files = regOrbitFiles(form), file = files[0];
     regState.shape = g.shape; regState.order = g.ordnung; regState.lage = g.lage; regState.group = form.kind === 'rotation' ? 'rotation' : 'main';
-    const has = fams => fams.some(f => (f.main || f.dreh.concat(f.spiegel)).some(e => e.file === file));
-    if (!has(regViewFamilies(spec, regState))) { regState.mirrorEqual = false; regState.lengths = []; }
+    const has = (fams, f) => fams.some(x => (x.main || x.dreh.concat(x.spiegel)).some(e => e.file === f));
+    if (!files.every(f => has(regViewFamilies(spec, regState), f))) { regState.mirrorEqual = false; regState.lengths = []; }
     const pages = regPaginate(regViewFamilies(spec, regState), regPageSize());
-    const ix = pages.findIndex(has);
+    const ix = pages.findIndex(p => has(p, file));
     regState.page = Math.max(0, ix); _regAnchor = null;
+    _regSel = []; _regSelNet = regSelNetKey();
+    const fill = files.length >= 2 && files.length <= REG_SEL_MAX;   // a form of 2..4 orbits fills the Combine selection
+    if (fill) _regSel = form.lines.map((l, i) => ({ file: files[i], key: l.key, h: l.h }));
     regRender();
     regHighlight(file);
+    return { orbits: files.length, over: files.length > REG_SEL_MAX };
 }
 function regHighlight(file) {
     const list = _regEl('reg-list');
@@ -447,8 +451,8 @@ function regHighlight(file) {
 function regSearch(raw) {
     const r = regFindForm(raw);
     if (!r.ok) { regSetMessage(r.msg); return r; }
-    regOpenForm(r.form);
-    regSetMessage('Found ' + r.form.display, r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
+    const o = regOpenForm(r.form);
+    regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
     regRecentAdd(r.form.file, r.form.display);
     return r;
 }
@@ -496,7 +500,7 @@ function regRecentRender() {
 }
 
 // ---- selection, the bar under the row of the tile, the actions (task 305) ---------------------------------------------------------------------------------------------
-const REG_SEL_MAX = 1;   // orbits in one selection (task 305 part 3: one; Combine raises it to 4)
+const REG_SEL_MAX = 4;   // orbits in one selection (Combine: up to 4)
 let _regSel = [];        // [{ file (one orbit), key, h }] of one view
 let _regSelNet = null;
 let _regLastTile = null; // the file of the tile last operated, for the focus after Esc
@@ -524,7 +528,7 @@ function regSelToggle(file) {
         const r = regLookup(file);
         if (!r.ok) return;
         const l = r.form.lines[0];
-        if (_regSel.length >= REG_SEL_MAX) { if (REG_SEL_MAX === 1) _regSel = []; else { regSetMessage('At most ' + REG_SEL_MAX + ' orbits'); return; } }
+        if (_regSel.length >= REG_SEL_MAX) { regSetMessage('At most ' + REG_SEL_MAX + ' orbits'); return; }
         _regSel.push({ file: file, key: l.key, h: l.h });
     }
     regSelRefresh(true);
@@ -652,7 +656,7 @@ function initRegister() {
     const sf = _regEl('reg-search');
     if (sf) sf.addEventListener('submit', ev => { ev.preventDefault(); const inp = _regEl('reg-search-input'); regSearch(inp ? inp.value : ''); });
     const act = _regEl('reg-msg-action');
-    if (act) act.addEventListener('click', () => { if (_regAltFile) { const r = regLookup(_regAltFile); if (r.ok) { regOpenForm(r.form); regSetMessage('Found ' + r.form.display); regRecentAdd(r.form.file, r.form.display); } } });
+    if (act) act.addEventListener('click', () => { if (_regAltFile) { const r = regLookup(_regAltFile); if (r.ok) { const o = regOpenForm(r.form); regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : '')); regRecentAdd(r.form.file, r.form.display); } } });
     const clr = _regEl('reg-recent-clear');
     if (clr) clr.addEventListener('click', regRecentClear);
     _regRecent = regRecentLoad(); regRecentRender();

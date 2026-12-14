@@ -263,11 +263,11 @@ async function suite(files, log) {
         check('recently: opening the bar records the form', P.R('_regRecent[0]') === file);
         // the bar sits in the grid of the tile: inside the row container, after the row of the tile, over the full width (CSS grid-column 1 / -1)
         check('bar: it sits in the tile container of the tile (a grid item, not outside the list) and the CSS spans the whole row', bar.parent === t0.parent && /\.reg-bar \{ grid-column: 1 \/ -1;/.test(html));
-        // a second tile replaces the selection (one orbit in this part)
+        // a second tile joins the selection (Combine)
         const t5 = P.tiles()[5]; t5.click();
-        check('selection: one orbit; a second tile replaces the first (one bar)', t0.getAttribute('aria-pressed') === 'false' && t5.getAttribute('aria-pressed') === 'true' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1);
-        t5.click();
-        check('selection: a tap on the selected tile deselects it and closes the bar', t5.getAttribute('aria-pressed') === 'false' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 0);
+        check('selection: a second tile joins the first; still one bar, now "2 orbits"', t0.getAttribute('aria-pressed') === 'true' && t5.getAttribute('aria-pressed') === 'true' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1 && P.el('reg-list').querySelector('div.reg-bar-count').textContent === '2 orbits');
+        t0.click(); t5.click();
+        check('selection: a tap on a selected tile deselects it; the last one closes the bar', t5.getAttribute('aria-pressed') === 'false' && t0.getAttribute('aria-pressed') === 'false' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 0);
         // keyboard: Esc closes the bar and gives the focus back to the tile
         const t7 = P.tiles()[7]; t7.click(); t7.focus();
         const barNow = P.el('reg-list').querySelector('div.reg-bar');
@@ -332,6 +332,78 @@ async function suite(files, log) {
         check('targets: the tile is at least 44px (min-height) and there is no hover-only rule in the register CSS', /\.reg-tile \{[^}]*min-height: 44px/.test(html) && !/\.reg-[a-z-]+:hover/.test(html));
     });
 
+    // 7. Combine: up to 4 orbits of one view ---------------------------------------------------------------------------------------------------------------------------
+    await T('combine', async () => {
+        const P = bootPage(files), tl = P.tiles(), barOf = () => P.el('reg-list').querySelector('div.reg-bar');
+        const sig = f => JSON.parse(P.R(`JSON.stringify((function () { const r = sigParseFile(${JSON.stringify(f)}); return r.ok ? { file: r.form.file, kind: r.form.kind, n: r.form.lines.length, tokens: r.form.tokens } : null; })())`));
+        [0, 3, 8, 12].forEach(i => tl[i].click());
+        const f4 = barOf().querySelector('code.reg-bar-file').textContent, want4 = P.R(`sigFormFromKeys(regNetSpec(regState.shape, regState.order, regState.lage), [${[0, 3, 8, 12].map(i => `sigParseFile(${JSON.stringify(tl[i].getAttribute('data-file'))}).form.lines[0].key`).join(',')}]).file`);
+        check('combine: 4 tiles of one view give one form of 4 orbits, named by sigFormFromKeys, read back by sigParseFile to itself', f4 === want4 && sig(f4) && sig(f4).n === 4 && sig(f4).file === f4 && barOf().querySelector('div.reg-bar-count').textContent === '4 orbits', f4);
+        tl[15].click();
+        check('combine: a 5th tile is refused: message "At most 4 orbits", still 4 selected, the tile is not pressed', P.msg() === 'At most 4 orbits' && tl[15].getAttribute('aria-pressed') === 'false' && P.R('_regSel.length') === 4);
+        tl[3].click();
+        check('combine: deselecting one leaves 3 orbits and a new name', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 3 && P.R('_regSel.length') === 3);
+        check('combine: only the first tile recorded the form in recently (no intermediate state)', P.R('_regRecent.length') === 1 && P.R('_regRecent[0]') === tl[0].getAttribute('data-file'));
+        const copyName = barOf().querySelectorAll('button').find(b => b.textContent === 'Copy name'); copyName.click(); await new Promise(r => setTimeout(r, 5));
+        check('combine: Copy name copies the combined name and records it in recently', P.clip.text === barOf().querySelector('code.reg-bar-file').textContent && P.R('_regRecent[0]') === P.clip.text && P.R('_regRecent.length') === 2, P.clip.text);
+        const href = barOf().querySelector('a.reg-link').getAttribute('href'), u = new URL(href, 'http://localhost/gallery.html');
+        check('combine (main group): "Open in Studio" carries all lines of the combined form', u.searchParams.get('lines') === sig(P.clip.text).tokens.join(',') && u.searchParams.get('lines').split(',').length === 3, href);
+        // across pages: the selection stays, the bar moves to the top of the list when its tile is not on the page
+        P.R('regGoPage(1)');
+        const pressedHere = P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length;
+        check('combine: the selection stays over a change of page; the bar stays (above the list when no selected tile is on the page)', P.R('_regSel.length') === 3 && pressedHere === 0 && !!barOf() && barOf().parent === P.el('reg-list'));
+        P.tiles()[0].click();
+        check('combine: a tile of the next page joins (4 orbits) and the name reads back', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 4 && barOf().parent === P.tiles()[0].parent);
+        // the rotation view: mixed hands are allowed and name uniquely
+        P.R("regSetState('group', 'rotation')");
+        P.R(`regSetNet('square', 4, 2)`); P.R("regSetState('group', 'rotation')");
+        const pick = f => { for (let k = 0; k < 40; k++) { const t = P.tiles().find(x => x.getAttribute('data-file') === f); if (t) return t; P.R('regGoPage(1)'); } return null; };
+        const info2 = JSON.parse(P.R(`JSON.stringify((function () { const R = regRotationForms(regNetSpec('square', 4, 2)), a = R.find(e => e.h === 1), b = R.find(e => e.h === -1 && (e.family.z1 !== a.family.z1 || e.family.z2 !== a.family.z2)); return { a: a.file, b: b.file, p: a.partner }; })())`));
+        P.R('regGoPage(-100)');
+        for (const f of [info2.a, info2.b, info2.p]) { const t = pick(f); if (t) t.click(); }
+        const rf = barOf().querySelector('code.reg-bar-file').textContent, rs = sig(rf);
+        const wantR = P.R(`sigFormFromRotationLines(regNetSpec('square', 4, 2), [${[info2.a, info2.b, info2.p].map(f => `{ key: sigParseFile(${JSON.stringify(f)}).form.lines[0].key, h: sigParseFile(${JSON.stringify(f)}).form.lines[0].h }`).join(',')}]).file`);
+        check('combine (rotation only): a chiral orbit, a mirror-hand orbit of another family and the mirror partner together: mixed hands are named by sigFormFromRotationLines and read back to themselves', rs && rs.kind === 'rotation' && rs.n === 3 && rs.file === rf && rf === wantR, rf);
+        check('combine (rotation only): no hint text about hands is needed (no restriction)', !barOf().querySelector('p.reg-bar-hint').textContent.includes('hand') && barOf().querySelector('p.reg-bar-hint').textContent === 'Copy the name, then use Paste Pattern in the Studio');
+    });
+    await T('combine from the search', async () => {
+        const P = bootPage(files), barOf = () => P.el('reg-list').querySelector('div.reg-bar');
+        P.search(S.two);
+        check('search: a form of 2 orbits fills the Combine selection (2 tiles pressed, bar with the name)', P.R('_regSel.length') === 2 && barOf() && barOf().querySelector('code.reg-bar-file').textContent === S.two && P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length >= 1 && P.R('_regRecent[0]') === S.two);
+        P.search(S.three);
+        check('search: a form of 3 orbits fills it with 3', P.R('_regSel.length') === 3 && barOf().querySelector('code.reg-bar-file').textContent === S.three);
+        P.search(S.rot2);
+        check('search: a rotation form of 2 orbits with mixed hands fills it (group rotation)', P.R('regState.group') === 'rotation' && P.R('_regSel.length') === 2 && barOf().querySelector('code.reg-bar-file').textContent === S.rot2);
+        P.search(S.one);
+        check('search: a form of 1 orbit highlights the tile but does not open the bar', P.R('_regSel.length') === 0 && !barOf() && P.hit().length === 1);
+        const five = P.R(`sigFormFromKeys(regNetSpec('square', 4, 2), regMainForms(regNetSpec('square', 4, 2)).slice(0, 30).filter((e, i) => i % 6 === 0).map(e => e.key)).file`);
+        P.search(five);
+        check('search: more than 4 orbits: message "This form has 5 orbits; Combine builds up to 4", the selection stays empty, the first orbit is highlighted, recently has the form', /This form has 5 orbits; Combine builds up to 4$/.test(P.msg()) && P.R('_regSel.length') === 0 && !barOf() && P.hit().length === 1 && P.R('_regRecent[0]') === five, P.msg());
+    });
+    await T('combine (sample)', async () => {
+        const out = JSON.parse(R(`JSON.stringify((function () {
+            let seed = 305, n = 0, bad = [], mixed = 0;
+            const rnd = m => { seed = (seed * 48271) % 2147483647; return seed % m; };
+            for (const spec of regNetSpecs()) {
+                for (const rotation of [false, true]) {
+                    const L = rotation ? regRotationForms(spec) : regMainForms(spec);
+                    for (let r = 0; r < 28; r++) {
+                        const k = 2 + rnd(3), pick = [];
+                        if (L.length < k) continue;
+                        while (pick.length < k) { const e = L[rnd(L.length)]; if (!pick.some(p => p.file === e.file)) pick.push(e); }
+                        const form = rotation ? sigFormFromRotationLines(spec, pick.map(e => ({ key: e.key, h: e.h }))) : sigFormFromKeys(spec, pick.map(e => e.key));
+                        n++;
+                        const back = form ? sigParseFile(form.file) : null;
+                        if (!back || !back.ok || back.form.file !== form.file || back.form.lines.length !== k) bad.push(spec.shape + spec.ordnung + spec.lage + (rotation ? 'r' : 's'));
+                        else if (rotation && new Set(pick.map(e => e.h).filter(h => h !== 0)).size > 1) mixed++;
+                    }
+                }
+            }
+            return { n, bad: bad.slice(0, 5), mixed };
+        })())`));
+        check('combine: ' + out.n + ' random combinations of 2..4 orbits over all 36 nets (main and rotation, ' + out.mixed + ' with mixed hands) read back to themselves, with the right number of orbits', out.n > 1500 && out.bad.length === 0 && out.mixed > 100, JSON.stringify(out));
+    });
+
     // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
     await T('markup', () => {
         check('markup: the search is a form role=search with a label for the input; the message is role=status / aria-live=polite', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /id="reg-msg" role="status" aria-live="polite"/.test(html));
@@ -359,6 +431,11 @@ const SAB = [
     ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    return r;", "regRecentAdd(String(raw), r.form.display);\n    return r;"]], /recently: only the file name|search: with \.png/],
     ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
     ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
+    ['Combine allows 5', [['gallery-register.js', 'const REG_SEL_MAX = 4;', 'const REG_SEL_MAX = 5;']], /combine: a 5th tile/],
+    ['Combine ignores the hand (h always +1)', [['gallery-register.js', "_regSel.push({ file: file, key: l.key, h: l.h });", "_regSel.push({ file: file, key: l.key, h: 1 });"]], /combine \(rotation only\)/],
+    ['search does not fill the selection', [['gallery-register.js', "const fill = files.length >= 2 && files.length <= REG_SEL_MAX;", "const fill = false;"]], /search: a form of (2|3) orbits|search: a rotation form of 2/],
+    ['search: no message for more than 4 orbits', [['gallery-register.js', "(o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), r.alt", "'', r.alt"]], /search: more than 4/],
+    ['recently records every state of the selection', [['gallery-register.js', "if (opened && _regSel.length === 1) regRecentAdd", "if (opened) regRecentAdd"]], /combine: only the first tile/],
     ['Esc does not close the bar', [['gallery-register.js', "if (e.key === 'Escape' && _regSel.length)", "if (e.key === 'Escape_' && _regSel.length)"]], /keyboard: Esc/],
     ['focus not given back after Esc', [['gallery-register.js', "if (refocus && _regLastTile) {", "if (false) {"]], /keyboard: Esc|keyboard: the Close/],
     ['focus lost after a redraw', [['gallery-register.js', "if (focusFile) { const t = _regTileOf(focusFile);", "if (false) { const t = _regTileOf(focusFile);"]], /keyboard: after a redraw/],
