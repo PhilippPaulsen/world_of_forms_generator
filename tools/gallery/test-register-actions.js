@@ -1,0 +1,292 @@
+// tools/gallery/test-register-actions.js - task 305 (P6a part 2): the operation of the register view (search, recently viewed, hash, selection / actions, combine),
+// driven with the REAL scripts of gallery.html in a vm (gallery.js is not loaded: initRegister is called by the test). Sabotage: one mutated copy of a real file per class.
+//   node tools/gallery/test-register-actions.js
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const HTML = read('gallery.html');
+const SCRIPTS = [...HTML.matchAll(/<script\s+src="([^"]+)"[^>]*><\/script>/g)].map(m => m[1].replace(/\?.*$/, '')).filter(s => s !== 'gallery.js');
+
+// ---- a DOM that is enough for the register view: ids from gallery.html, classes, attributes, focus, events ------------------------------------------------
+class El {
+    constructor(tag, id) { this.tagName = tag; this.id = id || ''; this.attrs = {}; this.children = []; this.parent = null; this.listeners = {}; this._text = ''; this.innerHTML = ''; this.hidden = false; this.disabled = false; this.value = ''; this.style = {}; this.cls = new Set();
+        const self = this; this.classList = { add(c) { self.cls.add(c); }, remove(c) { self.cls.delete(c); }, contains(c) { return self.cls.has(c); }, toggle(c, on) { if (on === undefined ? !self.cls.has(c) : on) self.cls.add(c); else self.cls.delete(c); } }; }
+    set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    get className() { return [...this.cls].join(' '); }
+    set textContent(v) { this._text = String(v); this.children.forEach(c => { c.parent = null; }); this.children = []; }
+    get textContent() { return this._text + this.children.map(c => c.textContent || '').join(''); }
+    appendChild(c) { c.parent = this; this.children.push(c); return c; }
+    insertBefore(c, ref) { c.parent = this; const i = this.children.indexOf(ref); if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; }
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+    fire(ev, extra) { const e = Object.assign({ type: ev, key: '', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { }, target: this }, extra); for (const f of this.listeners[ev] || []) f(e); if (e.bubbles !== false && this.parent) this.parent._bubble(ev, e); return e; }
+    _bubble(ev, e) { for (const f of this.listeners[ev] || []) f(e); if (this.parent) this.parent._bubble(ev, e); }
+    click() { return this.fire('click'); }
+    focus() { this.ownerDoc.activeElement = this; }
+    walk(fn) { for (const c of this.children) { fn(c); c.walk(fn); } }
+    matches(sel) {
+        const m = /^([a-z0-9]*)((?:\.[a-z0-9_-]+)*)(?:\[([a-z-]+)(?:="([^"]*)")?\])?$/i.exec(sel);
+        if (!m) return false;
+        if (m[1] && this.tagName !== m[1]) return false;
+        for (const c of m[2].split('.').filter(Boolean)) if (!this.cls.has(c)) return false;
+        if (m[3]) { const v = this.getAttribute(m[3]); if (v === null || (m[4] !== undefined && v !== m[4])) return false; }
+        return true;
+    }
+    querySelectorAll(sel) { const out = []; this.walk(n => { if (n.matches(sel)) out.push(n); }); return out; }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    closest(sel) { for (let n = this; n; n = n.parent) if (n.matches(sel)) return n; return null; }
+    scrollIntoView() { }
+}
+
+function makeDom() {
+    const byId = new Map();
+    const document = { activeElement: null, listeners: {},
+        getElementById(id) { return byId.get(id) || null; },
+        createElement(tag) { const e = new El(tag); e.ownerDoc = document; return e; },
+        createDocumentFragment() { const e = new El('fragment'); e.ownerDoc = document; return e; },
+        createTextNode(t) { const e = new El('#text'); e.ownerDoc = document; e._text = String(t); return e; },
+        querySelector: () => null, querySelectorAll: () => [], addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+        body: null, execCommand: () => false };
+    for (const m of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)\bid="([^"]+)"([^>]*)>/g)) {
+        const el = document.createElement(m[1]); el.id = m[3];
+        const attrs = m[2] + ' ' + m[4];
+        for (const a of attrs.matchAll(/\s([a-z-]+)(?:="([^"]*)")?/g)) { if (a[1] === 'id') continue; if (a[1] === 'class') el.className = a[2]; else if (a[1] === 'hidden') el.hidden = true; else el.attrs[a[1]] = a[2] === undefined ? '' : a[2]; }
+        if (m[1] === 'button') el.attrs.type = el.attrs.type || 'submit';
+        byId.set(m[3], el);
+    }
+    document.body = document.createElement('body');
+    return { document, byId };
+}
+
+function makeStorage(mode) {   // mode: 'ok' | 'throw' | 'absent'
+    const mem = new Map();
+    if (mode === 'absent') return null;
+    const boom = () => { throw new Error('storage blocked'); };
+    return { mem, getItem: k => mode === 'throw' ? boom() : (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mode === 'throw' ? boom() : void mem.set(k, String(v)), removeItem: k => mode === 'throw' ? boom() : void mem.delete(k) };
+}
+
+// One page: the scripts of gallery.html in order (spies go in just before the register script), then initRegister().
+function bootPage(files, opts) {
+    opts = opts || {};
+    const dom = makeDom(), handlers = {}, clip = { text: null, mode: opts.clipboard || 'ok' };
+    const storage = makeStorage(opts.storage || 'ok');
+    const sandbox = { console: { log() { }, warn() { }, info() { }, error() { } }, document: dom.document, setTimeout, clearTimeout, URLSearchParams, URL, Promise, performance,
+        navigator: opts.clipboard === 'absent' ? {} : { clipboard: { writeText: async t => { if (clip.mode === 'reject') throw new Error('denied'); clip.text = t; } } },
+        location: { href: 'http://localhost/gallery.html', search: '', pathname: '/gallery.html', origin: 'http://localhost', hash: opts.hash || '' },
+        addEventListener: (ev, fn) => { (handlers[ev] = handlers[ev] || []).push(fn); }, matchMedia: () => ({ matches: false, addEventListener() { } }),
+        fetch: async () => ({ ok: false, status: 404, text: async () => '' }) };
+    if (storage) sandbox.localStorage = storage;
+    const ctx = vm.createContext(sandbox);
+    ctx.window = ctx; ctx.innerWidth = opts.width || 1280;
+    const errors = [];
+    for (const rel of SCRIPTS) {
+        if (rel === 'gallery-register.js') vm.runInContext(`(function(){ const p = sigParseFile; globalThis.__spy = { parse: 0, args: [] }; sigParseFile = function (t) { __spy.parse++; __spy.args.push(t); const m = /^([0-9]+)[dqs]/.exec(String(t)); if (m && +m[1] > 6) return { ok: false, reason: 'spy: order over the ceiling is never built' }; return p(t); }; })();`, ctx);
+        const text = files[rel] !== undefined ? files[rel] : read(rel);
+        try { vm.runInContext(text, ctx, { filename: rel }); } catch (e) { errors.push(rel + ': ' + String(e.message).slice(0, 120)); }
+    }
+    try { vm.runInContext('initRegister()', ctx); } catch (e) { errors.push('initRegister: ' + String(e.message).slice(0, 160)); }
+    return { dom, ctx, handlers, storage, clip, errors, R: code => vm.runInContext(code, ctx),
+        el: id => dom.document.getElementById(id),
+        search(text) { this.el('reg-search-input').value = text; this.el('reg-search').fire('submit'); },
+        msg() { return this.el('reg-msg').textContent; },
+        hit() { return this.el('reg-list').querySelectorAll('button.reg-hit').map(b => b.getAttribute('data-file')); },
+        focusedFile() { const a = dom.document.activeElement; return a && a.getAttribute ? a.getAttribute('data-file') : null; },
+        tiles() { return this.el('reg-list').querySelectorAll('button.reg-tile'); },
+        state() { return JSON.parse(this.R('JSON.stringify({ shape: regState.shape, order: regState.order, lage: regState.lage, group: regState.group })')); } };
+}
+
+// ---- the suite: returns the names of the failed checks ----------------------------------------------------------------------------------------------
+function suite(files, log) {
+    const fails = [];
+    const check = (name, ok, detail) => { if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 150) + ']' : ''}`); if (!ok) fails.push(name); };
+    const T = (name, fn) => { try { fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.stack).slice(0, 220)); } };
+    const html = files['gallery.html'] !== undefined ? files['gallery.html'] : HTML;
+    const P0 = bootPage(files);
+    check('the page boots without an error', P0.errors.length === 0, P0.errors.join(' | '));
+    const R = P0.R;
+    // sample forms of net 4q2 (data of the real functions)
+    const S = JSON.parse(R(`JSON.stringify((function () {
+        const spec = regNetSpec('square', 4, 2), M = regMainForms(spec), RO = regRotationForms(spec), keyOf = e => e.key;
+        const one = M[10], chiral = RO.find(e => e.h === 1), mirror = RO.find(e => e.h === -1), achiral = RO.find(e => e.h === 0);
+        const two = sigFormFromKeys(spec, [M[3].key, M[40].key]), three = sigFormFromKeys(spec, [M[3].key, M[40].key, M[60].key]);
+        const rot2 = sigFormFromRotationLines(spec, [{ key: chiral.key, h: 1 }, { key: RO.find(e => e.h === -1 && e.family.z1 !== chiral.family.z1).key, h: -1 }]);
+        return { one: one.file, oneDisp: one.display, chiral: chiral.file, chiralDisp: chiral.display, mirror: mirror.file, mirrorDisp: mirror.display, achiral: achiral.file, two: two.file, twoDisp: two.display, three: three.file, rot2: rot2.file, rot2Disp: rot2.display,
+            ambMain: '4q2_4s_32g', ambRot: '4q2_4r_32g', ambText: '4q2/4* 32g' };
+    })())`));
+    const orbit1 = f => R(`regOrbitFiles(sigParseFile(${JSON.stringify(f)}).form)[0]`);
+
+    // 1. search: every kind of input finds the form: net, group, page, the tile highlighted and focused, the message, an entry in recently --------------------------------
+    const kinds = [
+        ['file form, main group', S.one, S.one], ['file form, rotation (chiral)', S.chiral, S.chiral], ['file form, rotation (achiral)', S.achiral, S.achiral], ['file form with 2 orbits', S.two, S.two], ['file form with 3 orbits', S.three, S.three],
+        ['rotation form with 2 orbits, mixed hands', S.rot2], ['with .png', S.one + '.png', S.one], ['with .PNG (case)', S.one + '.PNG', S.one], ['with .svg', S.one + '.svg', S.one], ['with .json', S.one + '.json', S.one], ['with .session.json', S.one + '.session.json', S.one],
+        ['with a Windows path and .png', 'C:\\Users\\x\\Downloads\\' + S.one + '.png', S.one], ['with a folder path', '/tmp/a.b/' + S.one, S.one], ['with blanks around', '   ' + S.one + '  ', S.one],
+        ['display form, main group', S.oneDisp, S.one], ['display form with 2 orbits', S.twoDisp, S.two], ['display form, rotation (mirror hand, no main reading)', S.mirrorDisp, S.mirror], ['display form, rotation, mixed hands', S.rot2Disp, S.rot2],
+    ];
+    T('search', () => {
+        const P = bootPage(files);
+        for (const [name, text, expect] of kinds) {
+            P.search(text);
+            const f = P.R(`(function () { const r = regFindForm(${JSON.stringify(text)}); return r.ok ? r.form.file : null; })()`);
+            const o1 = f ? P.R(`regOrbitFiles(sigParseFile(${JSON.stringify(f)}).form)[0]`) : null;
+            const st = P.state(), form = f ? JSON.parse(P.R(`JSON.stringify((function () { const x = sigParseFile(${JSON.stringify(f)}).form; return { grid: x.grid, kind: x.kind, display: x.display }; })())`)) : null;
+            const ok = !!f && (expect === undefined ? true : f === expect) && P.hit().join() === o1 && P.focusedFile() === o1 && st.shape === form.grid.shape && st.order === form.grid.ordnung && st.lage === form.grid.lage && st.group === (form.kind === 'rotation' ? 'rotation' : 'main') && P.msg() === 'Found ' + form.display;
+            check('search: ' + name, ok, f + ' hit ' + P.hit().join() + ' focus ' + P.focusedFile() + ' msg ' + P.msg());
+        }
+        check('search: the display form of 4q2 reads as the same file as the file form', P.R(`regFindForm(${JSON.stringify(S.oneDisp)}).form.file`) === S.one && P.R(`regFindForm(${JSON.stringify(S.twoDisp)}).form.file`) === S.two);
+    });
+    T('search (stem)', () => {
+        const info = JSON.parse(R(`JSON.stringify((function () {
+            for (const spec of regNetSpecs()) for (const e of regMainForms(spec)) { if (e.file.endsWith('-')) { const f = sigParseFile(e.file).form; return { file: e.file, stem: sigStemOf(f) }; } }
+            return null; })())`));
+        check('search: a stem with the tail _x finds the form (the form file ends with a bar)', !!info && /_x[0-9a-f]{6}$/.test(info.stem) && R(`regFindForm(${JSON.stringify(info.stem)}).form.file`) === info.file, info && info.stem);
+        const bad = info.stem.slice(0, -1) + (info.stem.slice(-1) === '0' ? '1' : '0');
+        const P = bootPage(files); P.search(bad);
+        check('search: a stem with a wrong check value says "Check value does not match"', P.msg() === 'Check value does not match' && P.hit().length === 0, P.msg());
+    });
+    T('search (sample)', () => {   // from every one of the 36 nets every 97th form, as file form and as display form
+        let n = 0, bad = [];
+        const list = JSON.parse(R(`JSON.stringify(regNetSpecs().map(spec => { const out = []; let i = 0; for (const e of regMainForms(spec).concat(regRotationForms(spec))) { if (i++ % 97 === 0) out.push([e.file, e.display]); } return out; }))`));
+        for (const net of list) for (const [file, disp] of net) {
+            n++;
+            const a = JSON.parse(R(`JSON.stringify((function () { const r = regFindForm(${JSON.stringify(file)}), d = regFindForm(${JSON.stringify(disp)}); return { a: r.ok && r.form.file, d: d.ok && d.form.file, alt: d.ok && d.alt ? d.alt.file : null }; })())`));
+            if (a.a !== file || !(a.d === file || a.alt === file)) bad.push(file);
+        }
+        check('search: ' + n + ' forms of all 36 nets are found by file form and by display form (an ambiguous display form leads to the main form, the rotation form is the alternative)', n > 300 && bad.length === 0, bad.slice(0, 3).join());
+    });
+
+    // 2. the gate: sigParseFile is never called for a text the gate refuses -------------------------------------------------------------------------------------------
+    T('gate', () => {
+        const P = bootPage(files);
+        for (const [text, msg] of [['99q1_4s_21a', 'Order too large'], ['399q1_4s_21a', 'Order too large'], ['20s2_6s_2', 'Order too large'], ['99q1/4* 21a', 'Order too large'], ['99q1_4s_21a.png', 'Order too large'],
+            ['hello', 'Not a form name'], ['', 'Not a form name'], ['   ', 'Not a form name'], ['x'.repeat(513), 'Not a form name'], ['4q2_4s_21a' + '_21a'.repeat(200), 'Not a form name'], ['1000q1_4s_21a', 'Not a form name'], ['4q2 4s 21a', 'Not a form name']]) {
+            P.R('__spy.parse = 0'); P.search(text);
+            check('gate: "' + text.slice(0, 20) + (text.length > 20 ? '...' : '') + '" -> ' + msg + ', sigParseFile never called, nothing found', P.msg() === msg && P.R('__spy.parse') === 0 && P.hit().length === 0 && P.R('_regRecent.length') === 0, P.msg() + ' parse ' + P.R('__spy.parse'));
+        }
+        P.search('4q2_4s_99z');
+        check('messages: a form file whose token does not exist says "No such form in this net"', P.msg() === 'No such form in this net', P.msg());
+        const sw = S.two.split('_'); const swapped = [sw[0], sw[1], sw[3], sw[2]].join('_');
+        const P2 = P; P2.search(swapped);
+        check('messages: tokens in a non-canonical order are refused (no repair)', P2.msg() === 'No such form in this net', P2.msg());
+        P2.search(S.one);
+        check('messages: a success replaces the message and the live region is polite', P2.msg() === 'Found ' + S.oneDisp && /id="reg-msg"[^>]*aria-live="polite"/.test(html), P2.msg());
+    });
+    T('ambiguous', () => {
+        const P = bootPage(files); P.search(S.ambText);
+        const btn = P.el('reg-msg-action');
+        check('ambiguous display form: the main form wins, the message offers "Show as rotation form"', P.R('regState.group') === 'main' && P.hit()[0] === '4q2_4s_32g' && btn.hidden === false && btn.textContent === 'Show as rotation form', P.msg());
+        btn.click();
+        check('ambiguous display form: the button shows the rotation form (group rotation, tile focused)', P.R('regState.group') === 'rotation' && P.focusedFile() === S.ambRot, P.focusedFile());
+        P.search(S.one);
+        check('ambiguous display form: the button disappears with the next search', btn.hidden === true);
+    });
+
+    // 3. recently viewed ------------------------------------------------------------------------------------------------------------------------------------------------
+    T('recently', () => {
+        const P = bootPage(files);
+        const all = JSON.parse(P.R(`JSON.stringify(regMainForms(regNetSpec('square', 4, 2)).slice(0, 15).map(e => e.file))`));
+        check('recently: empty at the start, the row is hidden', P.el('reg-recent').hidden === true && P.R('_regRecent.length') === 0);
+        for (const f of all) P.search(f);
+        const stored = JSON.parse(P.storage.mem.get('wof-register-recent'));
+        check('recently: at most 12, the newest first, only file names', P.R('_regRecent.length') === 12 && stored.forms.length === 12 && stored.forms[0] === all[14] && stored.forms[11] === all[3], stored.forms.length);
+        check('recently: the format is { v: 1, forms: [...] } under the key wof-register-recent', stored.v === 1 && Object.keys(stored).sort().join() === 'forms,v' && [...P.storage.mem.keys()].join() === 'wof-register-recent');
+        P.search(all[5]); P.search(all[5]);
+        const s2 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
+        check('recently: a repeated form moves to the front without a duplicate', s2[0] === all[5] && s2.filter(f => f === all[5]).length === 1 && s2.length === 12);
+        check('recently: the buttons: one per form, label = the display form, aria-label = the file name, row visible', P.el('reg-recent').hidden === false && P.el('reg-recent-list').children.length === 12 && P.el('reg-recent-list').children[0].getAttribute('aria-label') === all[5]);
+        P.search('  ' + all[1] + '.PNG '); P.search('hello'); P.search('99q1_4s_21a');
+        const s3 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
+        check('recently: only the file name of a form that passed the gate is stored (never the typed text), a refused text adds nothing', s3[0] === all[1] && !s3.some(f => !/^[0-9a-z._-]+$/.test(f)) && !s3.some(f => /png/i.test(f)), s3.slice(0, 2).join());
+        const first = P.el('reg-recent-list').children[3];
+        first.click();
+        check('recently: a click on a button takes the way of the search (the tile is highlighted and focused)', P.focusedFile() === P.R(`regOrbitFiles(sigParseFile(${JSON.stringify(first.getAttribute('data-recent'))}).form)[0]`));
+        P.el('reg-recent-clear').click();
+        check('recently: Clear empties the list, removes the key and hides the row', P.R('_regRecent.length') === 0 && !P.storage.mem.has('wof-register-recent') && P.el('reg-recent').hidden === true);
+        // a reload reads the list again; damaged content is dropped
+        const Q = bootPage(files, {});
+        Q.storage.mem.set('wof-register-recent', JSON.stringify({ v: 1, forms: [all[2], 'hello', 7, all[2], '99q1_4s_21a', all[4], { a: 1 }] }));
+        Q.R('_regRecent = regRecentLoad()');
+        check('recently: reading drops everything that is not a form of the gate (and duplicates)', Q.R('_regRecent').join() === [all[2], all[4]].join(), Q.R('_regRecent').join());
+        Q.storage.mem.set('wof-register-recent', '{not json');
+        check('recently: damaged JSON gives an empty list, no error', Q.R('regRecentLoad().length') === 0);
+    });
+    T('recently without storage', () => {
+        for (const mode of ['throw', 'absent']) {
+            const P = bootPage(files, { storage: mode });
+            P.search(S.one); P.search(S.two);
+            check('recently (' + mode + '): the page boots, the search works, the list lives in memory (try/catch)', P.errors.length === 0 && P.R('_regRecent.length') === 2 && P.hit().length === 1, P.errors.join());
+            P.el('reg-recent-clear').click();
+            check('recently (' + mode + '): Clear works without storage', P.R('_regRecent.length') === 0);
+        }
+    });
+
+    // 4. the hash opens a form the way the search does -----------------------------------------------------------------------------------------------------------------
+    T('hash', () => {
+        const P = bootPage(files, { hash: '#' + S.chiral });
+        check('hash: loading with #<file form> opens the form (group rotation, tile focused, message)', P.R('regState.group') === 'rotation' && P.focusedFile() === orbit1(S.chiral) && /^Found /.test(P.msg()), P.msg());
+        const D = bootPage(files, { hash: '#' + encodeURIComponent(S.twoDisp) });
+        check('hash: a percent-encoded display form (blanks, slash) in the hash is decoded and found', D.focusedFile() === orbit1(S.two) && D.msg() === 'Found ' + S.twoDisp, D.msg());
+        const Q = bootPage(files, { hash: '#hello' });
+        check('hash: an invalid hash says "Not a form name" and the page works', Q.msg() === 'Not a form name' && Q.errors.length === 0 && Q.tiles().length > 0);
+        const G = bootPage(files, { hash: '#99q1_4s_21a' });
+        check('hash: a hash over the gate says "Order too large", sigParseFile is never called', G.msg() === 'Order too large' && G.R('__spy.parse') === 0);
+        const B = bootPage(files, { hash: '#%E0%A4%A' });
+        check('hash: a hash that cannot be decoded is refused, no error', B.msg() === 'Not a form name' && B.errors.length === 0);
+        const H = bootPage(files);
+        H.ctx.location.hash = '#' + S.two; for (const f of H.handlers.hashchange || []) f({});
+        check('hash: a change of the hash opens the form', H.focusedFile() === orbit1(S.two) && /^Found /.test(H.msg()), H.msg());
+        const N = bootPage(files, { hash: '' });
+        check('hash: without a hash nothing is searched (the start net only)', N.R('__spy.parse') === 0 && N.msg() === '');
+    });
+
+    // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
+    T('markup', () => {
+        check('markup: the search is a form role=search with a label for the input; the message is role=status / aria-live=polite', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /id="reg-msg" role="status" aria-live="polite"/.test(html));
+        check('markup: Recently viewed row and its Clear button exist, hidden at the start', /id="reg-recent"[^>]*hidden/.test(html) && /id="reg-recent-clear"/.test(html));
+        check('markup: no data-i18n on the register view (the gallery is English only)', !/data-i18n/.test(html));
+    });
+    return fails;
+}
+
+// ---- run -------------------------------------------------------------------------------------------------------------------------------------------------
+console.log('\n== the real files ==');
+const real = suite({}, true);
+if (process.env.NOSAB) { console.log(real.length ? real.length + ' FAILED' : 'real ok'); process.exit(real.length ? 1 : 0); }
+let failures = real.length;
+
+console.log('\n== sabotage: each class must turn the suite red ==');
+const SAB = [
+    ['gate: sigParseFile reached without the gate', [['gallery-register.js', "    if (!regGate(text)) return { ok: false, msg: REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm };\n", ''], ['gallery-register.js', "    if (!regGate(text)) return { ok: false, reason: 'gate' };   // REG_GATE\n", '']], /gate:/],
+    ['message of the gate swapped', [['gallery-register.js', 'REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm', 'REG_FORM_HEAD.test(text) ? REG_MSG.notForm : REG_MSG.tooLarge']], /gate:/],
+    ['.session.json not cut off', [['gallery-register.js', "t = /\\.session\\.json$/i.test(t) ? t.replace(/\\.session\\.json$/i, '') : t.replace(", "t = t.replace("]], /search: with \.session\.json/],
+    ['path in front of the file name not cut off', [['gallery-register.js', "if (!/\\s/.test(t)) t = t.replace(/^.*[\\\\/]/, '');", '']], /search: with a (Windows path|folder path)/],
+    ['display form read with the parser of the display (hand of the tokens lost: rotation tokens as they are)', [['gallery-register.js', "const rot = toks.map(t => t.replace(/[A-N]/g, '').replace(/_/g, 'u'));", 'const rot = toks;']], /search: (display form, rotation|display form with 2 orbits|[0-9]+ forms)/],
+    ['recently keeps 13', [['gallery-register.js', 'REG_RECENT_MAX = 12', 'REG_RECENT_MAX = 13']], /recently: at most 12/],
+    ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    return r;", "regRecentAdd(String(raw), r.form.display);\n    return r;"]], /recently: only the file name|search: with \.png/],
+    ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
+    ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
+    ['ambiguous display form: the rotation form wins', [['gallery-register.js', 'return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };', 'return { ok: true, form: found[found.length - 1], alt: found.length > 1 ? found[0] : null };']], /ambiguous display form/],
+];
+for (const [name, edits, expect] of SAB) {
+    const files = {};
+    let bad = null;
+    for (const [file, from, to] of edits) {
+        const text = files[file] !== undefined ? files[file] : (file === 'gallery.html' ? HTML : read(file));
+        const n = text.split(from).length - 1;
+        if (n !== 1) { bad = `the marker occurs ${n} times: ${from.slice(0, 50)}`; break; }
+        files[file] = text.replace(from, () => to);
+    }
+    if (bad) { failures++; console.log(`FAIL  sabotage "${name}": ${bad}`); continue; }
+    const fails = suite(files, false);
+    const hit = fails.some(f => expect.test(f));
+    if (!hit) failures++;
+    console.log(`${hit ? 'PASS' : 'FAIL'}  sabotage "${name}" turns the suite red`, hit ? '[' + fails.filter(f => expect.test(f))[0].slice(0, 70) + ']' : '[red: ' + fails.length + '; ' + fails.join(' | ').slice(0, 160) + ']');
+}
+console.log(failures ? `\n${failures} FAILED` : '\nall checks passed');
+process.exit(failures ? 1 : 0);

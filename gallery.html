@@ -509,6 +509,13 @@
     .reg-view button:focus-visible, .view-tab:focus-visible, .reg-filters summary:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
     .reg-btn { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
     .reg-btn[aria-pressed="true"] { background: var(--text); color: var(--background); }
+    .reg-search { margin: 8px 0; } .reg-search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .reg-input { flex: 1 1 260px; min-width: 0; min-height: 44px; padding: 0 10px; font: inherit; font-size: 15px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; }
+    .reg-input:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
+    .reg-msgline { margin: 4px 0; min-height: 22px; font-size: 14px; }
+    .reg-recent { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .reg-recent[hidden] { display: none; }
+    .reg-recent .reg-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .reg-tile.reg-hit { box-shadow: inset 0 0 0 3px #f5a800; background: #fff6dc; }
     .reg-btn:disabled { opacity: 0.4; cursor: default; }
     .reg-filter-grid { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 8px; }
     .reg-group { display: flex; flex-direction: column; gap: 4px; }
@@ -546,6 +553,12 @@
 
   <!-- Task 304 (P6a): the register view, the standard view. English only, no translation keys. Built by gallery-register.js (initRegister). -->
   <div id="register-view" class="reg-view" role="tabpanel" aria-labelledby="tab-register">
+    <form id="reg-search" class="reg-search" role="search" autocomplete="off">
+      <label for="reg-search-input" class="reg-label">Find a form</label>
+      <div class="reg-search-row"><input id="reg-search-input" class="reg-input" type="text" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="4q2_4s_21a or 4q2/4* 21a"><button type="submit" class="reg-btn" id="reg-search-go">Find</button></div>
+    </form>
+    <p class="reg-msgline"><span id="reg-msg" role="status" aria-live="polite"></span> <button type="button" class="reg-btn" id="reg-msg-action" hidden></button></p>
+    <div id="reg-recent" class="reg-recent" hidden><span class="reg-label" id="reg-lbl-recent">Recently viewed</span><div class="reg-row" id="reg-recent-list" role="group" aria-labelledby="reg-lbl-recent"></div><button type="button" class="reg-btn" id="reg-recent-clear">Clear</button></div>
     <details id="reg-filters" class="reg-filters" open>
       <summary>Filters</summary>
       <div class="reg-filter-grid">

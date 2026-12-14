@@ -354,6 +354,141 @@ function regRender() {
     regState.lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
 }
 
+// ---- Operation (task 305): find a form, recently viewed, open by hash ------------------------------------------------------------------------------------------
+// Every text from outside passes regGate BEFORE regParse (sigParseFile) and never reaches the parser otherwise (REG_GATE).
+const REG_INPUT_MAX = 512;                                // = the limit of pasteFormCandidate in ui-open-file.js
+const REG_RECENT_KEY = 'wof-register-recent', REG_RECENT_MAX = 12;   // localStorage: { v: 1, forms: [file names, newest first] }
+const REG_MSG = { notForm: 'Not a form name', tooLarge: 'Order too large', noSuch: 'No such form in this net', check: 'Check value does not match' };
+const REG_DISPLAY = /^([1-9]\d{0,2})(q|d|\*)([12])\/([346])\*\s+(\S.*)$/;   // 4q2/4* 52a+66d, hexagon 4*1/6* 32a
+let _regRecent = [];                                      // file names, newest first
+const _regRecentDisplay = new Map();                      // file -> display form (for the buttons)
+let _regAltFile = null;                                   // the rotation reading of an ambiguous display form
+
+// the text of a search / a hash / a file name -> the text to look up, or null (empty, over the limit)
+function regNormalizeInput(raw) {
+    if (typeof raw !== 'string') return null;
+    let t = raw.trim();
+    if (t.length === 0 || t.length > REG_INPUT_MAX) return null;
+    if (!/\s/.test(t)) t = t.replace(/^.*[\\/]/, '');     // a path in front of a file name (a display form has a space and keeps its slash)
+    t = /\.session\.json$/i.test(t) ? t.replace(/\.session\.json$/i, '') : t.replace(/\.(png|svg|json)$/i, '');
+    return t.length ? t : null;
+}
+// a display form (4q2/4* 52a+66d) -> the two file names it can mean [main, rotation]; null when the text is no display form. Text only: no parser is called.
+function regDisplayToFiles(text) {
+    const m = REG_DISPLAY.exec(text);
+    if (!m) return null;
+    const toks = m[5].split(/\s*\+\s*/), head = m[1] + (m[2] === '*' ? 's' : m[2]) + m[3] + '_' + m[4];
+    const rot = toks.map(t => t.replace(/[A-N]/g, '').replace(/_/g, 'u'));
+    return [head + 's_' + catalogSegmentV2(toks), head + 'r_' + catalogSegmentV2(rot)];
+}
+// one file name -> { ok, form } | { ok: false, msg }; the gate first
+function regLookup(text) {
+    if (!regGate(text)) return { ok: false, msg: REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm };
+    const r = regParse(text);
+    if (r.ok) return { ok: true, form: r.form };
+    const why = String(r.reason || '');
+    return { ok: false, msg: /^check value/.test(why) ? REG_MSG.check : /^(characters|head|not a string)/.test(why) ? REG_MSG.notForm : REG_MSG.noSuch };
+}
+// raw text -> { ok, form, alt } | { ok: false, msg }. alt = the rotation form when a display form reads as both (the main form wins)
+function regFindForm(raw) {
+    const text = regNormalizeInput(raw);
+    if (text === null) return { ok: false, msg: REG_MSG.notForm };
+    const cands = regDisplayToFiles(text) || [text];
+    const found = [];
+    let failure = null;
+    for (const c of cands) { const r = regLookup(c); if (r.ok) found.push(r.form); else if (!failure) failure = r; }
+    if (!found.length) return failure;
+    return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };
+}
+// the single-orbit file names of a form, in the order of its lines
+function regOrbitFiles(form) {
+    const out = [];
+    for (const l of form.lines) {
+        const one = form.kind === 'rotation' ? sigFormFromRotationLines(form.grid, [{ key: l.key, h: l.h }]) : sigFormFromKeys(form.grid, [l.key]);
+        if (one) out.push(one.file);
+    }
+    return out;
+}
+
+function regSetMessage(text, action) {
+    const m = _regEl('reg-msg'), a = _regEl('reg-msg-action');
+    if (m) m.textContent = text || '';
+    if (a) { if (action) { a.textContent = action.label; a.hidden = false; _regAltFile = action.file; } else { a.hidden = true; _regAltFile = null; } }
+}
+
+// show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset)
+function regOpenForm(form) {
+    const g = form.grid, spec = regNetSpec(g.shape, g.ordnung, g.lage), file = regOrbitFiles(form)[0];
+    regState.shape = g.shape; regState.order = g.ordnung; regState.lage = g.lage; regState.group = form.kind === 'rotation' ? 'rotation' : 'main';
+    const has = fams => fams.some(f => (f.main || f.dreh.concat(f.spiegel)).some(e => e.file === file));
+    if (!has(regViewFamilies(spec, regState))) { regState.mirrorEqual = false; regState.lengths = []; }
+    const pages = regPaginate(regViewFamilies(spec, regState), regPageSize());
+    const ix = pages.findIndex(has);
+    regState.page = Math.max(0, ix); _regAnchor = null;
+    regRender();
+    regHighlight(file);
+}
+function regHighlight(file) {
+    const list = _regEl('reg-list');
+    if (!list) return null;
+    for (const b of list.querySelectorAll('.reg-hit')) b.classList.remove('reg-hit');
+    const tile = [...list.querySelectorAll('button.reg-tile')].find(b => b.getAttribute('data-file') === file);
+    if (tile) { tile.classList.add('reg-hit'); if (typeof tile.focus === 'function') tile.focus(); }
+    return tile || null;
+}
+
+// the one entry of the search, a recently-viewed button and the hash
+function regSearch(raw) {
+    const r = regFindForm(raw);
+    if (!r.ok) { regSetMessage(r.msg); return r; }
+    regOpenForm(r.form);
+    regSetMessage('Found ' + r.form.display, r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
+    regRecentAdd(r.form.file, r.form.display);
+    return r;
+}
+function regOpenHash() {
+    if (typeof location === 'undefined') return;
+    let h = String(location.hash || '').replace(/^#/, '');
+    if (!h) return;
+    try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }
+    const input = _regEl('reg-search-input');
+    if (input) input.value = h;
+    regSearch(h);
+}
+
+// ---- recently viewed: at most 12 file names of forms that passed the gate, localStorage in try/catch, memory only without storage ------------------------------
+function regRecentLoad() {
+    const out = [];
+    try {
+        const o = JSON.parse(localStorage.getItem(REG_RECENT_KEY));
+        if (o && o.v === 1 && Array.isArray(o.forms)) for (const f of o.forms) {
+            if (typeof f !== 'string' || out.length >= REG_RECENT_MAX || out.indexOf(f) >= 0) continue;
+            const r = regLookup(f);
+            if (r.ok && r.form.file === f) { out.push(f); _regRecentDisplay.set(f, r.form.display); }
+        }
+    } catch (e) { /* no storage or damaged: start empty */ }
+    return out;
+}
+function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }
+function regRecentAdd(file, display) {
+    if (typeof file !== 'string' || !regLookup(file).ok) return;
+    _regRecentDisplay.set(file, display);
+    _regRecent = [file].concat(_regRecent.filter(f => f !== file)).slice(0, REG_RECENT_MAX);
+    regRecentSave(); regRecentRender();
+}
+function regRecentClear() { _regRecent = []; try { localStorage.removeItem(REG_RECENT_KEY); } catch (e) { /* memory only */ } regRecentRender(); regSetMessage('Recently viewed cleared'); }
+function regRecentRender() {
+    const box = _regEl('reg-recent'), list = _regEl('reg-recent-list');
+    if (!box || !list) return;
+    list.textContent = '';
+    for (const f of _regRecent) {
+        const b = _regButton(_regRecentDisplay.get(f) || f, { 'data-recent': f, 'aria-label': f });
+        b.addEventListener('click', () => { const inp = _regEl('reg-search-input'); if (inp) inp.value = f; regSearch(f); });
+        list.appendChild(b);
+    }
+    box.hidden = _regRecent.length === 0;
+}
+
 function initRegister() {
     if (!_regEl('register-view')) return;
     _regBuildControls();
@@ -369,4 +504,13 @@ function initRegister() {
         for (const q of ['(min-width: 1024px)', '(min-width: 768px)']) { const m = window.matchMedia(q); if (m && m.addEventListener) m.addEventListener('change', () => regRender()); }
     }
     regRender();   // the start net only (4q1 is not the default of regState: see the start values above), never all 36
+    const sf = _regEl('reg-search');
+    if (sf) sf.addEventListener('submit', ev => { ev.preventDefault(); const inp = _regEl('reg-search-input'); regSearch(inp ? inp.value : ''); });
+    const act = _regEl('reg-msg-action');
+    if (act) act.addEventListener('click', () => { if (_regAltFile) { const r = regLookup(_regAltFile); if (r.ok) { regOpenForm(r.form); regSetMessage('Found ' + r.form.display); regRecentAdd(r.form.file, r.form.display); } } });
+    const clr = _regEl('reg-recent-clear');
+    if (clr) clr.addEventListener('click', regRecentClear);
+    _regRecent = regRecentLoad(); regRecentRender();
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('hashchange', () => { if (typeof showView === 'function') showView('register'); regOpenHash(); });
+    regOpenHash();
 }
