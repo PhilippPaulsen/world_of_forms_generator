@@ -178,12 +178,11 @@ console.log('\n== 5. scope, loading ==');
     // task 296: sketch.js is changed on purpose (six approved places, tools/guard.sh and the report name them); parseClipboardCatalogPattern is still loaded from it and tested in part 4
     const PROTECTED = ['core/export.js', 'core/faces.js', 'core/facecolor.js', 'tools/ui/test-phone-config.js', 'tools/presets/output-pins.json', 'tools/presets/convert.js', 'tools/presets/convert-gaps-layers.js'];
     check('the protected files are unchanged against ' + BASE + ' (core/export.js, faces, facecolor, test-phone-config, the pins, the converter)', PROTECTED.every(f => !all.includes(f)), all.filter(f => PROTECTED.includes(f)).join());
-    check('no file under core/ changed, the only new file under tools/ui/ besides the tests is png-chunks.js', !all.some(f => f.startsWith('core/')) && all.filter(f => f.startsWith('tools/ui/') && !/test-/.test(f)).join() === 'tools/ui/png-chunks.js');
+    check('no file under core/ changed, the only new file under tools/ui/ besides the tests is png-chunks.js', !all.some(f => f.startsWith('core/')) && all.filter(f => f.startsWith('tools/ui/') && !/test-/.test(f) && f !== 'tools/ui/cache-name.js').join() === 'tools/ui/png-chunks.js');
     const html = read('index.html'), pos = f => html.indexOf('<script src="' + f + '?v=');
     check('index.html loads export-meta.js after core/export.js and ui-export.js (exportSignatureNow exists when it is called)', pos('core/export.js') > 0 && pos('ui-export.js') > pos('core/export.js') && pos('export-meta.js') > pos('ui-export.js'));
-    const gal = read('gallery.html'), harm = read('color-harmony/ui/index.html'), count = (h, v) => (h.match(new RegExp('\\?v=' + v, 'g')) || []).length;
-    const m = /\?v=(2027\d{4}[a-z]+)/.exec(html), v = m && m[1];
-    check('one cache name in the three pages (' + v + '): 60 + 12 + 21 = 93 (task 283: two more tags) places, the old name 20270127sig nowhere', !!v && v !== '20270127sig' && count(html, v) === 60 && count(gal, v) === 12 && count(harm, v) === 21 && ![html, gal, harm].some(h => h.includes('20270127sig')));
+    const cn = require('./cache-name').inspect();   // task 302: name, counts, predecessor live in tools/ui/cache-name.js
+    check('one cache name in the three pages (' + cn.name + '), the agreed places, the predecessor nowhere', cn.identical.ok && cn.counts.ok && cn.noPredecessor.ok && cn.larger.ok, cn.counts.detail);
 }
 
 console.log(`\n${checks - failures}/${checks} checks passed`);

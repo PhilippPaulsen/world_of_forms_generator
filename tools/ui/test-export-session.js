@@ -247,10 +247,8 @@ const settle = () => new Promise(r => setTimeout(r, 60));
         ['label', 'note', 'done', 'tooBig', 'failed'].forEach(k => check('i18n export.session.' + k + ' in de and en', !!dict['export.session.' + k] && !!dict['export.session.' + k].de && !!dict['export.session.' + k].en));
         check('the label texts are the agreed ones', dict['export.session.label'].de === 'Sitzung ins PNG einbetten (wieder ladbar)' && dict['export.session.label'].en === 'Embed session in PNG (reloadable)');
         check('{kb} is in the done text of both languages', /\{kb\}/.test(dict['export.session.done'].de) && /\{kb\}/.test(dict['export.session.done'].en));
-        const pages = ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => read(f));
-        const count = pages.map(t => (t.match(/20270205tor/g) || []).length), old = pages.map(t => (t.match(/20270203form/g) || []).length);
-        check('cache name 20270205tor: 60 + 12 + 21 = 93 places (task 283: two new tags), the old name nowhere', count.join() === '60,12,21' && old.join() === '0,0,0', count.join() + ' / ' + old.join());
-        check('the new name is larger than the old one', '20270205tor' > '20270203form');
+        const cn = require('./cache-name').inspect();   // task 302: name, counts and predecessor live in tools/ui/cache-name.js; test-cache-name.js checks them once
+        check('cache name (' + cn.name + '): the same in the three pages, the agreed places, the predecessor nowhere, larger than it', cn.identical.ok && cn.counts.ok && cn.noPredecessor.ok && cn.larger.ok, cn.counts.detail + ' / ' + cn.noPredecessor.detail);
     }
     console.log(`\n${checks - failures}/${checks} checks passed`);
     console.log(failures === 0 ? 'PASS' : 'FAIL');

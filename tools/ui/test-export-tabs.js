@@ -39,8 +39,8 @@ const html = read('index.html'), css = read('style.css').replace(/\/\*[\s\S]*?\*
     check('style.css: tab rules and the general max-height + scrolling of .dialog-content exist and none of them names html.ph', /\.export-tabs \.format-btn \{[^}]*min-height: 44px/.test(css) && /\.dialog-content \{ box-sizing: border-box; max-height: calc\(100d?vh - 32px\)[^}]*overflow-y: auto/.test(css) && !/html\.ph[^{]*export-(tab|panel)|export-(tab|panel)[^{]*html\.ph/.test(css));
     const phone = css.indexOf('@media (max-width: 767px)'), tabsAt = css.indexOf('.export-tabs');
     check('the tab rules sit above the phone block', tabsAt > 0 && tabsAt < css.indexOf('html.ph'));
-    const VER = (/\?v=(2027\d{4}[a-z]+)/.exec(html) || [])[1] || '';
-    check('one cache name (' + VER + '), larger than 20270201tabs: 60 + 12 + 21 places', ['index.html', 'gallery.html', 'color-harmony/ui/index.html'].map(f => (read(f).match(new RegExp('\\?v=' + VER, 'g')) || []).length).join() === '60,12,21' && VER > '20270201tabs');
+    const cn = require('./cache-name').inspect(), VER = cn.name;   // task 302: name, counts, predecessor live in tools/ui/cache-name.js
+    check('one cache name (' + VER + ') in the agreed places, the predecessor nowhere', cn.identical.ok && cn.counts.ok && cn.noPredecessor.ok && cn.larger.ok, cn.counts.detail);
     check('ui-export.js never writes #export-anim (no assignment to .hidden of it, no setAttribute / removeAttribute on it)', !/\banim\.hidden\s*=[^=]/.test(src) && !/\banim\.(set|remove)Attribute/.test(src) && !/export-anim'\)\.hidden\s*=[^=]/.test(src));
 }
 
