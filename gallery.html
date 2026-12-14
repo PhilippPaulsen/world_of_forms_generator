@@ -522,15 +522,15 @@
     .reg-family-head { font-size: 13px; margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--muted-border); }
     .reg-bays { display: block; }
     .reg-bays-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .reg-bay { min-width: 0; }
     .reg-bay-title { font-size: 11px; font-weight: 600; opacity: 0.75; text-transform: uppercase; margin-bottom: 4px; }
     .reg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
-    .reg-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 4px; background: var(--background); color: var(--text); border: 1px solid var(--muted-border); border-radius: 4px; cursor: pointer; font: inherit; }
+    .reg-tile { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 4px; background: var(--background); color: var(--text); border: 1px solid var(--muted-border); border-radius: 4px; cursor: pointer; font: inherit; }
     .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: #fff; }
     .reg-name { font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; text-align: center; }
-    .reg-list:not(.show-mesh) .reg-mesh { display: none; }
     @media (min-width: 1024px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(144px, 160px)); } .reg-filters summary { display: none; } }
     @media (min-width: 768px) and (max-width: 1023px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } .reg-filters summary { display: none; } }
-    @media (max-width: 767px) { .reg-tiles { grid-template-columns: repeat(2, 1fr); } .reg-bays-2 { grid-template-columns: 1fr; } .view-head, .reg-view { padding-left: 12px; padding-right: 12px; } }
+    @media (max-width: 767px) { .reg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reg-bays-2 { grid-template-columns: 1fr; } .view-head, .reg-view { padding-left: 12px; padding-right: 12px; } }
     @media (prefers-reduced-motion: reduce) { .reg-view *, .view-head * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
   </style>
 </head>
@@ -553,6 +553,8 @@
         <div class="reg-group"><span class="reg-label" id="reg-lbl-order">Order</span><div class="reg-row" id="reg-row-order" role="group" aria-labelledby="reg-lbl-order"></div></div>
         <div class="reg-group"><span class="reg-label" id="reg-lbl-lage">Position</span><div class="reg-row" id="reg-row-lage" role="group" aria-labelledby="reg-lbl-lage"></div></div>
         <div class="reg-group"><span class="reg-label" id="reg-lbl-group">Group</span><div class="reg-row" id="reg-row-group" role="group" aria-labelledby="reg-lbl-group"></div></div>
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-mirror">Mirror</span><div class="reg-row" role="group" aria-labelledby="reg-lbl-mirror"><button type="button" class="reg-btn" id="reg-mirror-toggle" aria-pressed="false">Mirror-equal</button></div></div>
+        <div class="reg-group"><span class="reg-label" id="reg-lbl-length">Length</span><div class="reg-row" id="reg-row-length" role="group" aria-labelledby="reg-lbl-length"></div></div>
         <div class="reg-group"><span class="reg-label" id="reg-lbl-view">Display</span><div class="reg-row" role="group" aria-labelledby="reg-lbl-view"><button type="button" class="reg-btn" id="reg-mesh-toggle" aria-pressed="false">Mesh edge</button></div></div>
       </div>
     </details>

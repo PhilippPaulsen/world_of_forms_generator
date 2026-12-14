@@ -1,7 +1,7 @@
 /**
  * gallery-register.js - Task 303 (P1b): the DATA part of the register view of the gallery. No DOM, no p5, no state: only reads of the public signature core
  * (core/signature.js: sigFormFromKeys, sigFormFromRotationLines, sigMirrorForm, sigParseFile) and of getLineKeyTable (core/orbits.js).
- * NOT loaded by gallery.html yet (plan: Berichte-Truchet/301-pfad-a-plan.md, sections 2, 3, 5). Plain top-level functions like gallery-render.js; the globals of
+ * Loaded by gallery.html since task 304 (plan: Berichte-Truchet/301-pfad-a-plan.md, sections 2, 3, 5); the view part is at the end of this file. Plain top-level functions like gallery-render.js; the globals of
  * core/ are read when a function runs, so the load order is: core files, core/signature.js, this file.
  *
  *   regMainForms(grid)      main-group forms, one entry per line key
@@ -104,7 +104,7 @@ const REG_ROT_MODE = 'rotation6';     // what the studio's pasteForm uses for a 
 const REG_PAGE_DESKTOP = 48, REG_PAGE_TABLET = 36, REG_PAGE_PHONE = 24;   // whole families per page, at most this many tiles (a family has at most 24)
 const REG_LENGTHS = ['short', 'medium', 'long'];
 
-const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false };
+const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false };   // start net 4q1; the mesh edge is OFF at the start (it is drawn only while on)
 const _REG_NETS = new Map();          // net key -> { spec, grid (buildGrid result), table }
 let _regTileSeq = 0;                  // unique ids of the <symbol>s of one page
 let _regAnchor = null;                // { z1, z2 } of the first family of the shown page (kept when the page size changes)
@@ -143,11 +143,12 @@ function regTileLayout(shape, grid) {
         const v1 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y }, v2 = { x: oc[4].x - oc[0].x, y: oc[4].y - oc[0].y };
         add(c.x, c.y, false);
         for (const u of [[1, 0], [-1, 0], [0, 1], [0, -1], [-1, 1], [1, -1]]) add(c.x + u[0] * v1.x + u[1] * v2.x, c.y + u[0] * v1.y + u[1] * v2.y, false);
-    } else {                             // the rhombus of 3 x 3 rhombi = 9 up + 9 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
+    } else {                             // 3 x 3 rhombi = 9 up + 9 down triangles; v1 = C - B, v2 = C - A, the down triangle at (2/3)v2 - (1/3)v1 (tileTriangle)
         const A = oc[0], B = oc[1], C = oc[2], v1 = { x: C.x - B.x, y: C.y - B.y }, v2 = { x: C.x - A.x, y: C.y - A.y };
         const dx = (2 / 3) * v2.x - (1 / 3) * v1.x, dy = (2 / 3) * v2.y - (1 / 3) * v1.y;
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-            const ux = c.x + i * v1.x + j * v2.x, uy = c.y + i * v1.y + j * v2.y;
+        // rows j = 0..2, places i = 0..2 with the alternating shift (i - floor(j / 2)) * v1: the rows lie in a zigzag, not slanted, so the 3 x 3 rhombi make a near-square block (hull ratio ~1.0)
+        for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+            const ii = i - Math.floor(j / 2), ux = c.x + ii * v1.x + j * v2.x, uy = c.y + ii * v1.y + j * v2.y;
             add(ux, uy, false);
             add(ux + dx, uy + dy, true);
         }
@@ -178,7 +179,8 @@ function _regConnections(net, entry, rotation) {
 }
 
 // One tile as an SVG string: ONE mesh as a <symbol> (drawShapeCell, collected as path data), then <use> per copy (9 / 18 / 7). Lines only, no fill.
-function regTileSVG(net, entry, rotation) {
+function regTileSVG(net, entry, rotation, mesh) {
+    if (mesh === undefined) mesh = regState.mesh;
     const spec = net.spec, g = net.grid, mode = rotation ? REG_ROT_MODE : CATALOG_MODE;
     centroid = g.centroid; outerCorners = g.outerCorners; currentShape = spec.shape; nodes = g.nodes; symmetryMode = mode;
     width = REG_TILE_CANVAS; height = REG_TILE_CANVAS; additionalLayers = [];
@@ -193,7 +195,7 @@ function regTileSVG(net, entry, rotation) {
         uses += '<use href="#' + id + '" transform="' + tf + '"/>';
     }
     return '<svg class="reg-tile-svg" xmlns="http://www.w3.org/2000/svg" viewBox="' + lay.box.map(_regNum).join(' ') + '" aria-hidden="true" focusable="false">' +
-        '<path class="reg-mesh" d="' + lay.mesh + '" fill="none" stroke="#d4d4d4" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
+        (mesh ? '<path class="reg-mesh" d="' + lay.mesh + '" fill="none" stroke="#d4d4d4" stroke-width="1" vector-effect="non-scaling-stroke"/>' : '') +
         '<symbol id="' + id + '" overflow="visible"><path d="' + d + '" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></symbol>' + uses + '</svg>';
 }
 
@@ -253,10 +255,24 @@ function _regBuildControls() {
     }
     const mesh = _regEl('reg-mesh-toggle');
     if (mesh) mesh.addEventListener('click', () => regSetState('mesh', !regState.mesh));
+    const mirror = _regEl('reg-mirror-toggle');
+    if (mirror) mirror.addEventListener('click', () => regSetState('mirrorEqual', !regState.mirrorEqual));
+    const lenHost = _regEl('reg-row-length');
+    if (lenHost) for (const l of REG_LENGTHS) {
+        const b = _regButton(l, { 'data-length': l });
+        b.addEventListener('click', () => regToggleLength(l));
+        lenHost.appendChild(b);
+    }
+}
+function regToggleLength(l) {
+    const i = regState.lengths.indexOf(l);
+    if (i >= 0) regState.lengths.splice(i, 1); else regState.lengths.push(l);
+    regState.page = 0; _regAnchor = null;
+    regRender();
 }
 
 function regSetState(key, val) {
-    if (key === 'shape' || key === 'order' || key === 'lage' || key === 'group') { regState.page = 0; _regAnchor = null; }
+    if (key === 'shape' || key === 'order' || key === 'lage' || key === 'group' || key === 'mirrorEqual') { regState.page = 0; _regAnchor = null; }
     if (key === 'order') val = +val;
     if (key === 'lage') val = +val === 2 ? 2 : 1;
     regState[key] = val;
@@ -272,8 +288,10 @@ function _regSyncControls() {
         const k = b.getAttribute('data-key'), v = b.getAttribute('data-val');
         _regPressed(b, String(regState[k]) === v);
     }
-    const mesh = _regEl('reg-mesh-toggle');
+    for (const b of host.querySelectorAll('button[data-length]')) _regPressed(b, regState.lengths.indexOf(b.getAttribute('data-length')) >= 0);
+    const mesh = _regEl('reg-mesh-toggle'), mirror = _regEl('reg-mirror-toggle');
     if (mesh) _regPressed(mesh, regState.mesh);
+    if (mirror) _regPressed(mirror, regState.mirrorEqual);
 }
 
 function _regTileButton(net, entry, rotation) {
@@ -322,7 +340,7 @@ function regRender() {
         sec.appendChild(body);
         list.appendChild(sec);
     }
-    list.className = 'reg-list' + (regState.mesh ? ' show-mesh' : '');
+    list.className = 'reg-list';
     const label = _regEl('reg-net-label');
     if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
     const count = _regEl('reg-count');
@@ -340,7 +358,13 @@ function initRegister() {
     _regBuildControls();
     for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(-1)); }
     for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(1)); }
+    // the filters fold away on a phone (< 768 px): open on a wider screen, closed on a phone at the start and when the width crosses the line
+    const det = _regEl('reg-filters');
+    const phone = () => typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth < 768;
+    if (det) { if (phone()) det.removeAttribute('open'); else det.setAttribute('open', ''); }
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        const pm = window.matchMedia('(max-width: 767px)');
+        if (det && pm && pm.addEventListener) pm.addEventListener('change', () => { if (phone()) det.removeAttribute('open'); else det.setAttribute('open', ''); });
         for (const q of ['(min-width: 1024px)', '(min-width: 768px)']) { const m = window.matchMedia(q); if (m && m.addEventListener) m.addEventListener('change', () => regRender()); }
     }
     regRender();   // the start net only (4q1 is not the default of regState: see the start values above), never all 36
