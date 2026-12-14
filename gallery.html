@@ -506,7 +506,7 @@
     .catalog-title { font-size: 18px; margin: 0; }
     #catalog-view[hidden], #register-view[hidden] { display: none; }
     .reg-view { width: 100%; max-width: 1100px; box-sizing: border-box; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
-    .reg-view button:focus-visible, .view-tab:focus-visible, .reg-filters summary:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
+    .reg-view button:focus-visible, .reg-view a.reg-link:focus-visible, .view-tab:focus-visible, .reg-filters summary:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
     .reg-btn { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
     .reg-btn[aria-pressed="true"] { background: var(--text); color: var(--background); }
     .reg-search { margin: 8px 0; } .reg-search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -516,6 +516,14 @@
     .reg-recent { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .reg-recent[hidden] { display: none; }
     .reg-recent .reg-row { display: flex; flex-wrap: wrap; gap: 6px; }
     .reg-tile.reg-hit { box-shadow: inset 0 0 0 3px #f5a800; background: #fff6dc; }
+    .reg-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; background: var(--background); color: var(--text); border: 2px solid var(--text); border-radius: 4px; }
+    .reg-bar-tile { width: 150px; flex: 0 0 150px; } .reg-bar-tile .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: #fff; }
+    .reg-bar-info { flex: 1 1 200px; min-width: 0; font-size: 14px; } .reg-bar-display { font-weight: 600; } .reg-bar-file { display: block; overflow-wrap: anywhere; font-size: 13px; margin: 2px 0; }
+    .reg-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
+    .reg-link { display: inline-flex; align-items: center; text-decoration: none; }
+    .reg-disabled { opacity: 0.55; cursor: default; } .reg-bar-hint { flex: 1 1 100%; margin: 0; font-size: 13px; }
+    .reg-bar-copy[hidden] { display: none; } .reg-bar-copy { flex: 1 1 100%; }
+    .reg-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--text); }
     .reg-btn:disabled { opacity: 0.4; cursor: default; }
     .reg-filter-grid { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 8px; }
     .reg-group { display: flex; flex-direction: column; gap: 4px; }

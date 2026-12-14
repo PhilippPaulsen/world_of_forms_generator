@@ -45,7 +45,7 @@ class El {
     scrollIntoView() { }
 }
 
-function makeDom() {
+function makeDom(opts) {
     const byId = new Map();
     const document = { activeElement: null, listeners: {},
         getElementById(id) { return byId.get(id) || null; },
@@ -53,7 +53,7 @@ function makeDom() {
         createDocumentFragment() { const e = new El('fragment'); e.ownerDoc = document; return e; },
         createTextNode(t) { const e = new El('#text'); e.ownerDoc = document; e._text = String(t); return e; },
         querySelector: () => null, querySelectorAll: () => [], addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
-        body: null, execCommand: () => false };
+        body: null, execCommand: () => !!(opts && opts.exec) };
     for (const m of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)\bid="([^"]+)"([^>]*)>/g)) {
         const el = document.createElement(m[1]); el.id = m[3];
         const attrs = m[2] + ' ' + m[4];
@@ -75,7 +75,7 @@ function makeStorage(mode) {   // mode: 'ok' | 'throw' | 'absent'
 // One page: the scripts of gallery.html in order (spies go in just before the register script), then initRegister().
 function bootPage(files, opts) {
     opts = opts || {};
-    const dom = makeDom(), handlers = {}, clip = { text: null, mode: opts.clipboard || 'ok' };
+    const dom = makeDom(opts), handlers = {}, clip = { text: null, mode: opts.clipboard || 'ok' };
     const storage = makeStorage(opts.storage || 'ok');
     const sandbox = { console: { log() { }, warn() { }, info() { }, error() { } }, document: dom.document, setTimeout, clearTimeout, URLSearchParams, URL, Promise, performance,
         navigator: opts.clipboard === 'absent' ? {} : { clipboard: { writeText: async t => { if (clip.mode === 'reject') throw new Error('denied'); clip.text = t; } } },
@@ -103,10 +103,10 @@ function bootPage(files, opts) {
 }
 
 // ---- the suite: returns the names of the failed checks ----------------------------------------------------------------------------------------------
-function suite(files, log) {
+async function suite(files, log) {
     const fails = [];
     const check = (name, ok, detail) => { if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 150) + ']' : ''}`); if (!ok) fails.push(name); };
-    const T = (name, fn) => { try { fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.stack).slice(0, 220)); } };
+    const T = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.stack).slice(0, 220)); } };
     const html = files['gallery.html'] !== undefined ? files['gallery.html'] : HTML;
     const P0 = bootPage(files);
     check('the page boots without an error', P0.errors.length === 0, P0.errors.join(' | '));
@@ -129,7 +129,7 @@ function suite(files, log) {
         ['with a Windows path and .png', 'C:\\Users\\x\\Downloads\\' + S.one + '.png', S.one], ['with a folder path', '/tmp/a.b/' + S.one, S.one], ['with blanks around', '   ' + S.one + '  ', S.one],
         ['display form, main group', S.oneDisp, S.one], ['display form with 2 orbits', S.twoDisp, S.two], ['display form, rotation (mirror hand, no main reading)', S.mirrorDisp, S.mirror], ['display form, rotation, mixed hands', S.rot2Disp, S.rot2],
     ];
-    T('search', () => {
+    await T('search', () => {
         const P = bootPage(files);
         for (const [name, text, expect] of kinds) {
             P.search(text);
@@ -141,7 +141,7 @@ function suite(files, log) {
         }
         check('search: the display form of 4q2 reads as the same file as the file form', P.R(`regFindForm(${JSON.stringify(S.oneDisp)}).form.file`) === S.one && P.R(`regFindForm(${JSON.stringify(S.twoDisp)}).form.file`) === S.two);
     });
-    T('search (stem)', () => {
+    await T('search (stem)', () => {
         const info = JSON.parse(R(`JSON.stringify((function () {
             for (const spec of regNetSpecs()) for (const e of regMainForms(spec)) { if (e.file.endsWith('-')) { const f = sigParseFile(e.file).form; return { file: e.file, stem: sigStemOf(f) }; } }
             return null; })())`));
@@ -150,7 +150,7 @@ function suite(files, log) {
         const P = bootPage(files); P.search(bad);
         check('search: a stem with a wrong check value says "Check value does not match"', P.msg() === 'Check value does not match' && P.hit().length === 0, P.msg());
     });
-    T('search (sample)', () => {   // from every one of the 36 nets every 97th form, as file form and as display form
+    await T('search (sample)', () => {   // from every one of the 36 nets every 97th form, as file form and as display form
         let n = 0, bad = [];
         const list = JSON.parse(R(`JSON.stringify(regNetSpecs().map(spec => { const out = []; let i = 0; for (const e of regMainForms(spec).concat(regRotationForms(spec))) { if (i++ % 97 === 0) out.push([e.file, e.display]); } return out; }))`));
         for (const net of list) for (const [file, disp] of net) {
@@ -162,7 +162,7 @@ function suite(files, log) {
     });
 
     // 2. the gate: sigParseFile is never called for a text the gate refuses -------------------------------------------------------------------------------------------
-    T('gate', () => {
+    await T('gate', () => {
         const P = bootPage(files);
         for (const [text, msg] of [['99q1_4s_21a', 'Order too large'], ['399q1_4s_21a', 'Order too large'], ['20s2_6s_2', 'Order too large'], ['99q1/4* 21a', 'Order too large'], ['99q1_4s_21a.png', 'Order too large'],
             ['hello', 'Not a form name'], ['', 'Not a form name'], ['   ', 'Not a form name'], ['x'.repeat(513), 'Not a form name'], ['4q2_4s_21a' + '_21a'.repeat(200), 'Not a form name'], ['1000q1_4s_21a', 'Not a form name'], ['4q2 4s 21a', 'Not a form name']]) {
@@ -177,7 +177,7 @@ function suite(files, log) {
         P2.search(S.one);
         check('messages: a success replaces the message and the live region is polite', P2.msg() === 'Found ' + S.oneDisp && /id="reg-msg"[^>]*aria-live="polite"/.test(html), P2.msg());
     });
-    T('ambiguous', () => {
+    await T('ambiguous', () => {
         const P = bootPage(files); P.search(S.ambText);
         const btn = P.el('reg-msg-action');
         check('ambiguous display form: the main form wins, the message offers "Show as rotation form"', P.R('regState.group') === 'main' && P.hit()[0] === '4q2_4s_32g' && btn.hidden === false && btn.textContent === 'Show as rotation form', P.msg());
@@ -188,7 +188,7 @@ function suite(files, log) {
     });
 
     // 3. recently viewed ------------------------------------------------------------------------------------------------------------------------------------------------
-    T('recently', () => {
+    await T('recently', () => {
         const P = bootPage(files);
         const all = JSON.parse(P.R(`JSON.stringify(regMainForms(regNetSpec('square', 4, 2)).slice(0, 15).map(e => e.file))`));
         check('recently: empty at the start, the row is hidden', P.el('reg-recent').hidden === true && P.R('_regRecent.length') === 0);
@@ -216,7 +216,7 @@ function suite(files, log) {
         Q.storage.mem.set('wof-register-recent', '{not json');
         check('recently: damaged JSON gives an empty list, no error', Q.R('regRecentLoad().length') === 0);
     });
-    T('recently without storage', () => {
+    await T('recently without storage', () => {
         for (const mode of ['throw', 'absent']) {
             const P = bootPage(files, { storage: mode });
             P.search(S.one); P.search(S.two);
@@ -227,7 +227,7 @@ function suite(files, log) {
     });
 
     // 4. the hash opens a form the way the search does -----------------------------------------------------------------------------------------------------------------
-    T('hash', () => {
+    await T('hash', () => {
         const P = bootPage(files, { hash: '#' + S.chiral });
         check('hash: loading with #<file form> opens the form (group rotation, tile focused, message)', P.R('regState.group') === 'rotation' && P.focusedFile() === orbit1(S.chiral) && /^Found /.test(P.msg()), P.msg());
         const D = bootPage(files, { hash: '#' + encodeURIComponent(S.twoDisp) });
@@ -245,8 +245,93 @@ function suite(files, log) {
         check('hash: without a hash nothing is searched (the start net only)', N.R('__spy.parse') === 0 && N.msg() === '');
     });
 
+
+    // 6. selection, the bar, the actions ---------------------------------------------------------------------------------------------------------------------------------
+    await T('bar', async () => {
+        const P = bootPage(files), tiles = P.tiles(), t0 = tiles[2], file = t0.getAttribute('data-file');
+        check('tiles: every tile is a <button type=button> with aria-pressed=false and no key handler of its own (Enter and Space click it natively)', tiles.length > 10 && tiles.every(b => b.tagName === 'button' && b.type === 'button' && b.getAttribute('aria-pressed') === 'false' && !(b.listeners.keydown || []).length));
+        t0.click();
+        const bar = P.el('reg-list').querySelector('div.reg-bar');
+        const form = JSON.parse(P.R(`JSON.stringify((function () { const f = sigParseFile(${JSON.stringify(file)}).form; return { file: f.file, display: f.display, kind: f.kind, grid: f.grid, tokens: f.tokens }; })())`));
+        check('bar: a tap on a tile selects it (aria-pressed=true) and opens one bar, role=region, labelled "Selected form"', !!bar && t0.getAttribute('aria-pressed') === 'true' && bar.getAttribute('role') === 'region' && bar.getAttribute('aria-label') === 'Selected form' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1);
+        check('bar: it shows the display form, the file form and "1 orbit", and a picture', bar.querySelector('div.reg-bar-display').textContent === form.display && bar.querySelector('code.reg-bar-file').textContent === form.file && bar.querySelector('div.reg-bar-count').textContent === '1 orbit' && /<use /.test(bar.querySelector('div.reg-bar-tile').innerHTML));
+        const stripId = h => String(h).replace(/(rm|rb)\d+/g, 'x');
+        check('bar: its picture is the picture of the tile (same drawing)', stripId(bar.querySelector('div.reg-bar-tile').innerHTML) === stripId(t0.innerHTML.replace(/<span.*$/, '')), '');
+        check('bar: the symbol ids of the bar do not collide with those of the list', !/id="rm/.test(bar.querySelector('div.reg-bar-tile').innerHTML) && /id="rb/.test(bar.querySelector('div.reg-bar-tile').innerHTML));
+        check('recently: opening the bar records the form', P.R('_regRecent[0]') === file);
+        // the bar sits in the grid of the tile: inside the row container, after the row of the tile, over the full width (CSS grid-column 1 / -1)
+        check('bar: it sits in the tile container of the tile (a grid item, not outside the list) and the CSS spans the whole row', bar.parent === t0.parent && /\.reg-bar \{ grid-column: 1 \/ -1;/.test(html));
+        // a second tile replaces the selection (one orbit in this part)
+        const t5 = P.tiles()[5]; t5.click();
+        check('selection: one orbit; a second tile replaces the first (one bar)', t0.getAttribute('aria-pressed') === 'false' && t5.getAttribute('aria-pressed') === 'true' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1);
+        t5.click();
+        check('selection: a tap on the selected tile deselects it and closes the bar', t5.getAttribute('aria-pressed') === 'false' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 0);
+        // keyboard: Esc closes the bar and gives the focus back to the tile
+        const t7 = P.tiles()[7]; t7.click(); t7.focus();
+        const barNow = P.el('reg-list').querySelector('div.reg-bar');
+        const copyBtn = barNow.querySelectorAll('button').find(b => b.textContent === 'Copy name'); copyBtn.focus();
+        const e = barNow.fire('keydown', { key: 'Escape' });
+        check('keyboard: Esc (from a button of the bar) closes the bar, unpresses the tile, the focus returns to the tile, the key is handled', P.el('reg-list').querySelectorAll('div.reg-bar').length === 0 && t7.getAttribute('aria-pressed') === 'false' && P.dom.document.activeElement === t7 && e.defaultPrevented === true);
+        t7.click(); P.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(b => b.textContent === 'Close').click();
+        check('keyboard: the Close button does the same as Esc', P.el('reg-list').querySelectorAll('div.reg-bar').length === 0 && P.dom.document.activeElement === t7);
+        P.dom.document.activeElement = null; const t9 = P.tiles()[9]; t9.click();
+        const eNo = P.el('reg-list').fire('keydown', { key: 'Enter' });
+        check('keyboard: another key leaves the bar open', P.el('reg-list').querySelectorAll('div.reg-bar').length === 1 && eNo.defaultPrevented === false);
+        // the focus survives a redraw (the tiles are rebuilt)
+        t9.focus(); P.R('regRender()');
+        check('keyboard: after a redraw the focus is on the NEW tile with the same file, the bar and the selection are back', P.focusedFile() === t9.getAttribute('data-file') && P.dom.document.activeElement !== t9 && !!P.el('reg-list').querySelector('div.reg-bar') && P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length === 1);
+        // a selection belongs to one view
+        P.R("regSetNet('square', 4, 2)");
+        check('selection: a change of net clears the selection and the bar', !P.el('reg-list').querySelector('div.reg-bar') && P.tiles().every(b => b.getAttribute('aria-pressed') === 'false'));
+        P.tiles()[1].click(); P.R("regSetState('group', 'rotation')");
+        check('selection: a change of group clears it', !P.el('reg-list').querySelector('div.reg-bar'));
+    });
+    await T('actions', async () => {
+        const P = bootPage(files, { clipboard: 'ok' });
+        P.tiles()[4].click();
+        const bar = P.el('reg-list').querySelector('div.reg-bar'), file = bar.querySelector('code.reg-bar-file').textContent;
+        const form = JSON.parse(P.R(`JSON.stringify((function () { const f = sigParseFile(${JSON.stringify(file)}).form; return { file: f.file, grid: f.grid, tokens: f.tokens, keys: f.lines.map(l => l.key) }; })())`));
+        const a = bar.querySelector('a.reg-link'), href = a && a.getAttribute('href');
+        check('studio: a main-group form has the link "Open in Studio" (an <a>, the same tab, no target)', !!a && a.textContent === 'Open in Studio' && a.getAttribute('target') === null, href);
+        const u = new URL(href, 'http://localhost/gallery.html'), u2 = new URL(href, 'https://example.org/studio/gallery.html');
+        check('studio: the link is index.html?v=2&shape&ordnung&lage&group&lines of the transport (relative)', /^index\.html\?/.test(href) && u.searchParams.get('v') === '2' && u.searchParams.get('shape') === form.grid.shape && u.searchParams.get('ordnung') === String(form.grid.ordnung) && u.searchParams.get('lage') === String(form.grid.lage) && u.searchParams.get('group') === P.R(`mainGroupSpec('${form.grid.shape}').name`) && u.searchParams.get('lines') === form.tokens.join(','), href);
+        check('studio: the link equals the transport of core/orbits.js (formatTransportUrlV2)', href === 'index.html' + P.R(`formatTransportUrlV2(${JSON.stringify(form.grid)}, ${JSON.stringify(form.keys)})`));
+        check('studio: relative to the page it is the sibling index.html in the repository root and under /studio/', u.pathname === '/index.html' && u2.pathname === '/studio/index.html' && u2.origin === 'https://example.org');
+        a.click();
+        check('studio: opening it records the form in recently', P.R('_regRecent[0]') === file);
+        // a rotation form: no link, a disabled button with the hint, the place of the later ?form= link is regStudioHref
+        P.R("regSetState('group', 'rotation')"); P.tiles()[3].click();
+        const rb = P.el('reg-list').querySelector('div.reg-bar');
+        const dis = rb.querySelectorAll('button').find(b => b.textContent === 'Open in Studio');
+        check('studio: a rotation form has no link; "Open in Studio" is a disabled button (aria-disabled, no href) described by the hint "Copy the name, then use Paste Pattern in the Studio"', !rb.querySelector('a.reg-link') && !!dis && dis.getAttribute('aria-disabled') === 'true' && dis.getAttribute('aria-describedby') === 'reg-bar-hint' && rb.querySelector('p.reg-bar-hint').textContent === 'Copy the name, then use Paste Pattern in the Studio');
+        check('studio: regStudioHref is null for a rotation form (the place of the link of task 306)', P.R("regStudioHref(sigParseFile(" + JSON.stringify(rb.querySelector('code.reg-bar-file').textContent) + ").form)") === null);
+        // copy
+        const copy = async (Q, label) => { const b = Q.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(x => x.textContent === label); b.click(); await new Promise(r => setTimeout(r, 5)); };
+        const Q = bootPage(files, { clipboard: 'ok' }); Q.ctx.location.href = 'http://localhost/gallery.html#old'; Q.tiles()[2].click();
+        const qf = Q.el('reg-list').querySelector('code.reg-bar-file').textContent;
+        await copy(Q, 'Copy name');
+        check('copy name: the file form goes to the clipboard, message "Copied name"', Q.clip.text === qf && Q.msg() === 'Copied name', Q.clip.text);
+        await copy(Q, 'Copy link');
+        check('copy link: <page without hash>#<file form>, message "Copied link"', Q.clip.text === 'http://localhost/gallery.html#' + qf && Q.msg() === 'Copied link', Q.clip.text);
+        const L = new URL(Q.clip.text), Lp = bootPage(files, { hash: L.hash });
+        check('copy link: the link opens the same form (the hash takes the way of the search)', Lp.msg() === 'Found ' + P.R(`sigParseFile(${JSON.stringify(qf)}).form.display`) && Lp.hit()[0] === Lp.R(`regOrbitFiles(sigParseFile(${JSON.stringify(qf)}).form)[0]`));
+        // clipboard refused: fallback, then the selected field
+        const F = bootPage(files, { clipboard: 'reject', exec: true }); F.tiles()[2].click(); await copy(F, 'Copy name');
+        check('copy: the clipboard refuses, the fallback (execCommand) copies, message "Copied name"', F.msg() === 'Copied name');
+        const N = bootPage(files, { clipboard: 'absent', exec: true }); N.tiles()[2].click(); await copy(N, 'Copy name');
+        check('copy: no clipboard object at all, the fallback copies', N.msg() === 'Copied name');
+        const X = bootPage(files, { clipboard: 'reject', exec: false }); X.tiles()[2].click(); await copy(X, 'Copy name');
+        const field = X.el('reg-list').querySelector('input.reg-bar-copy');
+        check('copy: nothing copies: the name stands selected in a read-only field and the message says so', field.hidden === false && field.value === X.el('reg-list').querySelector('code.reg-bar-file').textContent && /^Copy failed/.test(X.msg()), X.msg());
+        check('copy: Copy name and Copy link record the form in recently', Q.R('_regRecent[0]') === qf);
+    });
+    await T('targets', async () => {
+        check('targets: buttons, links and the field have min-height 44px (tablet), the focus ring is 3px, the selected tile is not shown by colour only', /\.reg-btn \{ min-height: 44px; min-width: 44px;/.test(html) && /\.reg-input \{[^}]*min-height: 44px/.test(html) && /\.reg-view button:focus-visible, \.reg-view a\.reg-link:focus-visible[^}]*outline: 3px solid/.test(html) && /\.reg-tile\[aria-pressed="true"\] \{ box-shadow: inset 0 0 0 3px/.test(html) && /\.reg-tile\.reg-hit \{ box-shadow/.test(html));
+        check('targets: the tile is at least 44px (min-height) and there is no hover-only rule in the register CSS', /\.reg-tile \{[^}]*min-height: 44px/.test(html) && !/\.reg-[a-z-]+:hover/.test(html));
+    });
+
     // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
-    T('markup', () => {
+    await T('markup', () => {
         check('markup: the search is a form role=search with a label for the input; the message is role=status / aria-live=polite', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /id="reg-msg" role="status" aria-live="polite"/.test(html));
         check('markup: Recently viewed row and its Clear button exist, hidden at the start', /id="reg-recent"[^>]*hidden/.test(html) && /id="reg-recent-clear"/.test(html));
         check('markup: no data-i18n on the register view (the gallery is English only)', !/data-i18n/.test(html));
@@ -254,9 +339,10 @@ function suite(files, log) {
     return fails;
 }
 
+(async () => {
 // ---- run -------------------------------------------------------------------------------------------------------------------------------------------------
 console.log('\n== the real files ==');
-const real = suite({}, true);
+const real = await suite({}, true);
 if (process.env.NOSAB) { console.log(real.length ? real.length + ' FAILED' : 'real ok'); process.exit(real.length ? 1 : 0); }
 let failures = real.length;
 
@@ -271,6 +357,15 @@ const SAB = [
     ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    return r;", "regRecentAdd(String(raw), r.form.display);\n    return r;"]], /recently: only the file name|search: with \.png/],
     ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
     ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
+    ['Esc does not close the bar', [['gallery-register.js', "if (e.key === 'Escape' && _regSel.length)", "if (e.key === 'Escape_' && _regSel.length)"]], /keyboard: Esc/],
+    ['focus not given back after Esc', [['gallery-register.js', "if (refocus && _regLastTile) {", "if (false) {"]], /keyboard: Esc|keyboard: the Close/],
+    ['focus lost after a redraw', [['gallery-register.js', "if (focusFile) { const t = _regTileOf(focusFile);", "if (false) { const t = _regTileOf(focusFile);"]], /keyboard: after a redraw/],
+    ['link without v=2 (studio link built by hand)', [['gallery-register.js', "return catalogLinkV2({ grid: form.grid, lines: form.tokens });", "return 'index.html?shape=' + form.grid.shape + '&lines=' + form.tokens.join(',');"]], /studio: the link/],
+    ['rotation form gets a link', [['gallery-register.js', "if (!form || form.kind === 'rotation') return null;", "if (!form) return null;"]], /studio: a rotation form|studio: regStudioHref/],
+    ['copy link keeps the old hash', [['gallery-register.js', "String(location.href || '').replace(/#.*$/, '')", "String(location.href || '')"]], /copy link/],
+    ['no fallback when the clipboard refuses', [['gallery-register.js', "const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;", "const ok = false;"]], /copy: the clipboard refuses|copy: no clipboard/],
+    ['bar picture ids collide with the list', [['gallery-register.js', "form.kind === 'rotation', undefined, 'rb');", "form.kind === 'rotation', undefined);"]], /bar: the symbol ids/],
+    ['selection survives a change of net', [['gallery-register.js', "if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }", "_regSelNet = regSelNetKey();"]], /selection: a change of net/],
     ['ambiguous display form: the rotation form wins', [['gallery-register.js', 'return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };', 'return { ok: true, form: found[found.length - 1], alt: found.length > 1 ? found[0] : null };']], /ambiguous display form/],
 ];
 for (const [name, edits, expect] of SAB) {
@@ -283,10 +378,11 @@ for (const [name, edits, expect] of SAB) {
         files[file] = text.replace(from, () => to);
     }
     if (bad) { failures++; console.log(`FAIL  sabotage "${name}": ${bad}`); continue; }
-    const fails = suite(files, false);
+    const fails = await suite(files, false);
     const hit = fails.some(f => expect.test(f));
     if (!hit) failures++;
     console.log(`${hit ? 'PASS' : 'FAIL'}  sabotage "${name}" turns the suite red`, hit ? '[' + fails.filter(f => expect.test(f))[0].slice(0, 70) + ']' : '[red: ' + fails.length + '; ' + fails.join(' | ').slice(0, 160) + ']');
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall checks passed');
 process.exit(failures ? 1 : 0);
+})();
