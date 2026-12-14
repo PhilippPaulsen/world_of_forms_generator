@@ -301,12 +301,13 @@ async function suite(files, log) {
         check('studio: relative to the page it is the sibling index.html in the repository root and under /studio/', u.pathname === '/index.html' && u2.pathname === '/studio/index.html' && u2.origin === 'https://example.org');
         a.click();
         check('studio: opening it records the form in recently', P.R('_regRecent[0]') === file);
-        // a rotation form: no link, a disabled button with the hint, the place of the later ?form= link is regStudioHref
+        // a rotation form (task 306): the link ?form=<file form>, no disabled button, no hint
         P.R("regSetState('group', 'rotation')"); P.tiles()[3].click();
         const rb = P.el('reg-list').querySelector('div.reg-bar');
-        const dis = rb.querySelectorAll('button').find(b => b.textContent === 'Open in Studio');
-        check('studio: a rotation form has no link; "Open in Studio" is a disabled button (aria-disabled, no href) described by the hint "Copy the name, then use Paste Pattern in the Studio"', !rb.querySelector('a.reg-link') && !!dis && dis.getAttribute('aria-disabled') === 'true' && dis.getAttribute('aria-describedby') === 'reg-bar-hint' && rb.querySelector('p.reg-bar-hint').textContent === 'Copy the name, then use Paste Pattern in the Studio');
-        check('studio: regStudioHref is null for a rotation form (the place of the link of task 306)', P.R("regStudioHref(sigParseFile(" + JSON.stringify(rb.querySelector('code.reg-bar-file').textContent) + ").form)") === null);
+        const ra = rb.querySelector('a.reg-link'), rfile = rb.querySelector('code.reg-bar-file').textContent;
+        check('studio: a rotation form has the link "Open in Studio" (an <a>, the same tab, no target), no disabled button and no hint "Copy the name, then use Paste Pattern in the Studio"', !!ra && ra.textContent === 'Open in Studio' && ra.getAttribute('target') === null && !rb.querySelectorAll('button').some(b => b.textContent === 'Open in Studio') && !rb.querySelector('p.reg-bar-hint') && !rb.textContent.includes('Paste Pattern'));
+        check('studio: the link of a rotation form is index.html?form=<file form> (relative, URL-encoded, the form of the bar)', !!ra && ra.getAttribute('href') === 'index.html?form=' + encodeURIComponent(rfile) && new URL(ra.getAttribute('href'), 'http://localhost/gallery.html').searchParams.get('form') === rfile, ra && ra.getAttribute('href'));
+        check('studio: regStudioHref of a rotation form is that link, of a main form still the v2 link', P.R("regStudioHref(sigParseFile(" + JSON.stringify(rfile) + ").form)") === 'index.html?form=' + encodeURIComponent(rfile) && /^index\.html\?v=2&/.test(P.R("regStudioHref(sigParseFile(" + JSON.stringify(S.one) + ").form)")));
         // copy
         const copy = async (Q, label) => { const b = Q.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(x => x.textContent === label); b.click(); await new Promise(r => setTimeout(r, 5)); };
         const Q = bootPage(files, { clipboard: 'ok' }); Q.ctx.location.href = 'http://localhost/gallery.html#old'; Q.tiles()[2].click();
@@ -367,7 +368,7 @@ async function suite(files, log) {
         const rf = barOf().querySelector('code.reg-bar-file').textContent, rs = sig(rf);
         const wantR = P.R(`sigFormFromRotationLines(regNetSpec('square', 4, 2), [${[info2.a, info2.b, info2.p].map(f => `{ key: sigParseFile(${JSON.stringify(f)}).form.lines[0].key, h: sigParseFile(${JSON.stringify(f)}).form.lines[0].h }`).join(',')}]).file`);
         check('combine (rotation only): a chiral orbit, a mirror-hand orbit of another family and the mirror partner together: mixed hands are named by sigFormFromRotationLines and read back to themselves', rs && rs.kind === 'rotation' && rs.n === 3 && rs.file === rf && rf === wantR, rf);
-        check('combine (rotation only): no hint text about hands is needed (no restriction)', !barOf().querySelector('p.reg-bar-hint').textContent.includes('hand') && barOf().querySelector('p.reg-bar-hint').textContent === 'Copy the name, then use Paste Pattern in the Studio');
+        check('combine (rotation only): no hint text about hands is needed (no restriction), no hint at all, the link ?form= of the combined form', !barOf().textContent.includes('hand') && !barOf().querySelector('p.reg-bar-hint') && /^index\.html\?form=/.test(barOf().querySelector('a.reg-link').getAttribute('href')));
     });
     await T('combine from the search', async () => {
         const P = bootPage(files), barOf = () => P.el('reg-list').querySelector('div.reg-bar');
@@ -444,7 +445,7 @@ const SAB = [
     ['focus not given back after Esc', [['gallery-register.js', "if (refocus && _regLastTile) {", "if (false) {"]], /keyboard: Esc|keyboard: the Close/],
     ['focus lost after a redraw', [['gallery-register.js', "if (focusFile) { const t = _regTileOf(focusFile);", "if (false) { const t = _regTileOf(focusFile);"]], /keyboard: after a redraw/],
     ['link without v=2 (studio link built by hand)', [['gallery-register.js', "return catalogLinkV2({ grid: form.grid, lines: form.tokens });", "return 'index.html?shape=' + form.grid.shape + '&lines=' + form.tokens.join(',');"]], /studio: the link/],
-    ['rotation form gets a link', [['gallery-register.js', "if (!form || form.kind === 'rotation') return null;", "if (!form) return null;"]], /studio: a rotation form|studio: regStudioHref/],
+    ['rotation form without link', [['gallery-register.js', "if (form.kind === 'rotation') return 'index.html?form=' + encodeURIComponent(form.file);", "if (form.kind === 'rotation') return null;"]], /studio: a rotation form|studio: regStudioHref|combine \(rotation only\)/],
     ['copy link keeps the old hash', [['gallery-register.js', "String(location.href || '').replace(/#.*$/, '')", "String(location.href || '')"]], /copy link/],
     ['no fallback when the clipboard refuses', [['gallery-register.js', "const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;", "const ok = false;"]], /copy: the clipboard refuses|copy: no clipboard/],
     ['bar picture ids collide with the list', [['gallery-register.js', "form.kind === 'rotation', undefined, 'rb');", "form.kind === 'rotation', undefined);"]], /bar: the symbol ids/],
