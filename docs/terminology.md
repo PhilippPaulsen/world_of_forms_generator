@@ -95,3 +95,12 @@ The live name display (`#pattern-name-status`, `core/orbits.js` `computeThemeLin
 Where this scheme goes beyond Hinterreiter's published notation, the segment code (family and letter) follows the rule measured in task 054 rather than a reproduction of his 1978 book's conventions, which are not publicly documented.
 
 **Editorial aside**, not a design consideration for 1.11 itself: Hinterreiter was directly influenced by Ostwald's color theory (also noted in Hart's paper) — a genuine historical link worth flagging given this project's own Ostwald focus. He also deliberately avoided infinite tessellation in his own work, describing it as "too crystalline" and lacking "inherent closure" — a real point of divergence from Ostwald's (and this project's) tessellating approach. Worth noting in the project's editorial framing (see `ROADMAP.md`, Priority 2) at some point, not a blocker here.
+
+### Register names – frozen decisions (task 304)
+
+- `5q2` stays frozen with 262 forms and 65 rotational forms (known deviation, not 261 / 64).
+- The group characters `s` and `r` are taken; `d` and `p` are reserved for P4 on the square, and two characters for the hexagon.
+- The tail `_x` of a file form is, for good, the check value over the file form (P2); P5 gets `_y`.
+- `meta.signature.file` stays, for good, the plain form; P5 uses a new field.
+- Every spelling of a form stays a valid anchor; the representative of a duplicate class (shortest spelling, then smallest k, then smallest character string) is only needed for P6b.
+- Fingerprints are never stored.
