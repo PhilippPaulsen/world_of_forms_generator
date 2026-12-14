@@ -1,0 +1,154 @@
+// Task 303 (P1b): the data part of the register view (gallery-register.js), headless: the real core files, core/signature.js and the real gallery-register.js in ONE vm world.
+//   node tools/gallery/test-register-forms.js
+// Round trips for all 36 nets (shape x order 1..6 x lage 1/2), counts = sigFormCounts, mirror pairs, families as a partition, the length classes (2 804 / 5 227 / 4 652),
+// the numbers of 4q2, the gate (a spy on sigParseFile: nothing over the studio limit reaches it) and the form of getLineKeyTable()._pts (an underscore field the lengths read).
+// Section 8 runs sabotaged copies of gallery-register.js (marker lines): h turned over, one family left out, the gate cut out, _pts renamed: each must turn the checks red.
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const { loadSignature, ROOT } = require('../signature/load.js');
+let pass = 0, fail = 0;
+process.on('uncaughtException', e => { console.log('FAIL the test run itself crashed: ' + (e && e.stack)); process.exit(1); });
+const check = (n, ok, d) => { if (ok) pass++; else { fail++; console.log('FAIL', n, d === undefined ? '' : d); } };
+const REG_SRC = fs.readFileSync(path.join(ROOT, 'gallery-register.js'), 'utf8');
+
+const BIG = ['99q1_4s_21a', '399q1_4s_21a', '20s2_6s_2', '16s2_6s_2'];
+// one world: core + signature (tools/signature/load.js) + the register source (the real one or a mutated copy)
+function world(src) {
+    const L = loadSignature(), calls = [];
+    vm.runInContext(src === undefined ? REG_SRC : src, L.sb, { filename: 'gallery-register.js' });
+    const real = L.sb.sigParseFile;
+    L.sb.sigParseFile = name => { calls.push(name); return BIG.some(b => String(name).indexOf(b) === 0) ? { ok: false, reason: 'spy' } : real(name); };   // the spy: a text over the limit is answered by the spy itself (a missing gate shows as a counted call, never as a frozen test)
+    return { L, calls, g: n => L.get(n), api: { main: g => L.get('regMainForms')(g), rot: g => L.get('regRotationForms')(g), fam: g => L.get('regFamilies')(g), gate: t => L.get('regGate')(t), parse: t => L.get('regParse')(t) }, real };
+}
+const nets = [];
+for (const shape of ['triangle', 'square', 'hex']) for (const lage of [1, 2]) for (let ordnung = 1; ordnung <= 6; ordnung++) nets.push({ shape, ordnung, lage });
+const nm = g => g.ordnung + (g.shape === 'triangle' ? 'd' : g.shape === 'square' ? 'q' : '*') + g.lage;
+
+// the checks of ONE net; returns a string of problems ('' = green) and adds to tally
+function netChecks(w, grid, tally) {
+    const bad = [], sig = n => w.g(n);
+    const counts = sig('sigFormCounts')(grid), main = w.api.main(grid), rot = w.api.rot(grid), fams = w.api.fam(grid), N = nm(grid);
+    const parse = w.real;   // the real parser: the spy counts only what regParse sends
+    if (main.length !== counts.keys) bad.push(N + ' main count ' + main.length + ' != ' + counts.keys);
+    if (rot.length !== counts.rotationForms) bad.push(N + ' rotation count ' + rot.length + ' != ' + counts.rotationForms);
+    if (main.filter(e => e.achiral).length !== counts.achiral) bad.push(N + ' achiral count');
+    if (new Set(main.map(e => e.file)).size !== main.length || new Set(rot.map(e => e.file)).size !== rot.length) bad.push(N + ' duplicate file name');
+    for (const e of main) {
+        const p = parse(e.file);
+        if (!p.ok || p.form.file !== e.file || p.kind !== 'main' || p.form.display !== e.display) bad.push(N + ' main round trip ' + e.file);
+        if (e.partner !== e.file || e.h !== 0) bad.push(N + ' main partner/h ' + e.file);
+        tally.len[e.length] = (tally.len[e.length] || 0) + 1;
+    }
+    const byFile = new Map(rot.map(e => [e.file, e]));
+    for (const e of rot) {
+        const p = parse(e.file);
+        if (!p.ok || p.form.file !== e.file || p.kind !== 'rotation') { bad.push(N + ' rotation round trip ' + e.file); continue; }
+        if (p.form.lines.length !== 1 || p.form.lines[0].h !== e.h) bad.push(N + ' h of ' + e.file + ' is ' + e.h + ', the form says ' + p.form.lines[0].h);
+        if (e.achiral !== (e.h === 0)) bad.push(N + ' achiral/h ' + e.file);
+        const q = byFile.get(e.partner);
+        if (!q) { bad.push(N + ' partner missing ' + e.file); continue; }
+        if (q.partner !== e.file) bad.push(N + ' partner of partner ' + e.file);
+        if (e.achiral ? e.partner !== e.file : (e.partner === e.file || q.h !== -e.h || !w.g('sigIsMirrorPair')(e.file, e.partner))) bad.push(N + ' mirror pair ' + e.file);
+        if (q.family.z1 !== e.family.z1 || q.family.z2 !== e.family.z2 || q.length !== e.length) bad.push(N + ' pair differs in family/length ' + e.file);
+    }
+    // families: a partition of both sets, ordered by (z1, z2), the compartments by hand
+    const seenM = new Set(), seenR = new Set();
+    let prev = null;
+    for (const f of fams) {
+        if (prev && !(prev.z1 < f.z1 || (prev.z1 === f.z1 && prev.z2 < f.z2))) bad.push(N + ' families not strictly ordered at ' + f.z1 + ',' + f.z2);
+        prev = f;
+        for (const e of f.main) { if (seenM.has(e.file)) bad.push(N + ' main twice ' + e.file); seenM.add(e.file); if (e.family.z1 !== f.z1 || e.family.z2 !== f.z2) bad.push(N + ' main in the wrong family ' + e.file); }
+        for (const e of f.drehlinge.concat(f.spiegelinge)) { if (seenR.has(e.file)) bad.push(N + ' rotation twice ' + e.file); seenR.add(e.file); if (e.family.z1 !== f.z1 || e.family.z2 !== f.z2) bad.push(N + ' rotation in the wrong family ' + e.file); }
+        if (f.drehlinge.some(e => e.h < 0) || f.spiegelinge.some(e => e.h >= 0)) bad.push(N + ' compartment: Drehling is h >= 0, Spiegeling h < 0 (' + f.z1 + ',' + f.z2 + ')');
+        if (f.drehlinge.filter(e => !e.achiral).length !== f.spiegelinge.length) bad.push(N + ' chiral Drehlinge and Spiegelinge differ in number (' + f.z1 + ',' + f.z2 + ')');
+    }
+    if (seenM.size !== main.length || main.some(e => !seenM.has(e.file))) bad.push(N + ' families miss a main form (' + seenM.size + '/' + main.length + ')');
+    if (seenR.size !== rot.length || rot.some(e => !seenR.has(e.file))) bad.push(N + ' families miss a rotation form (' + seenR.size + '/' + rot.length + ')');
+    tally.main += main.length; tally.rot += rot.length; tally.fams += fams.length;
+    return bad.join('; ');
+}
+const tallyNew = () => ({ main: 0, rot: 0, fams: 0, len: {} });
+
+// the form of the underscore field: a clear message when it is gone or changed
+function ptsCheck(w) {
+    try {
+        const t = w.g('getLineKeyTable')({ shape: 'square', ordnung: 2, lage: 1 }), p = t._pts;
+        if (!(p instanceof Map)) return 'getLineKeyTable(grid)._pts is missing or no longer a Map: the register lengths (gallery-register.js, _regLengths) have to follow';
+        if (p.size === 0) return 'getLineKeyTable(grid)._pts is empty';
+        for (const v of p.values()) if (!v || typeof v.x !== 'number' || typeof v.y !== 'number') return 'getLineKeyTable(grid)._pts holds a point without numeric x / y: the register lengths have to follow';
+        const e = t.entries[0], pr = e.pairs[0];
+        if (!p.has(pr[0]) || !p.has(pr[1])) return 'a pair of getLineKeyTable(grid).entries names a node that is not in _pts';
+        w.api.main({ shape: 'square', ordnung: 2, lage: 1 });   // the register itself must run on it
+        return '';
+    } catch (e) { return 'the register lengths fail on _pts: ' + e.message; }
+}
+// the gate and the spy
+function gateChecks(w) {
+    const bad = [], GOOD = '3q1_4s_21a_32g';
+    for (const t of BIG) {
+        w.calls.length = 0;
+        const r = w.api.parse(t);
+        if (w.calls.length !== 0) bad.push('sigParseFile was called for ' + t);
+        if (!r || r.ok !== false) bad.push('regParse(' + t + ') is not refused');
+        if (w.api.gate(t) !== false) bad.push('regGate(' + t + ') is open');
+    }
+    w.calls.length = 0;
+    const g = w.api.parse(GOOD);
+    if (!g.ok || w.calls.length !== 1 || w.calls[0] !== GOOD) bad.push('a good name does not reach the parser exactly once');
+    if (w.api.gate(GOOD) !== true) bad.push('gate refuses a good name');
+    for (const t of [null, undefined, 42, '', 'hello', '3q1', '3q1_5s_21a', '0q1_4s_21a', '3q3_4s_21a']) if (w.api.gate(t) !== false) bad.push('gate lets ' + JSON.stringify(t) + ' through');
+    return bad.join('; ');
+}
+
+// (1) the whole real run: 36 nets
+console.log('== 1-4: all 36 nets ==');
+const W = world(), T = tallyNew(), t0 = Date.now();
+check('36 nets in the test', nets.length === 36);
+let netBad = '';
+for (const g of nets) netBad += netChecks(W, g, T);
+check('(1) every net: counts = sigFormCounts, round trips, partners, mirror pairs, families a partition (no gap, no twin), compartments', netBad.replace(/;\s*$/g, '') === '', netBad.slice(0, 400));
+check('(2) totals: 12 683 main forms, 23 678 rotation forms', T.main === 12683 && T.rot === 23678, T.main + ' / ' + T.rot);
+check('(3) length classes of the main forms: short 2 804, medium 5 227, long 4 652', T.len.short === 2804 && T.len.medium === 5227 && T.len.long === 4652, JSON.stringify(T.len));
+{   // 4q2
+    const g = { shape: 'square', ordnung: 4, lage: 2 }, m = W.api.main(g), r = W.api.rot(g);
+    check('(4) 4q2: 125 main forms, 206 rotation forms, 44 mirror-equal (achiral)', m.length === 125 && r.length === 206 && m.filter(e => e.achiral).length === 44, m.length + '/' + r.length + '/' + m.filter(e => e.achiral).length);
+}
+check('(4) the cache: the same array again, also for another object of the same net', W.api.main(nets[0]) === W.api.main({ shape: nets[0].shape, ordnung: nets[0].ordnung, lage: nets[0].lage }));
+check('(4) the whole run took ' + (Date.now() - t0) + ' ms (< 20 s)', Date.now() - t0 < 20000);
+
+console.log('== 5: _pts ==');
+check('(5) getLineKeyTable()._pts has the form the lengths need', ptsCheck(W) === '', ptsCheck(W));
+
+console.log('== 6: the gate and the spy ==');
+check('(6) regGate / regParse: 99q1_4s_21a, 399q1_4s_21a, 20s2_6s_2, 16s2_6s_2 never reach sigParseFile; a good name does, once', gateChecks(world()) === '', gateChecks(world()));
+
+console.log('== 7: real run is green on the subset used for the sabotage ==');
+const SUB = [{ shape: 'square', ordnung: 3, lage: 1 }, { shape: 'square', ordnung: 4, lage: 2 }, { shape: 'triangle', ordnung: 3, lage: 1 }, { shape: 'hex', ordnung: 2, lage: 1 }];
+function subRun(src) {
+    const w = world(src), t = tallyNew();
+    let bad = '';
+    try { for (const g of SUB) bad += netChecks(w, g, t) + ';'; bad += gateChecks(w) + ';' + ptsCheck(w); } catch (e) { bad += 'threw: ' + e.message; }
+    return bad.replace(/;+/g, ';').replace(/^;|;$/g, '');
+}
+const realSub = subRun();
+check('(7) the unmutated register: no problem on the subset', realSub === '', realSub.slice(0, 200));
+
+console.log('== 8: sabotage ==');
+const marks = [
+    ['h turned over', 'h: h, ', 'h: -h, '],
+    ['a family left out', 'regFamKeep = () => true;', 'regFamKeep = (f, i) => i !== 1;'],
+    ['the gate cut out', "if (!regGate(text)) return { ok: false, reason: 'gate' };", ''],
+    ['_pts renamed (the field is gone)', 'const pts = table._pts;', 'const pts = table._points;']
+];
+for (const [name, from, to] of marks) {
+    check('(8) the sabotage marker "' + name + '" exists exactly once', REG_SRC.split(from).length === 2);
+    const bad = subRun(REG_SRC.replace(from, () => to));
+    check('(8) sabotage "' + name + '": red', bad !== '', 'still green');
+}
+{
+    const bad = subRun(REG_SRC.replace('const pts = table._pts;', 'const pts = table._points;'));
+    check('(8) with _pts gone the message names the field', /_pts/.test(bad), bad.slice(0, 200));
+}
+
+console.log(`${pass}/${pass + fail} checks passed`);
+process.exit(fail ? 1 : 0);
