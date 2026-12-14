@@ -563,9 +563,10 @@ async function regCopy(text, what) {
     regSetMessage('Copy failed. The ' + what + ' is selected: press Ctrl/Cmd+C');
     return false;
 }
-// The link of the Studio for a form: the v2 link of the catalog for a main-group form; null for a rotation form (task 306 puts the ?form= link here)
+// The link of the Studio for a form: the v2 link of the catalog for a main-group form; ?form=<file name> for a rotation form (task 306; the studio reads it through the gate of ui-open-file.js)
 function regStudioHref(form) {
-    if (!form || form.kind === 'rotation') return null;
+    if (!form) return null;
+    if (form.kind === 'rotation') return 'index.html?form=' + encodeURIComponent(form.file);
     return catalogLinkV2({ grid: form.grid, lines: form.tokens });
 }
 function regShareLink(form) {
@@ -591,21 +592,14 @@ function regBuildBar(form) {
     const acts = document.createElement('div');
     acts.className = 'reg-bar-actions';
     const href = regStudioHref(form);
-    if (href) {
-        const a = document.createElement('a');
-        a.className = 'reg-btn reg-link'; a.setAttribute('href', href); a.textContent = 'Open in Studio';
-        a.addEventListener('click', () => regRecentAdd(form.file, form.display));
-        acts.appendChild(a);
-    } else {
-        const d = _regButton('Open in Studio', { 'aria-disabled': 'true', 'aria-describedby': 'reg-bar-hint' });
-        d.className = 'reg-btn reg-disabled';
-        acts.appendChild(d);
-    }
+    const a = document.createElement('a');
+    a.className = 'reg-btn reg-link'; a.setAttribute('href', href); a.textContent = 'Open in Studio';
+    a.addEventListener('click', () => regRecentAdd(form.file, form.display));
+    acts.appendChild(a);
     acts.appendChild(_regBarButton('Copy name', () => { regRecentAdd(form.file, form.display); regCopy(form.file, 'name'); }));
     acts.appendChild(_regBarButton('Copy link', () => { regRecentAdd(form.file, form.display); regCopy(regShareLink(form), 'link'); }));
     acts.appendChild(_regBarButton('Close', () => regSelClear(true)));
     bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts);
-    if (!href) { const h = document.createElement('p'); h.id = 'reg-bar-hint'; h.className = 'reg-bar-hint'; h.textContent = 'Copy the name, then use Paste Pattern in the Studio'; bar.appendChild(h); }
     const cf = document.createElement('input'); cf.id = 'reg-bar-copy'; cf.className = 'reg-input reg-bar-copy'; cf.setAttribute('readonly', ''); cf.setAttribute('aria-label', 'Name to copy'); cf.hidden = true;
     bar.appendChild(cf);
     return bar;

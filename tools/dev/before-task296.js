@@ -38,7 +38,7 @@ const HUNKS = {
 function beforeTask296(text, file) {
     const hunks = HUNKS[file];
     if (!hunks) return text;
-    let t = text;
+    let t = require('./before-task306.js')(text, file);   // task 306: its one line is removed first (before-task306.js)
     for (const h of hunks) {
         const n = t.split(h.a).length - 1;
         if (n !== 1) throw new Error('beforeTask296: a task-296 hunk of ' + file + ' is found ' + n + ' times (expected once): ' + JSON.stringify(h.a.slice(0, 80)));

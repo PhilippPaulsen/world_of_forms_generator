@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 
-const PREDECESSOR = '20270206reg';
+const PREDECESSOR = '20270207act';
 const COUNTS = { index: 60, gallery: 14, harmony: 21 };
 const FILES = { index: 'index.html', gallery: 'gallery.html', harmony: 'color-harmony/ui/index.html' };
 const PATTERN = /^[0-9]{8}[a-z]+$/;

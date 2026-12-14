@@ -274,28 +274,47 @@
             if (typeof updatePatternNameStatus === 'function') updatePatternNameStatus();
         } catch (e) { formWarn('the views could not be synchronised: ' + (e && e.message)); }
     }
+    // task 306: the pattern of a form name, shared by the paste and the link ?form=. cand = the result of pasteFormCandidate. -> { ok: true, pattern, display } | { ok: false, code, detail }; no notice, no layer
+    function buildFormPattern(cand) {
+        const bad = function (code, detail) { return { ok: false, code: code, detail: detail }; };
+        if (!(typeof validateGridSpec === 'function' && typeof sigParseFile === 'function' && typeof parseTransportV2 === 'function' && typeof mainGroupSpec === 'function')) return bad('error', 'the form files are not loaded');
+        // the studio limit FIRST: the parser of the core has no ceiling of its own (order 99 would not come back)
+        const gate = validateGridSpec({ shape: cand.shape, ordnung: cand.order, lage: cand.lage }, { enforceMax: true });
+        if (!gate.ok) return bad('tooBig', gate.error);
+        if (mainGroupSpec(cand.shape).name !== cand.group) return bad('group', 'the group does not belong to the net');
+        const r = sigParseFile(cand.name);
+        if (!r.ok) return bad(reasonCode(r.reason), r.reason);
+        let pattern;
+        if (r.kind === 'rotation') {
+            // task 296 (P3e-2): a pure rotation form. The pairs are the ones of sigParseFile (the handedness is in them); the transport path would give a representative of the wrong hand in some cases
+            if (!Array.isArray(r.connections) || r.connections.length === 0) return bad('error', 'a rotation form without pairs');
+            pattern = { v2: true, shape: r.grid.shape, spec: { shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage }, order: typeof toLegacy === 'function' ? toLegacy(r.grid) : r.grid.ordnung, symmetryMode: 'rotation6', group: mainGroupSpec(r.grid.shape).name, connections: r.connections.map(function (c) { return [c[0], c[1]]; }) };
+        } else if (r.kind === 'main') {
+            const tp = parseTransportV2({ shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage, group: mainGroupSpec(r.grid.shape).name, lines: r.form.tokens });
+            if (!tp.ok) return bad(/^lines must be/.test(tp.detail || '') ? 'tooMany' : 'error', tp.detail);
+            pattern = tp.pattern;
+        } else return bad('error', 'kind ' + r.kind);
+        return { ok: true, pattern: pattern, display: r.form.display };
+    }
+    // task 306: the link ?form=<name> (sketch.js parseCatalogUrlParams): a pattern for the base, or null (a warning in the console only)
+    function formUrlPattern(name) {
+        try {
+            const cand = pasteFormCandidate(name);
+            if (!cand) { formWarn('link: not a form name'); return null; }
+            const b = buildFormPattern(cand);
+            if (!b.ok) { formWarn('link: ' + b.code + (b.detail ? ': ' + String(b.detail).slice(0, 200) : '')); return null; }
+            return b.pattern;
+        } catch (e) { formWarn('link: ' + (e && e.message)); return null; }
+    }
     // cand = the result of pasteFormCandidate. -> { ok, code }
     function pasteForm(cand) {
         if (busy || otherQuestionOpen()) { UI.notify(t('form.busy'), { kind: 'info' }); return { ok: false, code: 'busy' }; }
         const origin = document.activeElement;
         try {
             if (!formCoreReady()) return formFail('error', 'the form files are not loaded');
-            // the studio limit FIRST: the parser of the core has no ceiling of its own (order 99 would not come back)
-            const gate = validateGridSpec({ shape: cand.shape, ordnung: cand.order, lage: cand.lage }, { enforceMax: true });
-            if (!gate.ok) return formFail('tooBig', gate.error);
-            if (mainGroupSpec(cand.shape).name !== cand.group) return formFail('group', 'the group does not belong to the net');
-            const r = sigParseFile(cand.name);
-            if (!r.ok) return formFail(reasonCode(r.reason), r.reason);
-            let pattern;
-            if (r.kind === 'rotation') {
-                // task 296 (P3e-2): a pure rotation form. The pairs are the ones of sigParseFile (the handedness is in them); the transport path would give a representative of the wrong hand in some cases
-                if (!Array.isArray(r.connections) || r.connections.length === 0) return formFail('error', 'a rotation form without pairs');
-                pattern = { v2: true, shape: r.grid.shape, spec: { shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage }, order: typeof toLegacy === 'function' ? toLegacy(r.grid) : r.grid.ordnung, symmetryMode: 'rotation6', group: mainGroupSpec(r.grid.shape).name, connections: r.connections.map(function (c) { return [c[0], c[1]]; }) };
-            } else if (r.kind === 'main') {
-                const tp = parseTransportV2({ shape: r.grid.shape, ordnung: r.grid.ordnung, lage: r.grid.lage, group: mainGroupSpec(r.grid.shape).name, lines: r.form.tokens });
-                if (!tp.ok) return formFail(/^lines must be/.test(tp.detail || '') ? 'tooMany' : 'error', tp.detail);
-                pattern = tp.pattern;
-            } else return formFail('error', 'kind ' + r.kind);
+            const built = buildFormPattern(cand);
+            if (!built.ok) return formFail(built.code, built.detail);
+            const pattern = built.pattern;
             const before = additionalLayers.length;
             const done = applyCatalogPatternToNewLayer(pattern);
             const layer = done && additionalLayers.length === before + 1 ? additionalLayers[additionalLayers.length - 1] : null;
@@ -303,7 +322,7 @@
             focusBack(origin);
             if (!layer) return formFail('error', 'the layer could not be built');
             const simple = typeof uiMode !== 'undefined' && uiMode === 'simple';
-            pasteStore = { layer: layer, print: layerPrint(layer), text: t(simple ? 'form.done.simple' : 'form.done', { name: r.form.display }) };
+            pasteStore = { layer: layer, print: layerPrint(layer), text: t(simple ? 'form.done.simple' : 'form.done', { name: built.display }) };
             offerUndo();
             return { ok: true, code: 'done' };
         } catch (e) {
@@ -424,6 +443,7 @@
         try { return validateGridSpec({ shape: m[2] === 'd' ? 'triangle' : m[2] === 'q' ? 'square' : 'hex', ordnung: +m[1], lage: +m[3] }, { enforceMax: true }).ok === true; } catch (e) { return false; }
     }
     root.formGate = formGate;
+    root.formUrlPattern = formUrlPattern;
     root.formPaste = { tryText: function (text) { const c = pasteFormCandidate(text); if (!c) return false; pasteForm(c); return true; }, paste: function (text) { const c = pasteFormCandidate(text); return c ? pasteForm(c) : { ok: false, code: 'ignored' }; }, undo: undoPaste, canUndo: function () { return !!pasteStore; }, candidate: pasteFormCandidate };
     root.sessionOpenFile = { open: openFile, undo: undo, canUndo: function () { return !!undoStore; }, busy: function () { return busy; } };
 })(typeof window !== 'undefined' ? window : globalThis);

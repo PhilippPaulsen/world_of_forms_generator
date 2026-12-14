@@ -64,6 +64,7 @@ function parseCatalogUrlV2(params) {
 function parseCatalogUrlParams(search) {
     catalogTransportRejection = null;
     const params = new URLSearchParams(search);
+    if (params.has('form')) return typeof window.formUrlPattern === 'function' ? window.formUrlPattern(params.get('form')) : null;
     if (params.has('v')) return parseCatalogUrlV2(params);
     // task 066 (G7b): the old format (?shape&order&symmetryMode&orbitIds, no v) is gone - refused with the version note, never loaded; any other query is an ordinary load
     if (params.has('orbitIds')) catalogTransportRejection = { code: 'version', detail: 'old format (orbitIds) without v=2' };
