@@ -12,8 +12,8 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 
-const PREDECESSOR = '20270203form';
-const COUNTS = { index: 60, gallery: 12, harmony: 21 };
+const PREDECESSOR = '20270205tor';
+const COUNTS = { index: 60, gallery: 14, harmony: 21 };
 const FILES = { index: 'index.html', gallery: 'gallery.html', harmony: 'color-harmony/ui/index.html' };
 const PATTERN = /^[0-9]{8}[a-z]+$/;
 const TAG = /\?v=([0-9]{8}[a-z]+)/g;
