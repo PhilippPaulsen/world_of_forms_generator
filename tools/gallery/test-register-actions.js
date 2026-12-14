@@ -18,6 +18,8 @@ class El {
     set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
     get className() { return [...this.cls].join(' '); }
     set textContent(v) { this._text = String(v); this.children.forEach(c => { c.parent = null; }); this.children = []; }
+    get parentNode() { return this.parent; }
+    get firstChild() { return this.children[0] || null; }
     get textContent() { return this._text + this.children.map(c => c.textContent || '').join(''); }
     appendChild(c) { c.parent = this; this.children.push(c); return c; }
     insertBefore(c, ref) { c.parent = this; const i = this.children.indexOf(ref); if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; }

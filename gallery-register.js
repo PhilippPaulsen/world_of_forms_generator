@@ -609,8 +609,8 @@ function regBuildBar(form) {
 // the bar sits in the grid of the last selected tile, right after the end of its row (the whole width)
 function _regPlaceBar(bar) {
     const list = _regEl('reg-list'), last = _regSel.length ? _regSel[_regSel.length - 1].file : null, tile = last ? _regTileOf(last) : null;
-    if (!tile || !tile.parent) { list.insertBefore(bar, list.children[0] || null); return; }
-    const row = tile.parent, kids = row.children.filter(c => c !== bar), ix = kids.indexOf(tile);
+    if (!tile || !tile.parentNode) { list.insertBefore(bar, list.firstChild || null); return; }
+    const row = tile.parentNode, kids = Array.from(row.children).filter(c => c !== bar), ix = kids.indexOf(tile);
     let cols = kids.length;
     try { const t = getComputedStyle(row).gridTemplateColumns; if (t && t !== 'none') cols = Math.max(1, t.split(/\s+/).length); } catch (e) { /* no layout: the bar goes to the end of the bay */ }
     const end = Math.min(kids.length - 1, (Math.floor(ix / cols) + 1) * cols - 1);
