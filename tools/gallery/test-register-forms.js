@@ -33,6 +33,7 @@ function netChecks(w, grid, tally) {
     if (rot.length !== counts.rotationForms) bad.push(N + ' rotation count ' + rot.length + ' != ' + counts.rotationForms);
     if (main.filter(e => e.achiral).length !== counts.achiral) bad.push(N + ' achiral count');
     if (new Set(main.map(e => e.file)).size !== main.length || new Set(rot.map(e => e.file)).size !== rot.length) bad.push(N + ' duplicate file name');
+    for (const e of main.concat(rot)) if (e.file.split('_').slice(2).some(t => t.length > w.g('REG_TOKEN_MAX'))) bad.push(N + ' a token of ' + e.file + ' is longer than REG_TOKEN_MAX');
     for (const e of main) {
         const p = parse(e.file);
         if (!p.ok || p.form.file !== e.file || p.kind !== 'main' || p.form.display !== e.display) bad.push(N + ' main round trip ' + e.file);
@@ -96,6 +97,19 @@ function gateChecks(w) {
     const g = w.api.parse(GOOD);
     if (!g.ok || w.calls.length !== 1 || w.calls[0] !== GOOD) bad.push('a good name does not reach the parser exactly once');
     if (w.api.gate(GOOD) !== true) bad.push('gate refuses a good name');
+    for (const t of ['7q1_4s_21a', '9s2_6s_21a', '12s1_6s_21a', '12q2_4s_21a', '10d1_3s_21a', '7*2_6s_21a']) {   // REG_ORDER: over order 6 the lookup refuses before the parser
+        w.calls.length = 0;
+        const t0 = process.hrtime.bigint(), r = w.g('regLookup')(t.replace('*', 's')), ms = Number(process.hrtime.bigint() - t0) / 1e6;
+        if (r.ok !== false || r.msg !== 'Order too large') bad.push('order limit: regLookup(' + t + ') says ' + JSON.stringify(r.msg));
+        if (w.calls.length !== 0) bad.push('order limit: sigParseFile was called for ' + t);
+        if (ms >= 5) bad.push('order limit: regLookup(' + t + ') took ' + ms.toFixed(1) + ' ms');
+    }
+    {
+        const r = w.g('regLookup')('4q1_4s_21a_21a');
+        if (r.ok !== false || r.msg !== 'Orbit listed twice') bad.push('duplicates: 4q1_4s_21a_21a says ' + JSON.stringify(r.msg));
+        const k = w.g('regLookup')('4q1_4s_' + 'a'.repeat(505));
+        if (k.ok !== false || k.msg !== 'Not a form name') bad.push('token: 505 x a says ' + JSON.stringify(k.msg));
+    }
     for (const t of [null, undefined, 42, '', 'hello', '3q1', '3q1_5s_21a', '0q1_4s_21a', '3q3_4s_21a']) if (w.api.gate(t) !== false) bad.push('gate lets ' + JSON.stringify(t) + ' through');
     return bad.join('; ');
 }
@@ -114,7 +128,12 @@ check('(3) length classes of the main forms: short 2 804, medium 5 227, long 4 6
     check('(4) 4q2: 125 main forms, 206 rotation forms, 44 mirror-equal (achiral)', m.length === 125 && r.length === 206 && m.filter(e => e.achiral).length === 44, m.length + '/' + r.length + '/' + m.filter(e => e.achiral).length);
 }
 check('(4) the cache: the same array again, also for another object of the same net', W.api.main(nets[0]) === W.api.main({ shape: nets[0].shape, ordnung: nets[0].ordnung, lage: nets[0].lage }));
-check('(4) the whole run took ' + (Date.now() - t0) + ' ms (< 20 s)', Date.now() - t0 < 20000);
+{   // K9: no absolute time limit; the cached repeat of all 36 nets must be far cheaper than the first build (a ratio, independent of the machine)
+    const first = Date.now() - t0, c0 = process.hrtime.bigint();
+    for (const g of nets) W.api.main(g), W.api.rot(g), W.api.fam(g);
+    const again = Number(process.hrtime.bigint() - c0) / 1e6;
+    check('(4) the cached repeat of all 36 nets (' + again.toFixed(1) + ' ms) takes less than 1/20 of the first run (' + first + ' ms)', again * 20 < first, again + ' vs ' + first);
+}
 
 console.log('== 5: _pts ==');
 check('(5) getLineKeyTable()._pts has the form the lengths need', ptsCheck(W) === '', ptsCheck(W));
@@ -135,15 +154,18 @@ check('(7) the unmutated register: no problem on the subset', realSub === '', re
 
 console.log('== 8: sabotage ==');
 const marks = [
-    ['h turned over', 'h: h, ', 'h: -h, '],
-    ['a family left out', 'regFamKeep = () => true;', 'regFamKeep = (f, i) => i !== 1;'],
-    ['the gate cut out', "if (!regGate(text)) return { ok: false, reason: 'gate' };", ''],
-    ['_pts renamed (the field is gone)', 'const pts = table._pts;', 'const pts = table._points;']
+    ['h turned over', 'h: h, ', 'h: -h, ', /the form says/],
+    ['a family left out', 'regFamKeep = () => true;', 'regFamKeep = (f, i) => i !== 1;', /families miss a main form/],
+    ['the gate cut out', "if (!regGate(text)) return { ok: false, reason: 'gate' };", '', /sigParseFile was called for 99q1_4s_21a/],
+    ['_pts renamed (the field is gone)', 'const pts = table._pts;', 'const pts = table._points;', /_pts is missing/],
+    ['the order limit removed', 'if (hm && +hm[1] > REG_ORDER_MAX) return { ok: false, msg: REG_MSG.tooLarge };', '', /order limit: regLookup\(9s2_6s_21a\) says/],
+    ['the duplicate check removed', 'if (seen.has(k)) return { ok: false, msg: REG_MSG.twice };', '', /duplicates: 4q1_4s_21a_21a says undefined/],
+    ['the token check removed', "if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };", '', /token: 505 x a says "No such form in this net"/]
 ];
-for (const [name, from, to] of marks) {
+for (const [name, from, to, expected] of marks) {
     check('(8) the sabotage marker "' + name + '" exists exactly once', REG_SRC.split(from).length === 2);
     const bad = subRun(REG_SRC.replace(from, () => to));
-    check('(8) sabotage "' + name + '": red', bad !== '', 'still green');
+    check('(8) sabotage "' + name + '": red, with the expected message ' + expected, bad !== '' && expected.test(bad), bad === '' ? 'still green' : bad.slice(0, 200));
 }
 {
     const bad = subRun(REG_SRC.replace('const pts = table._pts;', 'const pts = table._points;'));

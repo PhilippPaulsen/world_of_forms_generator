@@ -363,8 +363,11 @@ function regRender() {
 // ---- Operation (task 305): find a form, recently viewed, open by hash ------------------------------------------------------------------------------------------
 // Every text from outside passes regGate BEFORE regParse (sigParseFile) and never reaches the parser otherwise (REG_GATE).
 const REG_INPUT_MAX = 512;                                // = the limit of pasteFormCandidate in ui-open-file.js
+const REG_ORDER_MAX = 6;                                  // the register shows the 36 nets (order 1..6); the studio keeps its own limit (12) in regGate
+const REG_TOKEN_MAX = 16;                                 // the longest token of any listed form has 7 characters (checked by the test)
+const REG_RAW_MAX = 16384;                                // a stored text over 16 KB is not parsed at all
 const REG_RECENT_KEY = 'wof-register-recent', REG_RECENT_MAX = 12;   // localStorage: { v: 1, forms: [file names, newest first] }
-const REG_MSG = { notForm: 'Not a form name', tooLarge: 'Order too large', noSuch: 'No such form in this net', check: 'Check value does not match' };
+const REG_MSG = { notForm: 'Not a form name', tooLarge: 'Order too large', noSuch: 'No such form in this net', check: 'Check value does not match', twice: 'Orbit listed twice' };
 const REG_DISPLAY = /^([1-9]\d{0,2})(q|d|\*)([12])\/([346])\*\s+(\S.*)$/;   // 4q2/4* 52a+66d, hexagon 4*1/6* 32a
 let _regRecent = [];                                      // file names, newest first
 const _regRecentDisplay = new Map();                      // file -> display form (for the buttons)
@@ -389,9 +392,20 @@ function regDisplayToFiles(text) {
 }
 // one file name -> { ok, form } | { ok: false, msg }; the gate first
 function regLookup(text) {
-    if (!regGate(text)) return { ok: false, msg: REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm };
+    const hm = typeof text === 'string' ? REG_FORM_HEAD.exec(text) : null;
+    if (hm && +hm[1] > REG_ORDER_MAX) return { ok: false, msg: REG_MSG.tooLarge };   // REG_ORDER: before the gate and the parser
+    if (!regGate(text)) return { ok: false, msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };
+    if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };   // a run of characters is no token
     const r = regParse(text);
-    if (r.ok) return { ok: true, form: r.form };
+    if (r.ok) {
+        const seen = new Set();
+        for (const l of r.form.lines) {   // REG_TWICE: the same orbit twice (same key and h), also written in two ways
+            const k = l.key.z1 + '|' + l.key.z2 + '|' + l.key.buchstabe + '|' + (l.key.gegen ? 1 : 0) + '|' + l.h;
+            if (seen.has(k)) return { ok: false, msg: REG_MSG.twice };
+            seen.add(k);
+        }
+        return { ok: true, form: r.form };
+    }
     const why = String(r.reason || '');
     return { ok: false, msg: /^check value/.test(why) ? REG_MSG.check : /^(characters|head|not a string)/.test(why) ? REG_MSG.notForm : REG_MSG.noSuch };
 }
@@ -470,13 +484,16 @@ function regOpenHash() {
 function regRecentLoad() {
     const out = [];
     try {
-        const o = JSON.parse(localStorage.getItem(REG_RECENT_KEY));
+        const raw = localStorage.getItem(REG_RECENT_KEY);
+        if (typeof raw !== 'string' || raw.length > REG_RAW_MAX) return out;   // REG_RAW: not parsed
+        const o = JSON.parse(raw);
         if (o && o.v === 1 && Array.isArray(o.forms)) for (const f of o.forms) {
-            if (typeof f !== 'string' || out.length >= REG_RECENT_MAX || out.indexOf(f) >= 0) continue;
+            if (typeof f !== 'string' || f.length > REG_INPUT_MAX || out.length >= REG_RECENT_MAX || out.indexOf(f) >= 0) continue;   // REG_LEN
             const r = regLookup(f);
             if (r.ok && r.form.file === f) { out.push(f); _regRecentDisplay.set(f, r.form.display); }
         }
     } catch (e) { /* no storage or damaged: start empty */ }
+    for (const k of [..._regRecentDisplay.keys()]) if (out.indexOf(k) < 0) _regRecentDisplay.delete(k);
     return out;
 }
 function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }
@@ -484,6 +501,7 @@ function regRecentAdd(file, display) {
     if (typeof file !== 'string' || !regLookup(file).ok) return;
     _regRecentDisplay.set(file, display);
     _regRecent = [file].concat(_regRecent.filter(f => f !== file)).slice(0, REG_RECENT_MAX);
+    for (const k of [..._regRecentDisplay.keys()]) if (_regRecent.indexOf(k) < 0) _regRecentDisplay.delete(k);   // REG_DISPLAY_TRIM
     regRecentSave(); regRecentRender();
 }
 function regRecentClear() { _regRecent = []; try { localStorage.removeItem(REG_RECENT_KEY); } catch (e) { /* memory only */ } regRecentRender(); regSetMessage('Recently viewed cleared'); }
@@ -492,7 +510,7 @@ function regRecentRender() {
     if (!box || !list) return;
     list.textContent = '';
     for (const f of _regRecent) {
-        const b = _regButton(_regRecentDisplay.get(f) || f, { 'data-recent': f, 'aria-label': f });
+        const b = _regButton(_regRecentDisplay.get(f) || f, { 'data-recent': f });
         b.addEventListener('click', () => { const inp = _regEl('reg-search-input'); if (inp) inp.value = f; regSearch(f); });
         list.appendChild(b);
     }
