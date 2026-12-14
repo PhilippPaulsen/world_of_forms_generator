@@ -105,9 +105,10 @@ function bootPage(files, opts) {
 }
 
 // ---- the suite: returns the names of the failed checks ----------------------------------------------------------------------------------------------
+const TALLY = { n: 0, bad: 0 };   // K8: the checks of the real run plus one per sabotage, for the last line
 async function suite(files, log) {
     const fails = [];
-    const check = (name, ok, detail) => { if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 150) + ']' : ''}`); if (!ok) fails.push(name); };
+    const check = (name, ok, detail) => { if (log) TALLY.n++; if (log && !ok) TALLY.bad++; if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 150) + ']' : ''}`); if (!ok) fails.push(name); };
     const T = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.stack).slice(0, 220)); } };
     const html = files['gallery.html'] !== undefined ? files['gallery.html'] : HTML;
     const P0 = bootPage(files);
@@ -167,10 +168,14 @@ async function suite(files, log) {
     await T('gate', () => {
         const P = bootPage(files);
         for (const [text, msg] of [['99q1_4s_21a', 'Order too large'], ['399q1_4s_21a', 'Order too large'], ['20s2_6s_2', 'Order too large'], ['99q1/4* 21a', 'Order too large'], ['99q1_4s_21a.png', 'Order too large'],
+            ['7q1_4s_21a', 'Order too large'], ['9s2_6s_21a', 'Order too large'], ['12s1_6s_21a', 'Order too large'], ['12q2_4s_21a', 'Order too large'], ['10d1_3s_21a', 'Order too large'], ['9*2/6* 21a', 'Order too large'], ['9s2_6s_21a.png', 'Order too large'], ['4q1_4s_' + 'a'.repeat(505), 'Not a form name'],
             ['hello', 'Not a form name'], ['', 'Not a form name'], ['   ', 'Not a form name'], ['x'.repeat(513), 'Not a form name'], ['4q2_4s_21a' + '_21a'.repeat(200), 'Not a form name'], ['1000q1_4s_21a', 'Not a form name'], ['4q2 4s 21a', 'Not a form name']]) {
-            P.R('__spy.parse = 0'); P.search(text);
+            P.R('__spy.parse = 0'); const t0 = process.hrtime.bigint(); P.search(text); const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+            if (/^\d+[sdq*]/.test(text) && msg === 'Order too large') check('order limit: "' + text.slice(0, 20) + '" refused in under 5 ms (' + ms.toFixed(2) + ' ms)', ms < 5, ms);
             check('gate: "' + text.slice(0, 20) + (text.length > 20 ? '...' : '') + '" -> ' + msg + ', sigParseFile never called, nothing found', P.msg() === msg && P.R('__spy.parse') === 0 && P.hit().length === 0 && P.R('_regRecent.length') === 0, P.msg() + ' parse ' + P.R('__spy.parse'));
         }
+        P.R('__spy.parse = 0'); P.search('4q1_4s_21a_21a');
+        check('duplicates: "4q1_4s_21a_21a" says "Orbit listed twice", nothing found, nothing remembered', P.msg() === 'Orbit listed twice' && P.hit().length === 0 && P.R('_regRecent.length') === 0 && P.R('_regSel.length') === 0, P.msg());
         P.search('4q2_4s_99z');
         check('messages: a form file whose token does not exist says "No such form in this net"', P.msg() === 'No such form in this net', P.msg());
         const sw = S.two.split('_'); const swapped = [sw[0], sw[1], sw[3], sw[2]].join('_');
@@ -201,7 +206,8 @@ async function suite(files, log) {
         P.search(all[5]); P.search(all[5]);
         const s2 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
         check('recently: a repeated form moves to the front without a duplicate', s2[0] === all[5] && s2.filter(f => f === all[5]).length === 1 && s2.length === 12);
-        check('recently: the buttons: one per form, label = the display form, aria-label = the file name, row visible', P.el('reg-recent').hidden === false && P.el('reg-recent-list').children.length === 12 && P.el('reg-recent-list').children[0].getAttribute('aria-label') === all[5]);
+        check('recently: the buttons: one per form, the visible text = the display form and the accessible name (no aria-label), the file name in data-recent, row visible', P.el('reg-recent').hidden === false && P.el('reg-recent-list').children.length === 12 && P.el('reg-recent-list').children[0].getAttribute('aria-label') === null && P.el('reg-recent-list').children[0].getAttribute('data-recent') === all[5] && P.el('reg-recent-list').children[0].textContent === P.R(`_regRecentDisplay.get(${JSON.stringify(all[5])})`) && /\s/.test(P.el('reg-recent-list').children[0].textContent), P.el('reg-recent-list').children[0].textContent);
+        check('recently: the display map is cut with the list (12 entries, K10)', P.R('_regRecentDisplay.size') === 12, P.R('_regRecentDisplay.size'));
         P.search('  ' + all[1] + '.PNG '); P.search('hello'); P.search('99q1_4s_21a');
         const s3 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
         check('recently: only the file name of a form that passed the gate is stored (never the typed text), a refused text adds nothing', s3[0] === all[1] && !s3.some(f => !/^[0-9a-z._-]+$/.test(f)) && !s3.some(f => /png/i.test(f)), s3.slice(0, 2).join());
@@ -217,6 +223,42 @@ async function suite(files, log) {
         check('recently: reading drops everything that is not a form of the gate (and duplicates)', Q.R('_regRecent').join() === [all[2], all[4]].join(), Q.R('_regRecent').join());
         Q.storage.mem.set('wof-register-recent', '{not json');
         check('recently: damaged JSON gives an empty list, no error', Q.R('regRecentLoad().length') === 0);
+    });
+    await T('recently hardening', () => {
+        const mk = () => { const Q = bootPage(files, {}); Q.R('globalThis.__jp = 0; (function () { const p = JSON.parse; JSON.parse = function (t) { __jp++; return p(t); }; })()'); return Q; };
+        const good = JSON.parse(bootPage(files).R(`JSON.stringify(regMainForms(regNetSpec('square', 4, 2)).slice(0, 3).map(e => e.file))`));
+        const KEY = 'wof-register-recent';
+        {   // an entry of 4.8 MB: the raw text is over 16 KB, so it is not even parsed as JSON
+            const Q = mk(), big = '4q2_4s_21a' + '_21a'.repeat(1200000);
+            Q.storage.mem.set(KEY, JSON.stringify({ v: 1, forms: [good[0], big] })); Q.R('__spy.parse = 0');
+            const t0 = process.hrtime.bigint(), n = Q.R('regRecentLoad().length'), ms = Number(process.hrtime.bigint() - t0) / 1e6;
+            check('recently raw: a stored text of 4.8 MB is dropped unparsed (no JSON.parse, no sigParseFile), the list is empty, in under 50 ms (' + ms.toFixed(1) + ' ms)', n === 0 && Q.R('__jp') === 0 && Q.R('__spy.parse') === 0 && ms < 50, 'n=' + n + ' jp=' + Q.R('__jp') + ' parse=' + Q.R('__spy.parse'));
+        }
+        {   // 1 million entries
+            const Q = mk(), forms = new Array(1000000).fill('x');
+            Q.storage.mem.set(KEY, JSON.stringify({ v: 1, forms })); Q.R('__spy.parse = 0');
+            const t0 = process.hrtime.bigint(), n = Q.R('regRecentLoad().length'), ms = Number(process.hrtime.bigint() - t0) / 1e6;
+            check('recently raw: 1 million entries are dropped unparsed, in under 50 ms (' + ms.toFixed(1) + ' ms)', n === 0 && Q.R('__jp') === 0 && Q.R('__spy.parse') === 0 && ms < 50, 'n=' + n + ' jp=' + Q.R('__jp'));
+        }
+        {   // an entry over 512 characters inside a small list: only that entry goes, and it never reaches the parser
+            const Q = mk(), longEntry = '4q2_4s_21a' + '_21a'.repeat(140);
+            Q.storage.mem.set(KEY, JSON.stringify({ v: 1, forms: [good[0], longEntry, good[1]] })); Q.R('__spy.parse = 0');
+            const got = Q.R('regRecentLoad()');
+            check('recently length: an entry over 512 characters is dropped without a parse, the valid ones stay', got.join() === [good[0], good[1]].join() && !Q.R('__spy.args').some(a => a.length > 512), got.join() + ' / ' + Q.R('__spy.args.length'));
+        }
+        {   // an order-9 entry, damaged JSON
+            const Q = mk();
+            Q.storage.mem.set(KEY, JSON.stringify({ v: 1, forms: [good[0], '9s2_6s_21a', '12s1_6s_21a', good[1]] })); Q.R('__spy.parse = 0');
+            const got = Q.R('regRecentLoad()');
+            check('recently order limit: entries of order 9 and 12 are dropped without a parse, the valid ones stay', got.join() === [good[0], good[1]].join() && Q.R('__spy.parse') === 2, got.join() + ' parse ' + Q.R('__spy.parse'));
+            check('recently order limit: the display map holds only the kept entries (K10)', Q.R('_regRecentDisplay.size') === 2, Q.R('_regRecentDisplay.size'));
+            Q.storage.mem.set(KEY, '{"v":1,"forms":[');
+            check('recently: damaged JSON gives an empty list and keeps the page alive', Q.R('regRecentLoad().length') === 0 && Q.errors.length === 0);
+        }
+        {   // an order-9 name is not stored by regRecentAdd either
+            const Q = mk(); Q.R(`regRecentAdd('9s2_6s_21a', 'x')`);
+            check('recently order limit: regRecentAdd refuses order 9', Q.R('_regRecent.length') === 0 && !Q.storage.mem.has(KEY));
+        }
     });
     await T('recently without storage', () => {
         for (const mode of ['throw', 'absent']) {
@@ -426,8 +468,15 @@ let failures = real.length;
 
 console.log('\n== sabotage: each class must turn the suite red ==');
 const SAB = [
-    ['gate: sigParseFile reached without the gate', [['gallery-register.js', "    if (!regGate(text)) return { ok: false, msg: REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm };\n", ''], ['gallery-register.js', "    if (!regGate(text)) return { ok: false, reason: 'gate' };   // REG_GATE\n", '']], /gate:/],
-    ['message of the gate swapped', [['gallery-register.js', 'REG_FORM_HEAD.test(text) ? REG_MSG.tooLarge : REG_MSG.notForm', 'REG_FORM_HEAD.test(text) ? REG_MSG.notForm : REG_MSG.tooLarge']], /gate:/],
+    ['gate: sigParseFile reached without the gate', [['gallery-register.js', "    if (!regGate(text)) return { ok: false, msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };\n", ''], ['gallery-register.js', "    if (!regGate(text)) return { ok: false, reason: 'gate' };   // REG_GATE\n", '']], /gate:/],
+    ['message of the gate swapped', [['gallery-register.js', 'return { ok: false, msg: REG_MSG.tooLarge };   // REG_ORDER', 'return { ok: false, msg: REG_MSG.notForm };   // REG_ORDER']], /gate:/],
+    ['order limit removed (Order too large expected for 7 and 12)', [['gallery-register.js', 'if (hm && +hm[1] > REG_ORDER_MAX) return { ok: false, msg: REG_MSG.tooLarge };', '']], /order limit:|gate: "(7q1|9s2|12s1|12q2|10d1|9\*2)/],
+    ['length check of a stored entry removed', [['gallery-register.js', 'f.length > REG_INPUT_MAX || ', '']], /recently length:/],
+    ['raw length check of the stored text removed', [['gallery-register.js', 'if (typeof raw !== \'string\' || raw.length > REG_RAW_MAX) return out;', 'if (typeof raw !== \'string\') return out;']], /recently raw:/],
+    ['duplicate check removed', [['gallery-register.js', 'if (seen.has(k)) return { ok: false, msg: REG_MSG.twice };', '']], /duplicates:/],
+    ['token check removed', [['gallery-register.js', "if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };", '']], /gate: "4q1_4s_aaa/],
+    ['aria-label back on the recently buttons', [['gallery-register.js', "{ 'data-recent': f }", "{ 'data-recent': f, 'aria-label': f }"]], /recently: the buttons/],
+    ['display map not cut', [['gallery-register.js', "    for (const k of [..._regRecentDisplay.keys()]) if (_regRecent.indexOf(k) < 0) _regRecentDisplay.delete(k);   // REG_DISPLAY_TRIM\n", '']], /recently: the display map/],
     ['.session.json not cut off', [['gallery-register.js', "t = /\\.session\\.json$/i.test(t) ? t.replace(/\\.session\\.json$/i, '') : t.replace(", "t = t.replace("]], /search: with \.session\.json/],
     ['path in front of the file name not cut off', [['gallery-register.js', "if (!/\\s/.test(t)) t = t.replace(/^.*[\\\\/]/, '');", '']], /search: with a (Windows path|folder path)/],
     ['display form read with the parser of the display (hand of the tokens lost: rotation tokens as they are)', [['gallery-register.js', "const rot = toks.map(t => t.replace(/[A-N]/g, '').replace(/_/g, 'u'));", 'const rot = toks;']], /search: (display form, rotation|display form with 2 orbits|[0-9]+ forms)/],
@@ -461,12 +510,13 @@ for (const [name, edits, expect] of SAB) {
         if (n !== 1) { bad = `the marker occurs ${n} times: ${from.slice(0, 50)}`; break; }
         files[file] = text.replace(from, () => to);
     }
-    if (bad) { failures++; console.log(`FAIL  sabotage "${name}": ${bad}`); continue; }
+    if (bad) { failures++; TALLY.n++; TALLY.bad++; console.log(`FAIL  sabotage "${name}": ${bad}`); continue; }
     const fails = await suite(files, false);
     const hit = fails.some(f => expect.test(f));
+    TALLY.n++; if (!hit) TALLY.bad++;
     if (!hit) failures++;
     console.log(`${hit ? 'PASS' : 'FAIL'}  sabotage "${name}" turns the suite red`, hit ? '[' + fails.filter(f => expect.test(f))[0].slice(0, 70) + ']' : '[red: ' + fails.length + '; ' + fails.join(' | ').slice(0, 160) + ']');
 }
-console.log(failures ? `\n${failures} FAILED` : '\nall checks passed');
+console.log((failures ? `\n${failures} FAILED\n` : '\n') + `${TALLY.n - TALLY.bad}/${TALLY.n} checks passed`);
 process.exit(failures ? 1 : 0);
 })();

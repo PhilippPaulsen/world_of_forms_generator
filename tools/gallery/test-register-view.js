@@ -83,9 +83,10 @@ function bootPage(files, opts) {
 }
 
 // ---- the suite: returns the names of the failed checks ----------------------------------------------------------------------------------------------
+const TALLY = { n: 0, bad: 0 };   // K8: the checks of the real run plus one per sabotage, for the last line
 function suite(files, log) {
     const fails = [];
-    const check = (name, ok, detail) => { if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + detail + ']' : ''}`); if (!ok) fails.push(name); };
+    const check = (name, ok, detail) => { if (log) TALLY.n++; if (log && !ok) TALLY.bad++; if (log) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + detail + ']' : ''}`); if (!ok) fails.push(name); };
     const T = (name, fn) => { try { fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.message).slice(0, 140)); } };
     const reg = files['gallery-register.js'] !== undefined ? files['gallery-register.js'] : read('gallery-register.js');
     const html = files['gallery.html'] !== undefined ? files['gallery.html'] : HTML;
@@ -301,11 +302,12 @@ const SAB = [
 for (const [name, file, from, to, expect] of SAB) {
     const text = file === 'gallery.html' ? HTML : read(file);
     const n = text.split(from).length - 1;
-    if (n !== 1) { failures++; console.log(`FAIL  sabotage "${name}": the marker occurs ${n} times (must be exactly 1)`); continue; }
+    if (n !== 1) { failures++; TALLY.n++; TALLY.bad++; console.log(`FAIL  sabotage "${name}": the marker occurs ${n} times (must be exactly 1)`); continue; }
     const fails = suite({ [file]: text.replace(from, () => to) }, false);
     const hit = fails.some(f => expect.test(f));
+    TALLY.n++; if (!hit) TALLY.bad++;
     if (!hit) failures++;
     console.log(`${hit ? 'PASS' : 'FAIL'}  sabotage "${name}" turns the suite red`, hit ? '[' + fails.filter(f => expect.test(f))[0].slice(0, 70) + ']' : '[red: ' + fails.length + '; ' + fails.join(' | ').slice(0, 160) + ']');
 }
-console.log(failures ? `\n${failures} FAILED` : '\nall checks passed');
+console.log((failures ? `\n${failures} FAILED\n` : '\n') + `${TALLY.n - TALLY.bad}/${TALLY.n} checks passed`);
 process.exit(failures ? 1 : 0);
