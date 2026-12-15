@@ -26,6 +26,7 @@ function makeDom() {
         append(...c) { this.children.push(...c); }
         removeChild(c) { this.children = this.children.filter(x => x !== c); return c; }
         setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }
+        removeAttribute(k) { delete this.attrs[k]; }   // task 319c: the chevrons of the page stepper lose aria-disabled
         getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
         addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
         fire(ev, extra) { const e = Object.assign({ type: ev, key: '', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, target: this }, extra); for (const f of this.listeners[ev] || []) f(e); return e; }
@@ -99,7 +100,7 @@ function suite(files, log) {
         check('markup: tablist "View" with the tabs Register (selected, tabindex 0) and Catalog, aria-controls the panels', /role="tablist" aria-label="View"/.test(html) && /id="tab-register"[^>]*aria-controls="register-view" aria-selected="true" tabindex="0"/.test(html) && /id="tab-catalog"[^>]*aria-controls="catalog-view" aria-selected="false" tabindex="-1"/.test(html));
         check('markup: panels are tabpanels labelled by their tab; the catalog panel is hidden at the start', /id="register-view"[^>]*role="tabpanel" aria-labelledby="tab-register"/.test(html) && /id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden/.test(html));
         check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
-        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span id="reg-page-info"><\/span>/.test(html) && /<input type="number" class="reg-input reg-page-input" id="reg-page-input" min="1"[^>]*inputmode="numeric" aria-label="Page"/.test(html) && /id="reg-page-input-bottom"/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
+        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span class="stepper-suffix" id="reg-page-info"><\/span>/.test(html) && /<input type="number" class="stepper-input-wide" id="reg-page-input" min="1"[^>]*inputmode="numeric" aria-label="Page"/.test(html) && /id="reg-page-input-bottom"/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
         check('markup: the note about several spellings', /Some forms have more than one spelling\./.test(html));
         check('markup: no data-i18n on the page (English only)', !/data-i18n/.test(html));
         const tags = SCRIPTS.filter(s => s !== undefined), i = f => tags.indexOf(f);
@@ -192,11 +193,11 @@ function suite(files, log) {
     T('paging', () => {
         check('page size by width: desktop 48, tablet 36, phone 24', P.R('regPageSizeForWidth(1280)') === 48 && P.R('regPageSizeForWidth(1024)') === 48 && P.R('regPageSizeForWidth(900)') === 36 && P.R('regPageSizeForWidth(768)') === 36 && P.R('regPageSizeForWidth(767)') === 24 && P.R('regPageSizeForWidth(375)') === 24);
         check('page size by tile size and device (task 313a): desktop 63/48/35, tablet 48/36/27, phone 36/24/12', [1280, 900, 400].map(w => ['s', 'm', 'l'].map(z => P.R('regPageSizeForWidth(' + w + ', "' + z + '")')).join('/')).join(' ') === '63/48/35 48/36/27 36/24/12', [1280, 900, 400].map(w => ['s', 'm', 'l'].map(z => P.R('regPageSizeForWidth(' + w + ', "' + z + '")')).join('/')).join(' '));
-        {   // the size buttons: pressed follows the state, a click sets data-size
-            const sz = z => P.R('document.getElementById("register-view")').querySelectorAll('button[data-key]').find(b => b.getAttribute('data-key') === 'size' && b.getAttribute('data-val') === z);
-            const st = () => ['s', 'm', 'l'].map(z => sz(z).getAttribute('aria-pressed')).join();
-            const s0 = st(); sz('l').click(); const s1 = st(), a1 = P.dom.document.getElementById('register-view').getAttribute('data-size'); sz('m').click();
-            check('size buttons: medium pressed at the start, large after a click (data-size l), medium again after a click', s0 === 'false,true,false' && s1 === 'false,false,true' && a1 === 'l' && st() === 'false,true,false', s0 + ' ' + s1 + ' ' + a1);
+        {   // the tile size stepper (task 319c: was three buttons): the display follows the state, the carrier input (index 0..2) sets data-size
+            const R = P.R('_regSizeRefs'), setSize = i => { R.input.value = String(i); R.input.fire('change'); };
+            const st = () => R.display.textContent + '/' + R.display.getAttribute('aria-valuetext') + '/' + R.display.getAttribute('aria-valuenow');
+            const s0 = st(); setSize(2); const s1 = st(), a1 = P.dom.document.getElementById('register-view').getAttribute('data-size'); setSize(1);
+            check('size stepper: M / Medium at the start, L / Large after the step (data-size l), M again', s0 === 'M/Medium/1' && s1 === 'L/Large/2' && a1 === 'l' && st() === 'M/Medium/1', s0 + ' ' + s1 + ' ' + a1);
         }
         check('the register view carries data-size m at the start, and CSS rules for s and l in all three width ranges (no overflow rule needed: the grid columns are minmax)', P.dom.document.getElementById('register-view').getAttribute('data-size') === 'm' && (html.match(/#register-view\[data-size="[sl]"\] \.reg-tiles/g) || []).length === 6, (html.match(/#register-view\[data-size="[sl]"\] \.reg-tiles/g) || []).length);
         const specs = P.R('regNetSpecs()');
@@ -214,12 +215,13 @@ function suite(files, log) {
         const d = P.dom.document;
         P.R('regSetNet("square", 4, 2)');
         const info = () => d.getElementById('reg-page-input').value + ' ' + d.getElementById('reg-page-info').textContent, infoBottom = () => d.getElementById('reg-page-input-bottom').value + ' ' + d.getElementById('reg-page-info-bottom').textContent, tiles = () => { let n = 0; d.getElementById('reg-list').walk(x => { if (x.className === 'reg-tile') n++; }); return n; };
-        check('paging: field 1 and "of 3" (task 315: was the text "Page 1 of 3"), previous disabled, at most 48 tiles', info() === '1 of 3' && d.getElementById('reg-prev').disabled === true && d.getElementById('reg-next').disabled === false && tiles() <= 48, info() + ' ' + tiles());
-        d.getElementById('reg-next').click();
-        check('paging: next goes to field 2 / "of 3" in both pagers (was "Page 2 of 3")', info() === '2 of 3' && infoBottom() === '2 of 3', info());
-        d.getElementById('reg-next-bottom').click(); d.getElementById('reg-next').click();
-        check('paging: the last page disables next', info() === '3 of 3' && infoBottom() === '3 of 3' && d.getElementById('reg-next').disabled === true, info());
-        d.getElementById('reg-prev-bottom').click();
+        check('paging: field 1 and "of 3" (task 315: was the text "Page 1 of 3"), previous aria-disabled (task 319c: was disabled), at most 48 tiles', info() === '1 of 3' && d.getElementById('reg-prev').getAttribute('aria-disabled') === 'true' && d.getElementById('reg-next').getAttribute('aria-disabled') !== 'true' && tiles() <= 48, info() + ' ' + tiles());
+        const go = (id, n) => { const e = d.getElementById(id); e.value = String(n); e.fire('change'); };   // the chevrons need a real DOM (UI.stepper): the field is what they write into
+        go('reg-page-input', 2);
+        check('paging: the field goes to 2 / "of 3" in both pagers (was "Page 2 of 3")', info() === '2 of 3' && infoBottom() === '2 of 3', info());
+        go('reg-page-input-bottom', 3);
+        check('paging: the last page disables next', info() === '3 of 3' && infoBottom() === '3 of 3' && d.getElementById('reg-next').getAttribute('aria-disabled') === 'true', info());
+        go('reg-page-input-bottom', 2);
         check('paging: previous goes back', info() === '2 of 3', info());
         P.R('regSetState("group", "rotation")');
         check('a group change goes back to page 1', /^1 of /.test(info()), info());
@@ -302,7 +304,7 @@ const SAB = [
     ['triangle without the turn of 180 degrees', 'gallery-register.js', "') rotate(180) translate('", "') translate('", /tile SVG text \(hash\): triangle/],
     ['tile vector: the square takes c2 instead of c3 for v2', 'gallery-register.js', 'v2 = { x: oc[3].x - oc[0].x, y: oc[3].y - oc[0].y };\n        for (let i = -1', 'v2 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y };\n        for (let i = -1', /vectors \(square\)/],
     ['triangle rows not centred (start without the row shift)', 'gallery-register.js', '(3 - rowLen[j]) / 2 - j / 2', '(3 - rowLen[j]) / 2', /tile shape \(triangle\)/],
-    ['aria-pressed not written', 'gallery-register.js', "function _regPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }", 'function _regPressed(btn, on) { }', /4q2 main group, mirror-equal|length short|rotation only: 206/],
+    ['aria-pressed not written', 'gallery-register.js', "    btn.setAttribute('aria-pressed', on ? 'true' : 'false');\n", '\n', /4q2 main group, mirror-equal|length short|rotation only: 206/],
     ['tile without aria-label', 'gallery-register.js', "b.setAttribute('aria-label', entry.display);", "", /aria-label/],
     ['mesh edge on at the start', 'gallery-register.js', 'lengths: [], page: 0, mesh: false, size', 'lengths: [], page: 0, mesh: true, size', /start state|start: aria-pressed/],
     ['eager: all 36 nets built at the start', 'gallery-register.js', 'regRender();   // the start net only', 'regNetSpecs().forEach(s => regFamilies(s)); regRender();   // the start net only', /lazy start/],

@@ -198,7 +198,7 @@ async function suite(files, log) {
     await T('recently', () => {
         const P = bootPage(files);
         const all = JSON.parse(P.R(`JSON.stringify(regMainForms(regNetSpec('square', 4, 2)).slice(0, 15).map(e => e.file))`));
-        check('recently: empty at the start, the row is hidden', P.el('reg-recent').hidden === true && P.R('_regRecent.length') === 0);
+        check('recently: empty at the start, the suggestion list is closed and has no options (task 319c: was the row #reg-recent)', P.el('reg-suggest').hidden === true && P.el('reg-suggest').children.length === 0 && P.R('_regRecent.length') === 0);
         for (const f of all) P.search(f);
         const stored = JSON.parse(P.storage.mem.get('wof-register-recent'));
         check('recently: at most 12, the newest first, only file names', P.R('_regRecent.length') === 12 && stored.forms.length === 12 && stored.forms[0] === all[14] && stored.forms[11] === all[3], stored.forms.length);
@@ -206,16 +206,16 @@ async function suite(files, log) {
         P.search(all[5]); P.search(all[5]);
         const s2 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
         check('recently: a repeated form moves to the front without a duplicate', s2[0] === all[5] && s2.filter(f => f === all[5]).length === 1 && s2.length === 12);
-        check('recently: the buttons: one per form, the visible text = the display form and the accessible name (no aria-label), the file name in data-recent, row visible', P.el('reg-recent').hidden === false && P.el('reg-recent-list').children.length === 12 && P.el('reg-recent-list').children[0].getAttribute('aria-label') === null && P.el('reg-recent-list').children[0].getAttribute('data-recent') === all[5] && P.el('reg-recent-list').children[0].textContent === P.R(`_regRecentDisplay.get(${JSON.stringify(all[5])})`) && /\s/.test(P.el('reg-recent-list').children[0].textContent), P.el('reg-recent-list').children[0].textContent);
+        check('recently: the options (task 319c: was buttons): one role=option per form plus the last "Clear list", the visible text = the display form and the accessible name (no aria-label), the file name in data-recent', P.el('reg-suggest').children.length === 13 && P.el('reg-suggest').children.every(o => o.getAttribute('role') === 'option') && P.el('reg-suggest').children[12].getAttribute('data-clear') === '1' && P.el('reg-suggest').children[12].textContent === 'Clear list' && P.el('reg-suggest').children[0].getAttribute('aria-label') === null && P.el('reg-suggest').children[0].getAttribute('data-recent') === all[5] && P.el('reg-suggest').children[0].textContent === P.R(`_regRecentDisplay.get(${JSON.stringify(all[5])})`) && /\s/.test(P.el('reg-suggest').children[0].textContent), P.el('reg-suggest').children[0].textContent);
         check('recently: the display map is cut with the list (12 entries, K10)', P.R('_regRecentDisplay.size') === 12, P.R('_regRecentDisplay.size'));
         P.search('  ' + all[1] + '.PNG '); P.search('hello'); P.search('99q1_4s_21a');
         const s3 = JSON.parse(P.storage.mem.get('wof-register-recent')).forms;
         check('recently: only the file name of a form that passed the gate is stored (never the typed text), a refused text adds nothing', s3[0] === all[1] && !s3.some(f => !/^[0-9a-z._-]+$/.test(f)) && !s3.some(f => /png/i.test(f)), s3.slice(0, 2).join());
-        const first = P.el('reg-recent-list').children[3];
+        const first = P.el('reg-suggest').children[3];
         first.click();
-        check('recently: a click on a button takes the way of the search (the tile is highlighted and focused)', P.focusedFile() === P.R(`regOrbitFiles(sigParseFile(${JSON.stringify(first.getAttribute('data-recent'))}).form)[0]`));
-        P.el('reg-recent-clear').click();
-        check('recently: Clear empties the list, removes the key and hides the row', P.R('_regRecent.length') === 0 && !P.storage.mem.has('wof-register-recent') && P.el('reg-recent').hidden === true);
+        check('recently: a click on an option takes the way of the search (the tile is highlighted and focused)', P.focusedFile() === P.R(`regOrbitFiles(sigParseFile(${JSON.stringify(first.getAttribute('data-recent'))}).form)[0]`));
+        P.el('reg-suggest').children[12].click();
+        check('recently: "Clear list" empties the list, removes the key and closes the list', P.R('_regRecent.length') === 0 && !P.storage.mem.has('wof-register-recent') && P.el('reg-suggest').hidden === true && P.el('reg-suggest').children.length === 0);
         // a reload reads the list again; damaged content is dropped
         const Q = bootPage(files, {});
         Q.storage.mem.set('wof-register-recent', JSON.stringify({ v: 1, forms: [all[2], 'hello', 7, all[2], '99q1_4s_21a', all[4], { a: 1 }] }));
@@ -265,16 +265,16 @@ async function suite(files, log) {
             const P = bootPage(files, { storage: mode });
             P.search(S.one); P.search(S.two);
             check('recently (' + mode + '): the page boots, the search works, the list lives in memory (try/catch)', P.errors.length === 0 && P.R('_regRecent.length') === 2 && P.hit().length === 1, P.errors.join());
-            P.el('reg-recent-clear').click();
+            P.el('reg-suggest').children[P.el('reg-suggest').children.length - 1].click();
             check('recently (' + mode + '): Clear works without storage', P.R('_regRecent.length') === 0);
         }
     });
 
     // 3b. the tile size (task 313a): key wof-register-size, content { v: 1, size }, hardened like the recently list (task 310) -------------------------------------------
     await T('tile size', () => {
-        const KEY = 'wof-register-size', btn = (P, z) => P.el('reg-row-size').children.find(b => b.getAttribute('data-val') === z);
+        const KEY = 'wof-register-size', btn = (P, z) => ({ click() { const R = P.R('_regSizeRefs'); R.input.value = String(['s', 'm', 'l'].indexOf(z)); R.input.fire('change'); } });   // task 319c: the size is a stepper; the chevrons need a real DOM, the carrier input is what they write into
         const P = bootPage(files, {});
-        check('size: no storage entry at the start, medium, data-size m, three buttons Small / Medium / Large', !P.storage.mem.has(KEY) && P.R('regState.size') === 'm' && P.el('register-view').getAttribute('data-size') === 'm' && P.el('reg-row-size').children.map(b => b.textContent).join() === 'Small,Medium,Large', P.R('regState.size'));
+        check('size: no storage entry at the start, medium, data-size m, the stepper display shows M (Medium)', !P.storage.mem.has(KEY) && P.R('regState.size') === 'm' && P.el('register-view').getAttribute('data-size') === 'm' && P.R('_regSizeRefs').display.textContent === 'M' && P.R('_regSizeRefs').display.getAttribute('aria-valuetext') === 'Medium', P.R('regState.size'));
         P.el('reg-next').click();
         const before = P.R('_regAnchor'), idsBefore = () => P.el('reg-list').querySelectorAll('section.reg-family').map(x => x.getAttribute('aria-labelledby'));
         btn(P, 'l').click();
@@ -533,7 +533,7 @@ async function suite(files, log) {
     // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
     await T('markup', () => {
         check('markup: the search is a form role=search with a label for the input; the message is NOT live itself (task 311: one live region, #reg-live)', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /<span id="reg-msg"><\/span>/.test(html));
-        check('markup: Recently viewed row and its Clear button exist, hidden at the start', /id="reg-recent"[^>]*hidden/.test(html) && /id="reg-recent-clear"/.test(html));
+        check('markup: the suggestion list of the search field is a listbox inside the search form, hidden at the start; the old row and Clear button are gone (task 319c)', /<ul id="reg-suggest" class="reg-suggest" role="listbox" aria-label="Recently viewed" hidden>/.test(html) && !/id="reg-recent/.test(html));
         check('markup: no data-i18n on the register view (the gallery is English only)', !/data-i18n/.test(html));
     });
 
@@ -617,12 +617,12 @@ async function suite(files, log) {
         Q.R('regSetNet("square", 4, 2)'); await tick(); log.length = 0;
         const top = Q.el('reg-page-input'), bot = Q.el('reg-page-input-bottom'), vals = () => top.value + '/' + bot.value + ' ' + Q.el('reg-page-info').textContent + '/' + Q.el('reg-page-info-bottom').textContent;
         const visible = () => Q.el('reg-count').textContent + ', page ' + top.value + ' ' + Q.el('reg-page-info').textContent;
-        check('315: the field shows 1, "of 3", max 3, in both pagers, not disabled', vals() === '1/1 of 3/of 3' && top.getAttribute('max') === '3' && bot.getAttribute('max') === '3' && !top.disabled && !bot.disabled, vals());
+        check('315: the field shows 1, "of 3", max 3, in both pagers, not aria-disabled', vals() === '1/1 of 3/of 3' && top.getAttribute('max') === '3' && bot.getAttribute('max') === '3' && top.getAttribute('aria-disabled') !== 'true' && bot.getAttribute('aria-disabled') !== 'true', vals());
         const jump = async (el, v, how) => { log.length = 0; el.value = v; if (how === 'enter') { el.fire('keydown', { key: 'Enter' }); el.fire('change'); } else el.fire('change'); await tick(); };
         top.focus(); await jump(top, '3', 'enter');
         check('315: typing 3 and Enter jumps to page 3, both pagers in step, announced once (Enter and change together)', vals() === '3/3 of 3/of 3' && log.length === 1 && log[0] === visible() && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
         check('315: the focus stays in the field after the jump (Enter)', Q.dom.document.activeElement === top, String(Q.dom.document.activeElement && Q.dom.document.activeElement.id));
-        check('315: on the last page next is disabled, previous is not', Q.el('reg-next').disabled === true && Q.el('reg-prev').disabled === false);
+        check('315: on the last page next is disabled, previous is not', Q.el('reg-next').getAttribute('aria-disabled') === 'true' && Q.el('reg-prev').getAttribute('aria-disabled') !== 'true');
         bot.focus(); await jump(bot, '1');
         check('315: leaving the bottom field (change) with 1 jumps back, both fields 1', vals() === '1/1 of 3/of 3' && log.length === 1 && Q.dom.document.activeElement === bot, vals() + ' | ' + log.join(' | '));
         await jump(top, '0');
@@ -641,12 +641,12 @@ async function suite(files, log) {
         check('315: Next still works and announces once; the fields follow (page 2)', vals() === '2/2 of 3/of 3' && log.length === 1 && log[0] === visible(), vals() + ' | ' + log.join(' | '));
         Q.R('regSetNet("square", 2, 1)'); await tick();
         const single = +/of (\d+)$/.exec(Q.el('reg-page-info').textContent)[1];
-        check('315: a net with one page: the field shows 1 "of 1" and is disabled in both pagers, Previous and Next are disabled', single === 1 && top.disabled === true && bot.disabled === true && top.value === '1' && Q.el('reg-prev').disabled && Q.el('reg-next').disabled, vals());
+        check('315: a net with one page: the field shows 1 "of 1" and is aria-disabled (task 319c: was disabled) in both pagers, the chevrons Previous and Next are aria-disabled', single === 1 && top.getAttribute('aria-disabled') === 'true' && bot.getAttribute('aria-disabled') === 'true' && top.value === '1' && Q.el('reg-prev').getAttribute('aria-disabled') === 'true' && Q.el('reg-next').getAttribute('aria-disabled') === 'true', vals());
         log.length = 0; top.fire('keydown', { key: 'Enter' }); await tick();
         check('315: Enter in a disabled single-page field does nothing (no announcement)', log.length === 0);
         check('315: markup: both fields are number inputs with min 1, inputmode numeric, aria-label "Page"; the visible "Page x of y" text is gone', /<input type="number"[^>]*id="reg-page-input"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page"/.test(html) && /<input type="number"[^>]*id="reg-page-input-bottom"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page"/.test(html) && !/>Page \d/.test(html));
-        const m = /@media \(max-width: 479px\) \{ \.reg-pager \{[^}]*flex-wrap: nowrap/.exec(html);
-        check('315: phone (< 480 px): the pager stays on one line (nowrap); the field is a .reg-input (min-height 44 px)', !!m && /\.reg-input \{[^}]*min-height: 44px/.test(html));
+        const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+        check('315 / 319c: the page stepper is the studio .stepper; the four-digit width of the field is a class of style.css (4.4ch), the page has no width of its own for it (no .reg-page-input rule, no style attribute)', /class="stepper reg-pager" id="reg-pager"/.test(html) && /\.stepper input\[type="number"\]\.stepper-input-wide \{ width: 4\.4ch; \}/.test(css) && !/reg-page-input \{/.test(html) && !/id="reg-page-input[^>]*style=/.test(html));
     });
     await T('contrast', () => {
         const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -681,7 +681,7 @@ const SAB = [
     ['raw length check of the stored text removed', [['gallery-register.js', 'if (typeof raw !== \'string\' || raw.length > REG_RAW_MAX) return out;', 'if (typeof raw !== \'string\') return out;']], /recently raw:/],
     ['duplicate check removed', [['gallery-register.js', 'if (seen.has(k)) return { ok: false, msg: REG_MSG.twice };', '']], /duplicates:/],
     ['token check removed', [['gallery-register.js', "if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };", '']], /gate: "4q1_4s_aaa/],
-    ['aria-label back on the recently buttons', [['gallery-register.js', "{ 'data-recent': f }", "{ 'data-recent': f, 'aria-label': f }"]], /recently: the buttons/],
+    ['aria-label back on the recently options', [['gallery-register.js', "o.setAttribute('data-recent', f);", "o.setAttribute('data-recent', f); o.setAttribute('aria-label', f);"]], /recently: the options/],
     ['display map not cut', [['gallery-register.js', "    for (const k of [..._regRecentDisplay.keys()]) if (_regRecent.indexOf(k) < 0) _regRecentDisplay.delete(k);   // REG_DISPLAY_TRIM\n", '']], /recently: the display map/],
     ['.session.json not cut off', [['gallery-register.js', "t = /\\.session\\.json$/i.test(t) ? t.replace(/\\.session\\.json$/i, '') : t.replace(", "t = t.replace("]], /search: with \.session\.json/],
     ['path in front of the file name not cut off', [['gallery-register.js', "if (!/\\s/.test(t)) t = t.replace(/^.*[\\\\/]/, '');", '']], /search: with a (Windows path|folder path)/],
@@ -718,7 +718,7 @@ const SAB = [
     ['315: page field without the lower clamp', [['gallery-register.js', "Math.min(n, Math.max(1, v)) - 1", "Math.min(n, v) - 1"]], /315: 0 is held|315: a negative/],
     ['315: page field takes a decimal as it is (rounded up)', [['gallery-register.js', "Math.floor(Number(t))", "Math.ceil(Number(t))"]], /315: 2\.7 is rounded DOWN/],
     ['315: an invalid entry jumps to page 1', [['gallery-register.js', ": regState.page;\n    if (target === regState.page)", ": 0;\n    if (target === regState.page)"]], /315: "abc" goes back|315: an empty field/],
-    ['315: the page field is not disabled on one page', [['gallery-register.js', "e.disabled = pages.length <= 1;", "e.disabled = false;"]], /315: a net with one page/],
+    ['315: the page field is not disabled on one page', [['gallery-register.js', "p.input.readOnly = n <= 1; if (n <= 1) p.input.setAttribute('aria-disabled', 'true'); else", "p.input.readOnly = false; if (false) p.input.setAttribute('aria-disabled', 'true'); else"]], /315: a net with one page/],
     ['size: the whitelist removed', [['gallery-register.js', " && o.v === 1 && REG_SIZES.indexOf(o.size) >= 0) return o.size;", ' && o.v === 1) return o.size;']], /size: a broken value/],
     ['size: the key check removed', [['gallery-register.js', "Object.keys(o).sort().join() === 'size,v' && ", '']], /size: a broken value/],
     ['size: the raw length limit removed', [['gallery-register.js', "if (typeof raw !== 'string' || raw.length > REG_SIZE_RAW_MAX) return 'm';", "if (typeof raw !== 'string') return 'm';"]], /over the limit/],

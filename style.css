@@ -56,6 +56,10 @@
   --color-disabled: #b3b3b3;
   --color-hairline: #d9d9d9;
   --color-bg: #ffffff;
+  /* task 319c: the border of a control or tile that must reach 3:1 on white (non-text contrast): 3.45:1; --color-hairline is a divider (1.4:1), --color-disabled is 2.1:1 */
+  --color-border-ui: #8a8a8a;
+  /* task 319c: the line height of a 12px caption (12px x 1.25 = 15px): the layer name line and the register's captions */
+  --lh-caption: 1.25;
 
   --font-ui: "SuisseIntl", "SuisseIntl Fallback", system-ui, "Helvetica Neue", Arial, sans-serif;
   --weight-regular: 400;
@@ -809,6 +813,10 @@ html[data-mode="simple"] [data-level="advanced"] { display: none !important; }
   pointer-events: none;
 }
 .stepper-icon { color: var(--color-secondary); }
+/* task 319c: a stepper whose field holds up to four digits (the register's page number) and a caption inside a stepper ("of 12") */
+.stepper input[type="number"].stepper-input-wide { width: 4.4ch; }
+.stepper input[type="number"][aria-disabled="true"] { color: var(--color-disabled); }
+.stepper-suffix { padding-right: 4px; color: var(--color-secondary); font-size: var(--size-secondary); white-space: nowrap; }
 .stepper input[type="number"] {
   width: 2.4ch;
   min-width: 0;
@@ -1325,7 +1333,7 @@ html[data-tab="farbe"] #btn-gallery { display: none; }
   margin: 0;
   overflow: hidden;
   font-size: var(--size-secondary);
-  line-height: 1.25;
+  line-height: var(--lh-caption);
   color: var(--color-secondary);
   display: -webkit-box;
   -webkit-box-orient: vertical;

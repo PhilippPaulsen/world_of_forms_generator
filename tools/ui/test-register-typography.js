@@ -66,10 +66,14 @@ check('A3 the hit mark #b36b00 is the one fixed colour of the block', /\.reg-til
 const mutate = (text, from, to) => { if (!text.includes(from)) throw new Error('sabotage anchor missing: ' + from); return text.replace(from, to); };
 const SAB = [
     ['a fixed font size in .reg-btn', () => scanHtml(mutate(HTML, '.reg-btn { min-height: 44px;', '.reg-btn { font-size: 14px; min-height: 44px;'))],
-    ['a fixed weight in .reg-label', () => scanHtml(mutate(HTML, '.reg-label { font-size', '.reg-label { font-weight: 600; font-size'))],
+    ['a fixed weight in .reg-status', () => scanHtml(mutate(HTML, '.reg-status { font-size', '.reg-status { font-weight: 600; font-size'))],
+    ['a fixed size in the suggestion list (319c)', () => scanHtml(mutate(HTML, '.reg-suggest [role="option"] { box-sizing: border-box;', '.reg-suggest [role="option"] { font-size: 15px; box-sizing: border-box;'))],
+    ['a fixed colour in the suggestion list border (319c)', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-text); border-radius: var(--radius); }\n    .reg-suggest[hidden]', 'border: 1px solid #333; border-radius: var(--radius); }\n    .reg-suggest[hidden]'))],
+    ['a fixed colour on the filter row (319c)', () => scanHtml(mutate(HTML, '<div id="reg-filters" class="nav-row reg-nav"', '<div style="background: #eee" id="reg-filters" class="nav-row reg-nav"'))],
+    ['a fixed line height in .reg-note (319c)', () => scanHtml(mutate(HTML, 'line-height: var(--lh-caption); color: var(--color-secondary); margin: 0; }', 'line-height: 15px; color: var(--color-secondary); margin: 0; }'))],
     ['a fixed font family on body', () => scanHtml(mutate(HTML, '    body {\n      margin: 0;', '    body {\n      font-family: Arial, sans-serif;\n      margin: 0;'))],
     ['a fixed colour in .reg-note', () => scanHtml(mutate(HTML, '.reg-note { font-size', '.reg-note { color: #333; font-size'))],
-    ['a fixed border colour in .reg-tile', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-hairline); border-radius: 4px; cursor: pointer; font: inherit; }', 'border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font: inherit; }'))],
+    ['a fixed border colour in .reg-tile', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-border-ui); border-radius: 4px; cursor: pointer; font: inherit; }', 'border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font: inherit; }'))],
     ['a fixed colour word', () => scanHtml(mutate(HTML, '.reg-note { font-size', '.reg-note { background: white; font-size'))],
     ['a style attribute with a colour', () => scanHtml(mutate(HTML, '<h2 class="reg-sr">', '<h2 style="color: red" class="reg-sr">'))],
     ['a fixed colour set from the script', () => scanJs(JS + '\nel.style.color = "#333";\n')],
@@ -105,20 +109,21 @@ async function partB() {
         ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { const [ok, no] = pend.get(d.id); pend.delete(d.id); d.error ? no(new Error(d.error.message)) : ok(d.result); } else if (d.method) for (const w of waiting.splice(0)) { if (w.m === d.method) w.ok(); else waiting.push(w); } };
         const send = (method, params = {}) => new Promise((ok, no) => { pend.set(++id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); });
         const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + ((r.exceptionDetails.exception || {}).description || '')); return r.result.value; };
-        await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+        await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
         const load = async p => { const w = new Promise(ok => waiting.push({ m: 'Page.loadEventFired', ok })); await send('Page.navigate', { url: `http://127.0.0.1:${port}/${p}` }); await w; await sleep(900); };
         const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height', 'textAlign', 'fontVariantNumeric', 'letterSpacing', 'textTransform'];
         const grab = sel => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect(); const o = {}; for (const p of ${JSON.stringify(PROPS)}) o[p] = c[p]; o.x = Math.round(r.left * 10) / 10; o.y = Math.round(r.top * 10) / 10; return o; })()`);
         await ev('try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}');
         await load('index.html'); await ev('try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}'); await load('index.html');
         const S = {
-            title: await grab('#tab-form'), header: await grab('.app-header'), label: await grab('.lt-name-label'), number: await grab('#node-count-input'),
+            title: await grab('#tab-form'), header: await grab('.app-header'), label: await grab('.lt-name-label'), nameLabel: null, number: await grab('#node-count-input'),
             shapeOff: await grab('#nav-shapes [data-shape="hex"]'), first: await grab('#nav-shapes button'), shapeOn: await grab('#nav-shapes .active'), sym: await grab('#btn-sym-rotation'),
             stepper: await grab('#nav-node-stepper'), row: await grab('#nav-form'),
+            sizeStepper: await grab('#nav-size-stepper'), chevron: await grab('#nav-node-stepper .stepper-btn'), display: await grab('#net-art-value'), icon: await grab('#nav-shapes .icon-btn svg'),
         };
         await load('gallery.html'); await ev('try { localStorage.clear(); } catch (e) {}'); await load('gallery.html');
         const R = {
-            title: await grab('#reg-title'), header: await grab('.app-header'), label: await grab('#reg-lbl-mirror'), number: await grab('#reg-order-input'),
+            title: await grab('#reg-title'), header: await grab('.app-header'), label: await grab('.reg-status'), number: await grab('#reg-order-input'),
             shapeOff: await grab('#reg-row-shape [data-shape="hex"]'), first: await grab('#reg-row-shape button'), shapeOn: await grab('#reg-row-shape .active'), sym: await grab('#btn-sym-rotation'),
             stepper: await grab('#reg-order-stepper'), row: await grab('#reg-nav'),
         };
@@ -126,7 +131,7 @@ async function partB() {
         const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color'];
         cmp('title (#reg-title / #tab-form)', R.title, S.title, FONT.concat(['height', 'x', 'y']));
         cmp('header (the bar: height, border colour and width)', R.header, S.header, ['height', 'borderTopColor', 'fontFamily']);
-        cmp('label (#reg-lbl-mirror / .lt-name-label)', R.label, S.label, ['fontFamily', 'fontSize', 'fontWeight', 'color']);
+        cmp('caption (.reg-status / .lt-name-label), line height 15 px from --lh-caption', R.label, S.label, ['fontFamily', 'fontSize', 'fontWeight', 'color', 'lineHeight']);
         cmp('stepper number (#reg-order-input / #node-count-input)', R.number, S.number, FONT.concat(['textAlign', 'fontVariantNumeric', 'width', 'height']));
         cmp('stepper frame (#reg-order-stepper / #nav-node-stepper)', R.stepper, S.stepper, ['height', 'borderRadius', 'backgroundColor', 'color']);
         cmp('shape button, not pressed (hex)', R.shapeOff, S.shapeOff, ['fontFamily', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height']);
@@ -134,6 +139,39 @@ async function partB() {
         cmp('symmetry button (#btn-sym-rotation, pressed)', R.sym, S.sym, ['color', 'backgroundColor', 'borderTopColor', 'borderRadius', 'width', 'height']);
         cmp('net row (#reg-nav / #nav-form): height, border colour, x of the first button', R.row, S.row, ['height', 'borderTopColor']);
         check('B the register is on the same place as the studio for the first shape button (x and y)', R.shapeOff && S.shapeOff && Math.abs(R.first.x - S.first.x) < 0.6 && Math.abs(R.first.y - S.first.y) < 0.6, [R.first.x + ',' + R.first.y, S.first.x + ',' + S.first.y].join(' / '));
+        // task 319c: filters, page stepper, suggestion list, tile border, tablet columns
+        const R2 = {
+            mirrorOff: await grab('#reg-mirror-toggle'), lenOff: await grab('#reg-row-length button'), sizeStepper: await grab('#reg-size-stepper'), display: await grab('#reg-size-value'),
+            pager: await grab('#reg-pager'), pageInput: await grab('#reg-page-input'), chevron: await grab('#reg-next'), tile: await grab('.reg-tile'), status: await grab('.reg-status'),
+        };
+        cmp('filter toggle, not pressed (#reg-mirror-toggle / studio shape button)', R2.mirrorOff, S.shapeOff, ['fontFamily', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height']);
+        cmp('length toggle, not pressed (first of three / studio shape button)', R2.lenOff, S.shapeOff, ['color', 'backgroundColor', 'borderTopColor', 'borderRadius', 'width', 'height']);
+        await ev(`document.querySelector('#reg-mirror-toggle').click()`); await sleep(300);
+        const pressed = await grab('#reg-mirror-toggle');
+        cmp('filter toggle, pressed (#reg-mirror-toggle / studio shape button, pressed)', pressed, S.shapeOn, ['color', 'backgroundColor', 'borderTopColor', 'borderRadius', 'width', 'height']);
+        check('B filter toggle: aria-pressed true after the click, the name is "Mirror-equal forms only"', await ev(`(() => { const b = document.querySelector('#reg-mirror-toggle'); return b.getAttribute('aria-pressed') === 'true' && b.getAttribute('aria-label') === 'Mirror-equal forms only' && !!b.querySelector('svg.ico'); })()`));
+        cmp('size stepper frame (#reg-size-stepper / #nav-size-stepper)', R2.sizeStepper, S.sizeStepper, ['height', 'borderRadius', 'backgroundColor', 'color']);
+        cmp('size stepper display (#reg-size-value / #net-art-value)', R2.display, S.display, ['fontFamily', 'fontSize', 'fontWeight', 'color', 'textAlign', 'fontVariantNumeric']);
+        cmp('page stepper frame (#reg-pager / #nav-node-stepper)', R2.pager, S.stepper, ['height', 'borderRadius', 'backgroundColor', 'color']);
+        cmp('page number (#reg-page-input / #node-count-input): font; the width is the class stepper-input-wide, wider than the studio field', R2.pageInput, S.number, FONT.concat(['textAlign', 'fontVariantNumeric', 'height']));
+        check('B page number: four digits fit (width 4.4ch = 4.4 x the digit width, wider than the studio field)', !!R2.pageInput && !!S.number && parseFloat(R2.pageInput.width) > parseFloat(S.number.width), R2.pageInput && S.number && R2.pageInput.width + ' / ' + S.number.width);
+        cmp('page chevron (#reg-next / studio stepper chevron): size and colour', R2.chevron, S.chevron, ['width', 'height', 'color', 'backgroundColor']);
+        const tok = await ev(`(() => { const v = getComputedStyle(document.documentElement).getPropertyValue('--color-border-ui').trim(), t = document.querySelector('.reg-tile'); return { v, border: getComputedStyle(t).borderTopColor, st: getComputedStyle(document.querySelector('.reg-status')).lineHeight }; })()`);
+        check('B tile border: the token --color-border-ui is #8a8a8a and the tile border is that colour (rgb 138 138 138)', tok.v.toLowerCase() === '#8a8a8a' && tok.border === 'rgb(138, 138, 138)', JSON.stringify(tok));
+        // the suggestion list: a stored recently list, focus in the empty field
+        await ev(`localStorage.setItem('wof-register-recent', JSON.stringify({ v: 1, forms: ['4q2_4s_21a'] }))`); await load('gallery.html');
+        await ev(`document.getElementById('reg-search-input').focus()`); await sleep(200);
+        const sug = await grab('#reg-suggest [role="option"]'), box = await grab('#reg-suggest'), field = await grab('#reg-search-input');
+        check('B suggestion list: open with focus in the empty field, role listbox / option, the input is a combobox with aria-expanded true', await ev(`(() => { const i = document.getElementById('reg-search-input'), l = document.getElementById('reg-suggest'); return !l.hidden && i.getAttribute('role') === 'combobox' && i.getAttribute('aria-expanded') === 'true' && l.getAttribute('role') === 'listbox' && l.querySelectorAll('[role=option]').length === 2; })()`));
+        cmp('suggestion option (font of the studio stepper number: 16 px, Book, black)', sug, S.number, ['fontFamily', 'fontSize', 'fontWeight', 'color']);
+        cmp('suggestion list (box: white, black 1 px border, radius of the studio buttons)', box, S.shapeOff, ['backgroundColor', 'borderTopWidth', 'borderRadius']);
+        check('B suggestion list: below the field and not over it (top of the list >= bottom of the field), black border', !!box && !!field && box.y >= field.y + parseFloat(field.height) - 0.5 && box.borderTopColor === 'rgb(0, 0, 0)', box && field && box.y + ' / ' + (field.y + parseFloat(field.height)));
+        // tablet: "large" shows three columns
+        await ev(`localStorage.setItem('wof-register-size', JSON.stringify({ v: 1, size: 'l' }))`);
+        await send('Emulation.setDeviceMetricsOverride', { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false }); await load('gallery.html');
+        const cols = await ev(`getComputedStyle(document.querySelector('.reg-tiles')).gridTemplateColumns.trim().split(/\\s+/).length`);
+        check('B tablet (768 px), tile size large: three columns (was four)', cols === 3, String(cols));
+        await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
         await done(); return true;
     } catch (e) { check('B Chrome run', false, String(e && e.message)); await done(); return true; }
 }

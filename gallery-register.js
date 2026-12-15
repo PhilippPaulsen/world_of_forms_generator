@@ -264,12 +264,26 @@ function regAnnounce(text) {
     const put = () => { if (n === _regLiveSeq) el.textContent = text || ''; };
     if (typeof setTimeout === 'function') setTimeout(put, 0); else put();
 }
+let _regAnnTimer = null;
+const REG_ANN_REST_MS = 250;
+// task 319c: a held page chevron steps many times; the count is spoken ONCE, after the last step (250 ms of rest). A click, a typed number, a filter: at once (regAnnounceCount).
+let _regHolding = 0, _regAnnPending = false;   // a chevron is pressed: nothing is spoken until it is released
+function regAnnounceCountLater() {
+    if (_regAnnTimer !== null) clearTimeout(_regAnnTimer);
+    _regAnnTimer = setTimeout(() => { _regAnnTimer = null; if (_regHolding > 0) { _regAnnPending = true; return; } regAnnounceCount(); }, REG_ANN_REST_MS);
+}
+function _regHoldEnd() { if (_regHolding > 0) _regHolding--; if (_regHolding === 0 && _regAnnPending) { _regAnnPending = false; regAnnounceCountLater(); } }
 function regAnnounceCount() {   // after a filter click or a page change only (not at the start, not after a search)
+    if (_regAnnTimer !== null) { clearTimeout(_regAnnTimer); _regAnnTimer = null; }
+    _regAnnPending = false;
     const spec = regNetSpec(regState.shape, regState.order, regState.lage);
     const fams = regViewFamilies(spec, regState), total = regCountForms(fams), pages = regPaginate(fams, regPageSize());
     regAnnounce(total + (total === 1 ? ' form' : ' forms') + ', page ' + (pages.length ? regState.page + 1 : 0) + ' of ' + pages.length);
 }
-function _regPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function _regPressed(btn, on) {   // aria-pressed, and the class .active of the studio's .icon-btn (task 319c: the filter toggles are filled when pressed, as the studio's toggles)
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (btn.classList && typeof btn.classList === 'object' && typeof btn.classList.contains === 'function' && btn.classList.contains('icon-btn')) btn.classList.toggle('active', !!on);
+}
 
 function _regButton(text, attrs) {
     const b = document.createElement('button');
@@ -374,29 +388,56 @@ function _regSyncNav() {
     r.mir.className = 'icon-btn sym-toggle' + (main ? ' active' : ''); _regPressed(r.mir, main);
 }
 
+// task 319c: the filters in the studio's look. Mirror-equal and mesh edge are .icon-btn toggles (aria-pressed), the three lengths are three toggles (several at once, none = all),
+// the tile size is a .stepper with a display (S / M / L, a spinbutton like the net art stepper of the studio) driven by UI.stepper. The state stays in regState.
+const REG_SIZE_SHORT = { s: 'S', m: 'M', l: 'L' };
+let _regSizeRefs = null;   // { display, input, api }
+function _regToggle(id, icon, name, fn) {
+    const b = _regEl(id); if (!b) return null;
+    b.innerHTML = _regIcon(icon); _regName(b, name); b.addEventListener('click', fn);
+    return b;
+}
 function _regBuildControls() {
-    const rows = [
-        ['reg-row-size', REG_SIZES.map(z => ({ text: REG_SIZE_WORDS[z], key: 'size', val: z }))],
-    ];
-    for (const r of rows) {
-        const host = _regEl(r[0]);
-        if (!host) continue;
-        for (const o of r[1]) {
-            const b = _regButton(o.text, { 'data-key': o.key, 'data-val': String(o.val) });
-            b.addEventListener('click', () => regSetState(o.key, o.val));
-            host.appendChild(b);
-        }
-    }
-    const mesh = _regEl('reg-mesh-toggle');
-    if (mesh) mesh.addEventListener('click', () => regSetState('mesh', !regState.mesh));
-    const mirror = _regEl('reg-mirror-toggle');
-    if (mirror) mirror.addEventListener('click', () => regSetState('mirrorEqual', !regState.mirrorEqual));
+    _regToggle('reg-mirror-toggle', 'mirrorEqual', 'Mirror-equal forms only', () => regSetState('mirrorEqual', !regState.mirrorEqual));
+    _regToggle('reg-mesh-toggle', 'mesh', 'Mesh edge', () => regSetState('mesh', !regState.mesh));
     const lenHost = _regEl('reg-row-length');
     if (lenHost) for (const l of REG_LENGTHS) {
-        const b = _regButton(l, { 'data-length': l });
+        const b = _regNavButton('icon-btn', 'length' + (REG_LENGTHS.indexOf(l) + 1), l.charAt(0).toUpperCase() + l.slice(1));
+        b.setAttribute('data-length', l); b.setAttribute('aria-pressed', 'false');
         b.addEventListener('click', () => regToggleLength(l));
         lenHost.appendChild(b);
     }
+    const host = _regEl('reg-size-stepper');
+    if (host) {
+        const ico = document.createElement('span'); ico.className = 'reg-ico-wrap'; ico.innerHTML = _regIcon('size'); host.appendChild(ico);
+        const display = document.createElement('span');
+        display.className = 'stepper-display'; display.id = 'reg-size-value'; display.setAttribute('role', 'spinbutton'); display.setAttribute('tabindex', '0');
+        display.setAttribute('aria-label', 'Tile size'); display.setAttribute('aria-valuemin', '0'); display.setAttribute('aria-valuemax', String(REG_SIZES.length - 1));
+        host.appendChild(display);
+        const input = document.createElement('input');   // the state carrier of UI.stepper: the index of the size, never shown
+        input.type = 'range'; input.id = 'reg-size-input'; input.setAttribute('min', '0'); input.setAttribute('max', String(REG_SIZES.length - 1)); input.setAttribute('step', '1');
+        input.setAttribute('tabindex', '-1'); input.setAttribute('aria-hidden', 'true'); input.hidden = true; input.value = String(Math.max(0, REG_SIZES.indexOf(regState.size)));
+        host.appendChild(input);
+        const chev = document.createElement('div'); chev.className = 'stepper-chevrons';
+        const up = _regNavButton('stepper-btn', 'chevronUp', 'Larger tiles'), down = _regNavButton('stepper-btn', 'chevronDown', 'Smaller tiles');
+        up.setAttribute('data-dir', '1'); down.setAttribute('data-dir', '-1'); chev.appendChild(up); chev.appendChild(down); host.appendChild(chev);
+        const refs = _regSizeRefs = { display: display, input: input, api: null };
+        input.addEventListener('change', () => { const z = REG_SIZES[parseInt(input.value, 10)]; if (z && z !== regState.size) regSetState('size', z); });
+        if (typeof UI === 'object' && UI && typeof UI.stepper === 'function') {
+            refs.api = UI.stepper(host, {
+                input: input, noTyping: true, keyEl: display,
+                compute: dir => { const i = REG_SIZES.indexOf(regState.size), to = i + dir; return to < 0 ? { to: null, reason: 'The smallest tile size.' } : to >= REG_SIZES.length ? { to: null, reason: 'The largest tile size.' } : { to: to }; },
+            });
+        }
+    }
+}
+function _regSyncSize() {
+    const r = _regSizeRefs; if (!r) return;
+    const i = Math.max(0, REG_SIZES.indexOf(regState.size));
+    r.display.textContent = REG_SIZE_SHORT[REG_SIZES[i]];
+    r.display.setAttribute('aria-valuenow', String(i)); r.display.setAttribute('aria-valuetext', REG_SIZE_WORDS[REG_SIZES[i]]);
+    if (String(r.input.value) !== String(i)) r.input.value = String(i);
+    if (r.api) r.api.refresh();
 }
 function regToggleLength(l) {
     const i = regState.lengths.indexOf(l);
@@ -429,25 +470,64 @@ function regSetState(key, val) {
 function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); regAnnounceCount(); }
 // task 315: the page field. Enter or leaving the field jumps; a number is rounded DOWN and held to 1..N; empty or not a number goes back to the current page.
 // Nothing happens (no render, no announcement) when the page does not change, so Enter followed by the change event speaks once.
-function regCommitPage(raw) {
+function regCommitPage(raw, later) {   // later: the step of a chevron (held or clicked): the page changes at once, the announcement waits for 250 ms of rest
     const spec = regNetSpec(regState.shape, regState.order, regState.lage);
     const n = regPaginate(regViewFamilies(spec, regState), regPageSize()).length;
     const t = String(raw === undefined || raw === null ? '' : raw).trim(), v = t === '' ? NaN : Math.floor(Number(t));
     const target = Number.isFinite(v) && n > 0 ? Math.min(n, Math.max(1, v)) - 1 : regState.page;
     if (target === regState.page) { for (const id of ['reg-page-input', 'reg-page-input-bottom']) { const e = _regEl(id); if (e) e.value = String(n ? regState.page + 1 : 0); } return; }
-    regState.page = target; _regAnchor = null; regRender(); regAnnounceCount();
+    regState.page = target; _regAnchor = null; regRender();
+    if (later) regAnnounceCountLater(); else regAnnounceCount();
 }
 function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); regAnnounceCount(); }
 
+// task 319c: the page stepper (top and bottom): the .stepper of the studio with a number field of four digits, "of N" as text and two chevrons (up = next page, down = previous, as the arrows of the
+// studio's steppers). UI.stepper drives the chevrons and the hold; without ui.js (the test DOM) a click goes one page. The field commits itself (regCommitPage), the stepper only writes into it.
+let _regPageCount = 1;
+const _regPagers = [];   // { up, down, input, api }
+function _regBuildPager() {
+    for (const sfx of ['', '-bottom']) {
+        const root = _regEl('reg-pager' + sfx), up = _regEl('reg-next' + sfx), down = _regEl('reg-prev' + sfx), input = _regEl('reg-page-input' + sfx);
+        if (!root || !up || !down || !input) continue;
+        up.innerHTML = _regIcon('chevronUp'); down.innerHTML = _regIcon('chevronDown');
+        for (const b of [up, down]) {   // a pressed chevron (a hold) keeps the count unspoken until it is released; every way UI.stepper ends a hold ends this one
+            let down1 = false;
+            b.addEventListener('pointerdown', () => { if (!down1) { down1 = true; _regHolding++; } });
+            for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'contextmenu']) b.addEventListener(t, () => { if (down1) { down1 = false; _regHoldEnd(); } });
+        }
+        const p = { up: up, down: down, input: input, api: null };
+        input.addEventListener('change', ev => regCommitPage(input.value, !!ev && ev.isTrusted === false));
+        input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regCommitPage(input.value, false); } });
+        if (typeof UI === 'object' && UI && typeof UI.stepper === 'function') {
+            p.api = UI.stepper(root, { input: input, noTyping: true, compute: dir => {
+                const to = regState.page + 1 + dir;
+                return to < 1 ? { to: null, reason: 'This is the first page.' } : to > _regPageCount ? { to: null, reason: 'This is the last page.' } : { to: to };
+            } });
+        } else {
+            for (const b of [up, down]) b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') !== 'true') regGoPage(parseInt(b.getAttribute('data-dir'), 10)); });
+        }
+        _regPagers.push(p);
+    }
+}
+// aria-disabled with the reason (UI.setDisabled: the title shows it, a tap says it); without ui.js only the attribute
+function _regBlock(el, reason) {
+    if (typeof UI === 'object' && UI && typeof UI.setDisabled === 'function') UI.setDisabled(el, reason, 'stepper');
+    else if (reason) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
+}
+function _regSyncPager(n) {
+    _regPageCount = n;
+    for (const p of _regPagers) {
+        p.input.value = String(n ? regState.page + 1 : 0); p.input.setAttribute('max', String(Math.max(1, n)));
+        p.input.readOnly = n <= 1; if (n <= 1) p.input.setAttribute('aria-disabled', 'true'); else p.input.removeAttribute('aria-disabled');
+        _regBlock(p.down, regState.page <= 0 ? 'This is the first page.' : null); _regBlock(p.up, regState.page >= n - 1 ? 'This is the last page.' : null);
+        if (p.api) p.api.refresh();
+    }
+}
+
 function _regSyncControls() {
     _regSyncNav();
-    const host = _regEl('register-view');
-    if (!host) return;
-    for (const b of host.querySelectorAll('button[data-key]')) {
-        const k = b.getAttribute('data-key'), v = b.getAttribute('data-val');
-        _regPressed(b, String(regState[k]) === v);
-    }
-    for (const b of host.querySelectorAll('button[data-length]')) _regPressed(b, regState.lengths.indexOf(b.getAttribute('data-length')) >= 0);
+    _regSyncSize();
+    for (const b of (_regEl('reg-row-length') ? _regEl('reg-row-length').querySelectorAll('button[data-length]') : [])) _regPressed(b, regState.lengths.indexOf(b.getAttribute('data-length')) >= 0);
     const mesh = _regEl('reg-mesh-toggle'), mirror = _regEl('reg-mirror-toggle');
     if (mesh) _regPressed(mesh, regState.mesh);
     if (mirror) _regPressed(mirror, regState.mirrorEqual);
@@ -492,7 +572,7 @@ function regRender() {
     for (const f of page) {
         const sec = document.createElement('section');
         sec.className = 'reg-family';
-        sec.setAttribute('aria-labelledby', 'reg-fam-' + f.z1 + '-' + f.z2);
+        sec.setAttribute('role', 'group'); sec.setAttribute('aria-labelledby', 'reg-fam-' + f.z1 + '-' + f.z2);   // task 319c: a group named by its heading
         const h = document.createElement('h3');
         h.id = 'reg-fam-' + f.z1 + '-' + f.z2; h.className = 'reg-family-head'; h.textContent = regFamilyLabel(f) + ' · ' + regFamilySize(f) + (regFamilySize(f) === 1 ? ' form' : ' forms');
         sec.appendChild(h);
@@ -510,14 +590,9 @@ function regRender() {
     if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
     const count = _regEl('reg-count');
     if (count) count.textContent = total + (total === 1 ? ' form' : ' forms');
-    // task 315: the page number is a field (both pagers), "of N" stays plain text; a single page (or none) disables the field
+    // task 315 / 319c: the page number is a field in a stepper (both), "of N" stays plain text; a single page (or none) makes the field read-only (aria-disabled), the chevrons are blocked with a reason
     for (const id of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(id); if (e) e.textContent = 'of ' + pages.length; }
-    for (const id of ['reg-page-input', 'reg-page-input-bottom']) {
-        const e = _regEl(id); if (!e) continue;
-        e.value = String(pages.length ? regState.page + 1 : 0); e.setAttribute('max', String(Math.max(1, pages.length))); e.disabled = pages.length <= 1;
-    }
-    for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page <= 0; }
-    for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page >= pages.length - 1; }
+    _regSyncPager(pages.length);
     _regSyncControls();
     regSelRefresh(false);
     if (focusFile) { const t = _regTileOf(focusFile); if (t && typeof t.focus === 'function') t.focus(); }
@@ -670,16 +745,79 @@ function regRecentAdd(file, display) {
     regRecentSave(); regRecentRender();
 }
 function regRecentClear() { _regRecent = []; try { localStorage.removeItem(REG_RECENT_KEY); } catch (e) { /* memory only */ } regRecentRender(); regSetMessage('Recently viewed cleared'); }
-function regRecentRender() {
-    const box = _regEl('reg-recent'), list = _regEl('reg-recent-list');
-    if (!box || !list) return;
-    list.textContent = '';
-    for (const f of _regRecent) {
-        const b = _regButton(_regRecentDisplay.get(f) || f, { 'data-recent': f });
-        b.addEventListener('click', () => { const inp = _regEl('reg-search-input'); if (inp) inp.value = f; regSearch(f); });
-        list.appendChild(b);
+// task 319c: recently viewed as the suggestions of the search field: an editable combobox (role=combobox on the input, role=listbox / option below). The list opens while the field has focus
+// and is empty; Escape closes only the list (never clears the field or the selection); Down opens it again; the last option "Clear list" runs regRecentClear and leaves the focus in the field.
+let _regSuggestActive = -1;
+function _regSuggestList() { return _regEl('reg-suggest'); }
+function _regSuggestOptions() { const l = _regSuggestList(); return l ? [...l.querySelectorAll('[role="option"]')] : []; }
+function regSuggestIsOpen() { const l = _regSuggestList(); return !!l && !l.hidden; }
+function regSuggestClose() {
+    const l = _regSuggestList(), inp = _regEl('reg-search-input');
+    _regSuggestActive = -1;
+    if (l) { l.hidden = true; for (const o of _regSuggestOptions()) { o.classList.remove('is-active'); o.setAttribute('aria-selected', 'false'); } }
+    if (inp) { inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); }
+}
+function regSuggestOpen() {
+    const l = _regSuggestList(), inp = _regEl('reg-search-input');
+    if (!l || !inp || !_regRecent.length || inp.value !== '') return;
+    l.hidden = false; inp.setAttribute('aria-expanded', 'true');
+}
+function _regSuggestSet(i) {
+    const opts = _regSuggestOptions(), inp = _regEl('reg-search-input');
+    _regSuggestActive = i;
+    opts.forEach((o, k) => { o.classList.toggle('is-active', k === i); o.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    if (inp) { if (opts[i]) inp.setAttribute('aria-activedescendant', opts[i].id); else inp.removeAttribute('aria-activedescendant'); }
+    if (opts[i] && typeof opts[i].scrollIntoView === 'function') opts[i].scrollIntoView({ block: 'nearest' });
+}
+function regSuggestChoose(opt) {
+    if (!opt) return;
+    if (opt.getAttribute('data-clear') !== null) { regRecentClear(); return; }
+    const f = opt.getAttribute('data-recent'), inp = _regEl('reg-search-input');
+    regSuggestClose();
+    if (inp) inp.value = f;
+    regSearch(f);
+}
+function _regSuggestKey(e) {
+    const opts = _regSuggestOptions(), open = regSuggestIsOpen(), inp = _regEl('reg-search-input');
+    const stop = () => { if (typeof e.preventDefault === 'function') e.preventDefault(); };
+    if (e.key === 'Escape') { if (open) { stop(); if (typeof e.stopPropagation === 'function') e.stopPropagation(); regSuggestClose(); } return; }
+    if (e.key === 'ArrowDown') {
+        if (!open) { if (inp && inp.value === '' && _regRecent.length) { stop(); regSuggestOpen(); } return; }
+        stop(); _regSuggestSet((_regSuggestActive + 1) % opts.length); return;
     }
-    box.hidden = _regRecent.length === 0;
+    if (e.key === 'ArrowUp' && open) { stop(); _regSuggestSet(_regSuggestActive <= 0 ? opts.length - 1 : _regSuggestActive - 1); return; }
+    if (e.key === 'Enter' && open && _regSuggestActive >= 0) { stop(); regSuggestChoose(opts[_regSuggestActive]); }
+}
+function _regBuildSuggest() {
+    const inp = _regEl('reg-search-input'), l = _regSuggestList();
+    if (!inp || !l) return;
+    inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-haspopup', 'listbox'); inp.setAttribute('aria-controls', 'reg-suggest'); inp.setAttribute('aria-expanded', 'false'); inp.setAttribute('aria-autocomplete', 'none');
+    inp.addEventListener('focus', regSuggestOpen);
+    inp.addEventListener('blur', regSuggestClose);
+    inp.addEventListener('input', () => { if (inp.value === '') regSuggestOpen(); else regSuggestClose(); });
+    inp.addEventListener('keydown', _regSuggestKey);
+}
+function regRecentRender() {
+    const list = _regSuggestList();
+    if (!list) return;
+    list.textContent = '';
+    _regRecent.forEach((f, i) => {
+        const o = document.createElement('li');
+        o.id = 'reg-suggest-' + i; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', 'false'); o.setAttribute('data-recent', f); o.textContent = _regRecentDisplay.get(f) || f;
+        list.appendChild(o);
+    });
+    if (_regRecent.length) {
+        const c = document.createElement('li');
+        c.id = 'reg-suggest-clear'; c.setAttribute('role', 'option'); c.setAttribute('aria-selected', 'false'); c.setAttribute('data-clear', '1'); c.textContent = 'Clear list';
+        list.appendChild(c);
+    }
+    for (const o of _regSuggestOptions()) {   // a press must not take the focus from the field (the list would close before the click)
+        o.addEventListener('pointerdown', ev => { if (typeof ev.preventDefault === 'function') ev.preventDefault(); });
+        o.addEventListener('mousedown', ev => { if (typeof ev.preventDefault === 'function') ev.preventDefault(); });
+        o.addEventListener('click', () => regSuggestChoose(o));
+    }
+    _regSuggestActive = -1;
+    if (!_regRecent.length) regSuggestClose();
 }
 
 // ---- selection, the bar under the row of the tile, the actions (task 305) ---------------------------------------------------------------------------------------------
@@ -831,21 +969,11 @@ function initRegister() {
     if (!_regEl('register-view')) return;
     _regBuildNav();
     _regBuildControls();
-    for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(-1)); }
-    for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(1)); }
-    for (const id of ['reg-page-input', 'reg-page-input-bottom']) {
-        const e = _regEl(id); if (!e) continue;
-        e.addEventListener('change', () => regCommitPage(e.value));
-        e.addEventListener('keydown', ev => { if (ev.key === 'Enter') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regCommitPage(e.value); } });
-    }
-    // the filters fold away on a phone (< 768 px): open on a wider screen, closed on a phone at the start and when the width crosses the line
+    _regBuildPager();
+    _regBuildSuggest();
     regState.size = regSizeLoad();   // before the first render
-    const det = _regEl('reg-filters');
-    const phone = () => typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth < 768;
-    if (det) { if (phone()) det.removeAttribute('open'); else det.setAttribute('open', ''); }
+    _regSyncSize();
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        const pm = window.matchMedia('(max-width: 767px)');
-        if (det && pm && pm.addEventListener) pm.addEventListener('change', () => { if (phone()) det.removeAttribute('open'); else det.setAttribute('open', ''); });
         for (const q of ['(min-width: 1024px)', '(min-width: 768px)']) { const m = window.matchMedia(q); if (m && m.addEventListener) m.addEventListener('change', () => regRender()); }
     }
     regRender();   // the start net only (4q1 is not the default of regState: see the start values above), never all 36
@@ -855,8 +983,6 @@ function initRegister() {
     if (sf) sf.addEventListener('submit', ev => { ev.preventDefault(); const inp = _regEl('reg-search-input'); regSearch(inp ? inp.value : ''); });
     const act = _regEl('reg-msg-action');
     if (act) act.addEventListener('click', () => { if (_regAltFile) { const r = regLookup(_regAltFile); if (r.ok) { const o = regOpenForm(r.form); regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : '')); regRecentAdd(r.form.file, r.form.display); } } });
-    const clr = _regEl('reg-recent-clear');
-    if (clr) clr.addEventListener('click', regRecentClear);
     _regRecent = regRecentLoad(); regRecentRender();
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('hashchange', () => { if (typeof showView === 'function') showView('register'); regOpenHash(); });
     regOpenHash();

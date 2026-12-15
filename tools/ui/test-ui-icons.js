@@ -2,9 +2,9 @@
 //   node tools/ui/test-ui-icons.js
 //   UI_ICONS_JS=... STYLE_CSS=... INDEX_HTML=... node tools/ui/test-ui-icons.js        (sabotage runs: another file in place of the real one)
 //
-//  1. ui-icons.js: UI_ICONS holds the fifteen named icons; every icon is ONE <svg class="ico" ... aria-hidden="true"> with no title.
+//  1. ui-icons.js: UI_ICONS holds the sixteen named icons; every icon is ONE <svg class="ico" ... aria-hidden="true"> with no title.
 //  2. The ten studio icons are the markup of index.html (compared normalised: no matter the white space, the attribute order, <path/> or <path></path>); the path data is not redrawn.
-//  3. The five new icons follow the .ico style: viewBox 0 0 24 24, no fill / stroke attribute (stroke currentColor and fill none come from .ico in style.css, which is checked), no title.
+//  3. The six new icons follow the .ico style: viewBox 0 0 24 24, no fill / stroke attribute (stroke currentColor and fill none come from .ico in style.css, which is checked), no title.
 //  4. style.css: the block between 319a-icon-btn-begin / -end holds the same rules, with the same declarations, as the inline <style> of index.html (.icon-btn, the hover rule, .icon-btn svg,
 //     .icon-btn.active). It is the base the studio keeps winning with its inline copy; neither mentions html.ph or a .ph- class (the phone block is test-phone-config.js's).
 const fs = require('fs');
@@ -41,11 +41,11 @@ function pageSvg(anchor) {
 }
 const STUDIO = { triangle: 'data-shape="triangle"', square: 'data-shape="square"', hex: 'data-shape="hex"', order: 'id="nav-node-stepper"', chevronUp: 'title="Ordnung höher"', chevronDown: 'title="Ordnung niedriger"',
     symRotation: 'id="btn-sym-rotation"', symMirror: 'id="btn-sym-mirror"', size: 'id="nav-size-stepper"', net: 'id="net-art-stepper"' };
-const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3'];
+const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh'];
 
 T('names', () => {
     const want = Object.keys(STUDIO).concat(NEW), have = Object.keys(UI_ICONS);
-    check('UI_ICONS has exactly the fifteen icons (ten of the studio, five new), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
+    check('UI_ICONS has exactly the sixteen icons (ten of the studio, six new), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
     check('every icon is ONE <svg class="ico" ...> element with aria-hidden="true", no <title>, no id, no script', have.every(n => { const s = UI_ICONS[n]; return typeof s === 'string' && /^<svg class="ico( stepper-icon)?" /.test(s) && /<\/svg>$/.test(s) && (s.match(/<svg/g) || []).length === 1 && /aria-hidden="true"/.test(s) && !/<title|\sid=|<script/.test(s); }));
 });
 
@@ -57,6 +57,7 @@ T('studio icons', () => {
 });
 
 T('new icons', () => {
+    check('mesh (task 319c) is the square with a cross of the net icon (M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20) as a plain .ico: no stepper-icon class', /d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/.test(UI_ICONS.mesh || '') && !/stepper-icon/.test(UI_ICONS.mesh || ''));
     for (const name of NEW) {
         const s = UI_ICONS[name] || '', head = (/^<svg[^>]*>/.exec(s) || [''])[0];
         check(`${name}: viewBox 0 0 24 24, no fill and no stroke attribute on any element (the colour is the button's: stroke currentColor from .ico), only path / circle shapes`, /viewBox="0 0 24 24"/.test(head) && !/\sfill=|\sstroke=/.test(s) && /^(<(path|circle)\b[^>]*\/>)+$/.test(s.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')), s);

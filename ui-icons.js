@@ -5,7 +5,7 @@
  * button: aria-label and title). Stroke and size come from .ico in style.css (stroke currentColor, no fill), so a button's colour is the icon's colour.
  *   - The first ten are COPIES of the markup in index.html (path data not redrawn): tools/ui/test-ui-icons.js compares each with the page (whitespace and attribute order
  *     do not matter). If the studio icon changes, change it here too; the test names the icon that differs.
- *   - The last five are new in the same style (viewBox 0 0 24 24, stroke currentColor, no fill); the test checks the style.
+ *   - The last six are new in the same style (viewBox 0 0 24 24, stroke currentColor, no fill); the test checks the style.
  * order, size and net carry the class stepper-icon as in the page (they sit in a .stepper there); the others are plain .ico.
  * Plain global script, no ES module. gallery.html loads it from task 319b on; Node can require() it (module.exports) for the test.
  */
@@ -41,5 +41,7 @@ var UI_ICONS = {
     length2: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12 H18"/></svg>',
     // length, long (Länge 3 of 3): new in task 319a; a horizontal line of 18 units
     length3: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 H21"/></svg>',
+    // mesh edge (Netzrand): new in task 319c; the square with a cross of the net icon, as a plain .ico (no stepper-icon class) for a button
+    mesh: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/></svg>',
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;

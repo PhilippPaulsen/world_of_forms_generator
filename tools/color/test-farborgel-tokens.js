@@ -97,6 +97,8 @@ console.log('\n== 2. every generator token is copied or consciously not ==');
     // Tokens the Farborgel does NOT take, with the reason. A NEW generator token is neither here nor in tokens.css:
     // the test fails, and whoever added it has to decide which list it belongs on.
     const NOT_COPIED = {
+        '--color-border-ui': 'border of a control or tile that must reach 3:1 on white, added for the register tiles (task 319c); the Farborgel has no such tile, its borders are --color-hairline and --color-text',
+        '--lh-caption': 'line height of the 12px caption of the layer name line and of the register (task 319c); the Farborgel has no such caption',
         '--text': 'older alias variable of the generator pages (index.html inline, since task 319b also style.css for gallery.html), not used by the Farborgel (it has --color-text)',
         '--canvas-max': 'the generator\'s canvas layout', '--canvas-size': 'the generator\'s canvas layout', '--nav-h': 'the generator\'s nav-row layout',
         '--rail-gap': 'the generator\'s canvas rail layout', '--rail-group-gap': 'the generator\'s canvas rail layout',
