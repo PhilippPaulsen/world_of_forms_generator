@@ -1,7 +1,7 @@
 /* tools/dev/chrome-harness.cjs - task 317: a static server over the repo root, a headless Chrome and one CDP tab (same recipe as tools/truchet/waechter.mjs). Not a test itself. */
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
-const { spawn } = require('child_process');
+const { launch } = require('./chrome-proc.cjs');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 function findChrome() {
     const c = [process.env.WAECHTER_CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean);
@@ -21,11 +21,11 @@ async function start(root, overrides) {   // overrides: { '/sketch.js': text } s
     });
     await new Promise(ok => server.listen(0, '127.0.0.1', ok));
     const port = server.address().port;
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wof-chrome-'));
-    const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-    let dbg = 0; const t0 = Date.now();
-    while (Date.now() - t0 < 20000) { try { const z = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); if (z[0]) { dbg = Number(z[0]); break; } } catch (e) { /* wait */ } await new Promise(r => setTimeout(r, 100)); }
-    const stop = async () => { try { proc.kill(); } catch (e) { /* gone */ } server.close(); await new Promise(r => setTimeout(r, 300)); try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* left in tmp */ } };
+    const C = await launch(chrome, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--hide-scrollbars', 'about:blank'], 'wof-chrome-');   // task 319d: tools/dev/chrome-proc.cjs (process group, ended on a signal and a crash, the profile removed)
+
+    const dbg = C.port;
+
+    const stop = async () => { server.close(); await C.stop(); };
     if (!dbg) { await stop(); throw new Error('Chrome reports no debug port'); }
     const { connect, waitReady } = await import('../truchet/i-t4-cdp.mjs');
     const tab = await connect(new URL('http://127.0.0.1:' + dbg));

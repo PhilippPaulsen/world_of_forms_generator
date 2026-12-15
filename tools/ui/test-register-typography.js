@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const os = require('os');
-const { spawn } = require('child_process');
+const { launch } = require('../dev/chrome-proc.cjs');
 const ROOT = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(f, 'utf8');
 let checks = 0, failures = 0;
@@ -97,10 +97,10 @@ async function partB() {
         res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(file).pipe(res);
     });
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
-    const port = srv.address().port, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'typo-chrome-'));
-    const proc = spawn(exe, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--disable-extensions', '--disable-background-networking', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], { stdio: 'ignore' });
-    let dp = 0; for (let i = 0; i < 100 && !dp; i++) { try { dp = Number(read(path.join(profile, 'DevToolsActivePort')).split('\n')[0]) || 0; } catch (e) { /* not yet */ } if (!dp) await sleep(200); }
-    const done = async () => { try { proc.kill(); } catch (e) { /* gone */ } srv.close(); await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* temp */ } };
+    const port = srv.address().port;
+    const C = await launch(exe, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], 'typo-chrome-');   // task 319d: tools/dev/chrome-proc.cjs (process group, ended on a signal and a crash, the profile removed)
+    const dp = C.port;
+    const done = async () => { srv.close(); await C.stop(); };
     try {
         if (!dp) throw new Error('Chrome reports no debug port');
         const target = (await (await fetch(`http://127.0.0.1:${dp}/json/list`)).json()).find(t => t.type === 'page');

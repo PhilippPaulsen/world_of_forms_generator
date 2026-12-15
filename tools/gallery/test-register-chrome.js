@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const os = require('os');
-const { spawn } = require('child_process');
+const { launch, crash, sabotageCleanup } = require('../dev/chrome-proc.cjs');
 const ROOT = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(f, 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -32,10 +32,11 @@ async function main() {
         res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(res);
     });
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
-    const port = srv.address().port, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'regchrome-'));
-    const proc = spawn(exe, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--disable-extensions', '--disable-background-networking', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-    let dp = 0; for (let i = 0; i < 100 && !dp; i++) { try { dp = Number(read(path.join(profile, 'DevToolsActivePort')).split('\n')[0]) || 0; } catch (e) { /* not yet */ } if (!dp) await sleep(200); }
-    const done = async () => { try { proc.kill(); } catch (e) { /* gone */ } srv.close(); await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* temp */ } };
+    const port = srv.address().port;
+    // task 319d: Chrome as a process group (tools/dev/chrome-proc.cjs): ended in `finally`, on a signal and on a crash, the profile removed
+    const C = await launch(exe, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--hide-scrollbars', 'about:blank'], 'regchrome-');
+    const dp = C.port;
+    const done = async () => { srv.close(); await C.stop(); };
     try {
         if (!dp) throw new Error('Chrome reports no debug port');
         const target = (await (await fetch(`http://127.0.0.1:${dp}/json/list`)).json()).find(t => t.type === 'page');
@@ -45,7 +46,7 @@ async function main() {
         const send = (method, params = {}) => new Promise((ok, no) => { pend.set(++id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); });
         const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + ((r.exceptionDetails.exception || {}).description || '')); return r.result.value; };
         await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-        const load = async () => { const w = new Promise(ok => waiting.push({ m: 'Page.loadEventFired', ok })); await send('Page.navigate', { url: `http://127.0.0.1:${port}/gallery.html` }); await w; await sleep(700); };
+        const load = async () => { const w = new Promise(ok => waiting.push({ m: 'Page.loadEventFired', ok })); await send('Page.navigate', { url: `http://127.0.0.1:${port}/gallery.html` }); await w; await sleep(300); for (let i = 0; i < 200 && (await ev(`document.getElementById('reg-list').getAttribute('aria-busy')`)) !== 'false'; i++) await sleep(25); };   // task 319d: the start page comes from the worker
         const key = async (name) => { const c = KEYS[name]; await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: name, code: name, windowsVirtualKeyCode: c, nativeVirtualKeyCode: c }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: c, nativeVirtualKeyCode: c }); };
         const center = sel => ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
         const mouse = (type, [x, y]) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'mouse' });
@@ -60,6 +61,7 @@ async function main() {
             await load(); await resetStorage(); await load(); await watch();
             // ---- the page stepper: a net with many pages (hex, order 6, position 2: about 110 pages)
             await ev(`regSetNet('hex', 6, 2)`); await sleep(500); await clear();
+            crash('the page stepper');   // REG_CHROME_CRASH=1: the sabotage of the cleanup
             const up = await center('#reg-next');
             await mouse('mouseMoved', up); await mouse('mousePressed', up); await mouse('mouseReleased', up); await sleep(700);
             let l = await log();
@@ -140,10 +142,15 @@ async function main() {
             const red = res ? expect.filter(n => !res[n]) : expect;
             check('sabotage: "' + name + '" turns ' + expect.join(' / ') + ' red', red.length > 0, err || (res ? JSON.stringify(res) : ''));
         }
-        void names; await done(); return true;
-    } catch (e) { check('Chrome run', false, String(e && e.stack || e).slice(0, 300)); await done(); return true; }
+        void names; return true;
+    } catch (e) { if (process.env.REG_CHROME_CRASH === '1') throw e; check('Chrome run', false, String(e && e.stack || e).slice(0, 300)); return true; }
+    finally { if (process.env.REG_CHROME_CRASH !== '1') await done(); }   // the crash sabotage skips the finally on purpose: the hooks of chrome-proc.cjs must clean up
 }
-main().then(ran => {
+main().then(async ran => {
+    if (ran && !process.env.CHROME_PROC_CHILD) {   // task 319d: a crash in the middle of the test and a SIGTERM from outside leave no Chrome process and no profile; with the old way (sabotage) something is left
+        await sabotageCleanup(__filename, check);
+        await sabotageCleanup(__filename, check, true);
+    }
     console.log(`\n${checks - failures}/${checks} checks passed`);
     if (!ran) { console.log('SKIPPED: not a green result'); process.exit(3); }
     if (failures) { console.log('FAIL'); process.exit(1); }

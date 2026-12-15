@@ -89,7 +89,7 @@ function bootPage(files, opts) {
     ctx.window = ctx; ctx.innerWidth = opts.width || 1280;
     const errors = [];
     for (const rel of SCRIPTS) {
-        if (rel === 'gallery-register.js') vm.runInContext(`(function(){ const p = sigParseFile; globalThis.__spy = { parse: 0, args: [] }; sigParseFile = function (t) { __spy.parse++; __spy.args.push(t); const m = /^([0-9]+)[dqs]/.exec(String(t)); if (m && +m[1] > 6) return { ok: false, reason: 'spy: order over the ceiling is never built' }; return p(t); }; })();`, ctx);
+        if (rel === 'gallery-register.js') vm.runInContext(`(function(){ const p = sigParseFile; globalThis.__spy = { parse: 0, args: [] }; sigParseFile = function (t) { __spy.parse++; __spy.args.push(t); const m = /^([0-9]+)[dqs]/.exec(String(t)); if (m && +m[1] > 12) return { ok: false, reason: 'spy: order over the ceiling is never built' }; return p(t); }; })();`, ctx);
         const text = files[rel] !== undefined ? files[rel] : read(rel);
         try { vm.runInContext(text, ctx, { filename: rel }); } catch (e) { errors.push(rel + ': ' + String(e.message).slice(0, 120)); }
     }
@@ -168,7 +168,7 @@ async function suite(files, log) {
     await T('gate', () => {
         const P = bootPage(files);
         for (const [text, msg] of [['99q1_4s_21a', 'Order too large'], ['399q1_4s_21a', 'Order too large'], ['20s2_6s_2', 'Order too large'], ['99q1/4* 21a', 'Order too large'], ['99q1_4s_21a.png', 'Order too large'],
-            ['7q1_4s_21a', 'Order too large'], ['9s2_6s_21a', 'Order too large'], ['12s1_6s_21a', 'Order too large'], ['12q2_4s_21a', 'Order too large'], ['10d1_3s_21a', 'Order too large'], ['9*2/6* 21a', 'Order too large'], ['9s2_6s_21a.png', 'Order too large'], ['4q1_4s_' + 'a'.repeat(505), 'Not a form name'],
+            ['13q1_4s_21a', 'Order too large'], ['12s2_6s_21a', 'Order too large'], ['10s2_6s_21a', 'Order too large'], ['13d1_3s_21a', 'Order too large'], ['13s1_6s_21a', 'Order too large'], ['13q2_4s_21a', 'Order too large'], ['13*1/6* 21a', 'Order too large'], ['12s2_6s_21a.png', 'Order too large'], ['4q1_4s_' + 'a'.repeat(505), 'Not a form name'],
             ['hello', 'Not a form name'], ['', 'Not a form name'], ['   ', 'Not a form name'], ['x'.repeat(513), 'Not a form name'], ['4q2_4s_21a' + '_21a'.repeat(200), 'Not a form name'], ['1000q1_4s_21a', 'Not a form name'], ['4q2 4s 21a', 'Not a form name']]) {
             P.R('__spy.parse = 0'); const t0 = process.hrtime.bigint(); P.search(text); const ms = Number(process.hrtime.bigint() - t0) / 1e6;
             if (/^\d+[sdq*]/.test(text) && msg === 'Order too large') check('order limit: "' + text.slice(0, 20) + '" refused in under 5 ms (' + ms.toFixed(2) + ' ms)', ms < 5, ms);
@@ -248,16 +248,18 @@ async function suite(files, log) {
         }
         {   // an order-9 entry, damaged JSON
             const Q = mk();
-            Q.storage.mem.set(KEY, JSON.stringify({ v: 1, forms: [good[0], '9s2_6s_21a', '12s1_6s_21a', good[1]] })); Q.R('__spy.parse = 0');
-            const got = Q.R('regRecentLoad()');
-            check('recently order limit: entries of order 9 and 12 are dropped without a parse, the valid ones stay', got.join() === [good[0], good[1]].join() && Q.R('__spy.parse') === 2, got.join() + ' parse ' + Q.R('__spy.parse'));
-            check('recently order limit: the display map holds only the kept entries (K10)', Q.R('_regRecentDisplay.size') === 2, Q.R('_regRecentDisplay.size'));
+            Q.storage.mem.set(KEY, JSON.stringify({ v: 1, forms: [good[0], '9s2_6s_21a', '13q1_4s_21a', '12s1_6s_21a', '12s2_6s_21a', good[1]] })); Q.R('__spy.parse = 0');
+            const t0 = process.hrtime.bigint(), got = Q.R('regRecentLoad()'), ms = Number(process.hrtime.bigint() - t0) / 1e6;
+            check('recently gate only (319d): at the start no name is parsed (0 calls); order 9 and 12 stay, over the core limit (13q1, 12s2) is dropped (' + ms.toFixed(2) + ' ms)', got.join() === [good[0], '9s2_6s_21a', '12s1_6s_21a', good[1]].join() && Q.R('__spy.parse') === 0 && ms < 5, got.join() + ' parse ' + Q.R('__spy.parse'));
+            check('recently gate only (319d): the display map is empty after a start (the list shows the file names until an entry is opened)', Q.R('_regRecentDisplay.size') === 0, Q.R('_regRecentDisplay.size'));
             Q.storage.mem.set(KEY, '{"v":1,"forms":[');
             check('recently: damaged JSON gives an empty list and keeps the page alive', Q.R('regRecentLoad().length') === 0 && Q.errors.length === 0);
         }
         {   // an order-9 name is not stored by regRecentAdd either
-            const Q = mk(); Q.R(`regRecentAdd('9s2_6s_21a', 'x')`);
-            check('recently order limit: regRecentAdd refuses order 9', Q.R('_regRecent.length') === 0 && !Q.storage.mem.has(KEY));
+            const Q = mk(); Q.R(`regRecentAdd('12s2_6s_21a', 'x'); regRecentAdd('13q1_4s_21a', 'x')`);
+            check('recently order limit: regRecentAdd refuses a name over the core limit (12s2, 13q1)', Q.R('_regRecent.length') === 0 && !Q.storage.mem.has(KEY));
+            Q.R('__spy.parse = 0'); Q.R(`regRecentAdd('9s2_6s_21a', '9*2/6* 21a')`);
+            check('recently (319d): regRecentAdd takes 9s2 (the gate, no parse)', Q.R('_regRecent.join()') === '9s2_6s_21a' && Q.R('__spy.parse') === 0);
         }
     });
     await T('recently without storage', () => {
@@ -319,6 +321,36 @@ async function suite(files, log) {
     });
 
     // 4. the hash opens a form the way the search does -----------------------------------------------------------------------------------------------------------------
+    // task 319d: order 7 to 12. Without a worker (this test DOM, file://, an old browser) a net over order 6 is never built here: a notice, no parser, the register stays where it is.
+    await T('order 7 to 12', async () => {
+        const P = bootPage(files), live = () => P.el('reg-live').textContent, wait = () => new Promise(r => setTimeout(r, 5));
+        const st0 = P.state(), tiles0 = P.tiles().length;
+        for (const text of ['9s2_6s_21a', '7q1_4s_21a', '12q1_4s_21a', '12d2/3* 21a']) {
+            P.R('__spy.parse = 0'); const t0 = process.hrtime.bigint(); P.search(text); const ms = Number(process.hrtime.bigint() - t0) / 1e6; await wait();
+            check('order 7-12 without a worker: "' + text + '" is not parsed on the main thread, the register stays on its net, the notice "Large nets need a browser with web workers." is announced (' + ms.toFixed(2) + ' ms)', P.R('__spy.parse') === 0 && JSON.stringify(P.state()) === JSON.stringify(st0) && P.tiles().length === tiles0 && live() === 'Large nets need a browser with web workers.' && ms < 5, P.R('__spy.parse') + ' ' + JSON.stringify(P.state()) + ' ' + live());
+        }
+        const oi = P.R('_regNavRefs.input');
+        oi.value = '9'; oi.fire('change'); await wait();
+        check('order 7-12 without a worker: the order field set to 9 builds nothing; state and field go back to 4, the notice is announced', P.R('regState.order') === 4 && oi.value === '4' && P.R('_REG_CACHE.has("square|9|1")') === false && live() === 'Large nets need a browser with web workers.', oi.value + ' ' + live());
+        check('order 7-12: the ceiling of the stepper is the studio\'s (gridMaxOrdnung): 12 / 12 / 12 in position 1, 12 / 12 / 9 in position 2; the field max is 12', ['triangle', 'square', 'hex'].map(s => P.R('regMaxOrder("' + s + '", 1)') + '/' + P.R('regMaxOrder("' + s + '", 2)')).join() === '12/12,12/12,12/9' && oi.getAttribute('max') === '12', oi.getAttribute('max'));
+        // with the local limit lifted (what the worker does in the browser), the view of a large net in the test DOM
+        const Q = bootPage(files); Q.R('_regSyncMax = 12; globalThis.__live = []; (function () { const a = regAnnounce; regAnnounce = function (t) { __live.push(t); return a(t); }; })()');
+        Q.search('7q1_4s_21a');
+        check('order 7-12 (local limit lifted): "7q1_4s_21a" is found and shown (net 7q1, the tile highlighted)', Q.state().order === 7 && Q.hit().length === 1 && Q.msg() === 'Found ' + Q.R('regFindForm("7q1_4s_21a").form.display'), Q.msg());
+        Q.search('12q1_4s_21a');
+        check('order 7-12 (local limit lifted): "12q1_4s_21a" is found and shown', Q.state().order === 12 && Q.state().shape === 'square' && Q.hit().length === 1, Q.msg());
+        const qi = Q.R('_regNavRefs.input'), sh = n => Q.R('_regNavRefs.shapes.' + n);
+        Q.R('regSetNet("square", 12, 2)'); await wait();
+        sh('hex').click(); await wait();
+        check('order 7-12 (clamp): square position 2 order 12 -> hexagon keeps position 2, the order is held to 9 and said once ("Order 9: the largest for the hexagon in position 2.")', Q.state().shape === 'hex' && Q.state().lage === 2 && Q.state().order === 9 && qi.value === '9' && Q.R('_regRecent.length') >= 0 && /Order 9: the largest for the hexagon in position 2\./.test(Q.R('__live.join("|")')), Q.R('__live.join("|")'));
+        Q.R('regSetNet("hex", 12, 1)'); await wait();
+        sh('hex').click(); await wait();
+        check('order 7-12 (clamp): hexagon order 12 refuses position 2 as in the studio (the reason is said), stays in position 1', Q.state().lage === 1 && Q.state().order === 12 && /Position 2 of the hexagon goes up to order 9\./.test(Q.R('__live.join("|")')));
+        qi.value = '13'; qi.fire('change');
+        check('order 7-12: 13 never reaches the state; the field goes back', Q.state().order === 12 && qi.value === '12', qi.value);
+        for (const [t, ok] of [['7q1_4s_21a', true], ['12s1_6s_21a', true], ['9s2_6s_21a', true], ['12d2_3s_21a', true], ['12s2_6s_21a', false], ['10s2_6s_21a', false], ['13q1_4s_21a', false]])
+            check('order 7-12: regGate("' + t + '") is ' + ok, P.R('regGate(' + JSON.stringify(t) + ')') === ok);
+    });
     await T('hash', () => {
         const P = bootPage(files, { hash: '#' + S.chiral });
         check('hash: loading with #<file form> opens the form (group rotation, tile focused, message)', P.R('regState.group') === 'rotation' && P.focusedFile() === orbit1(S.chiral) && /^Found /.test(P.msg()), P.msg());
@@ -326,6 +358,8 @@ async function suite(files, log) {
         check('hash: a percent-encoded display form (blanks, slash) in the hash is decoded and found', D.focusedFile() === orbit1(S.two) && D.msg() === 'Found ' + S.twoDisp, D.msg());
         const Q = bootPage(files, { hash: '#hello' });
         check('hash: an invalid hash says "Not a form name" and the page works', Q.msg() === 'Not a form name' && Q.errors.length === 0 && Q.tiles().length > 0);
+        const G2 = bootPage(files, { hash: '#12s2_6s_21a' });
+        check('hash: #12s2_6s_21a (hexagon position 2 ends at 9) says "Order too large", sigParseFile is never called', G2.msg() === 'Order too large' && G2.R('__spy.parse') === 0, G2.msg());
         const G = bootPage(files, { hash: '#99q1_4s_21a' });
         check('hash: a hash over the gate says "Order too large", sigParseFile is never called', G.msg() === 'Order too large' && G.R('__spy.parse') === 0);
         const B = bootPage(files, { hash: '#%E0%A4%A' });
@@ -512,13 +546,13 @@ async function suite(files, log) {
         check('nav: a second click on the active shape switches to position 2 (class lage-2, name "position 2. Click again: position 1")', P.R('regState.lage') === 2 && cls(sh('hex')).includes('lage-2') && sh('hex').getAttribute('aria-label') === 'Hexagon, position 2. Click again: position 1', sh('hex').getAttribute('aria-label'));
         sh('hex').click();
         check('nav: and a third click back to position 1 (no lage-2)', P.R('regState.lage') === 1 && !cls(sh('hex')).includes('lage-2'));
-        check('nav: the ceiling of the stepper is the studio\'s (gridMaxOrdnung) and at most 6: hexagon position 2 goes to 9 in the studio, 6 here', P.R('gridMaxOrdnung("hex", 2)') === 9 && P.R('regMaxOrder("hex", 2)') === 6 && P.R('regMaxOrder("square", 1)') === 6 && P.R('REG_ORDER_MAX') === 6);
+        check('nav: the ceiling of the stepper is the studio\'s (gridMaxOrdnung), no cap of its own (319d): hexagon position 2 goes to 9, square to 12', P.R('gridMaxOrdnung("hex", 2)') === 9 && P.R('regMaxOrder("hex", 2)') === 9 && P.R('regMaxOrder("square", 1)') === 12 && P.R('typeof REG_ORDER_MAX') === 'undefined');
         const oi = nav.input;
-        check('nav: the order field (id reg-order-input, number, min 1, max 6) shows the state and its aria-label is "Order"', oi.id === 'reg-order-input' && oi.value === String(P.R('regState.order')) && oi.getAttribute('max') === '6' && oi.getAttribute('aria-label') === 'Order');
+        check('nav: the order field (id reg-order-input, number, min 1, max 12 for the hexagon in position 1) shows the state and its aria-label is "Order"', oi.id === 'reg-order-input' && oi.value === String(P.R('regState.order')) && oi.getAttribute('max') === '12' && oi.getAttribute('aria-label') === 'Order', oi.getAttribute('max'));
         oi.value = '3'; oi.fire('change'); await tick();
         check('nav: a changed field sets the order (net 3, one announcement of count and page)', P.R('regState.order') === 3 && P.R('regState.page') === 0 && log.length === 1 && /^\d+ forms?, page \d+ of \d+$/.test(log[0]), log.join(' | '));
-        oi.value = '9'; oi.fire('change');
-        check('nav: a value outside 1..6 never reaches the state; the field goes back', P.R('regState.order') === 3 && oi.value === '3', oi.value);
+        oi.value = '13'; oi.fire('change');
+        check('nav: a value outside 1..12 never reaches the state; the field goes back', P.R('regState.order') === 3 && oi.value === '3', oi.value);
         const mir = nav.mir, rot = nav.rot;
         check('nav: the symmetry pair #btn-sym-rotation / #btn-sym-mirror, both pressed at the start (main group)', rot.id === 'btn-sym-rotation' && mir.id === 'btn-sym-mirror' && rot.getAttribute('aria-pressed') === 'true' && mir.getAttribute('aria-pressed') === 'true' && P.R('regState.group') === 'main');
         mir.click();
@@ -674,10 +708,14 @@ let failures = real.length;
 
 console.log('\n== sabotage: each class must turn the suite red ==');
 const SAB = [
-    ['gate: sigParseFile reached without the gate', [['gallery-register.js', "    if (!regGate(text)) return { ok: false, msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };\n", ''], ['gallery-register.js', "    if (!regGate(text)) return { ok: false, reason: 'gate' };   // REG_GATE\n", '']], /gate:/],
-    ['message of the gate swapped', [['gallery-register.js', 'return { ok: false, msg: REG_MSG.tooLarge };   // REG_ORDER', 'return { ok: false, msg: REG_MSG.notForm };   // REG_ORDER']], /gate:/],
-    ['order limit removed (Order too large expected for 7 and 12)', [['gallery-register.js', 'if (hm && +hm[1] > REG_ORDER_MAX) return { ok: false, msg: REG_MSG.tooLarge };', '']], /order limit:|gate: "(7q1|9s2|12s1|12q2|10d1|9\*2)/],
-    ['length check of a stored entry removed', [['gallery-register.js', 'f.length > REG_INPUT_MAX || ', '']], /recently length:/],
+    ['gate: sigParseFile reached without the gate', [['gallery-register.js', "if (!regGate(text)) return { ok: false, msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };   // REG_ORDER: the limit of the core (gridMaxOrdnung / LAGE2_MAX), before the parser", ''], ['gallery-register.js', "    if (!regGate(text)) return { ok: false, reason: 'gate' };   // REG_GATE\n", '']], /gate:/],
+    ['message of the gate swapped', [['gallery-register.js', 'msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };   // REG_ORDER', 'msg: REG_MSG.notForm };   // REG_ORDER']], /gate:/],
+    ['order limit of the core removed (Order too large expected for 13 and 12s2)', [['gallery-register.js', 'ordnung: +m[1], lage: +m[3] }, { enforceMax: true })', 'ordnung: +m[1], lage: +m[3] }, { beyondCeiling: true })']], /order limit:|gate: "(13q1|12s2|10s2|13d1|13s1|13q2|13\*1)|hash: #12s2|order 7-12: regGate/],
+    ['319d: the old cap of 6 back in the stepper', [['gallery-register.js', 'return Math.max(1, core || 1);', 'return Math.max(1, Math.min(6, core || 1));']], /order 7-12|nav: the ceiling|nav: the order field/],
+    ['319d: a large net built on the main thread without a worker', [['gallery-register.js', "    if (_regOrderOfCall(op, args) > _regSyncMax) { cb({ tooBig: true }); return; }   // REG_SYNC_GUARD: never built on the main thread\n", '']], /order 7-12 without a worker/],
+    ['319d: recently checks every name fully at the start again', [['gallery-register.js', 'if (regRecentGate(f)) out.push(f);', '{ const r = regLookup(f); if (r.ok && r.form.file === f) { out.push(f); _regRecentDisplay.set(f, r.form.display); } }']], /recently gate only/],
+    ['319d: the clamp of the order is not said', [['gallery-register.js', "_regNotify('Order ' + max + ': the largest for the '", "(() => {})('Order ' + max + ': the largest for the '"]], /order 7-12 \(clamp\)/],
+    ['length check of a stored entry removed', [['gallery-register.js', 'f.length > REG_INPUT_MAX || ', ''], ['gallery-register.js', 'f.length <= REG_INPUT_MAX && regGate(f)', 'regGate(f)']], /recently length:/],
     ['raw length check of the stored text removed', [['gallery-register.js', 'if (typeof raw !== \'string\' || raw.length > REG_RAW_MAX) return out;', 'if (typeof raw !== \'string\') return out;']], /recently raw:/],
     ['duplicate check removed', [['gallery-register.js', 'if (seen.has(k)) return { ok: false, msg: REG_MSG.twice };', '']], /duplicates:/],
     ['token check removed', [['gallery-register.js', "if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };", '']], /gate: "4q1_4s_aaa/],
@@ -687,15 +725,15 @@ const SAB = [
     ['path in front of the file name not cut off', [['gallery-register.js', "if (!/\\s/.test(t)) t = t.replace(/^.*[\\\\/]/, '');", '']], /search: with a (Windows path|folder path)/],
     ['display form read with the parser of the display (hand of the tokens lost: rotation tokens as they are)', [['gallery-register.js', "const rot = toks.map(t => t.replace(/[A-N]/g, '').replace(/_/g, 'u'));", 'const rot = toks;']], /search: (display form, rotation|display form with 2 orbits|[0-9]+ forms)/],
     ['recently keeps 13', [['gallery-register.js', 'REG_RECENT_MAX = 12', 'REG_RECENT_MAX = 13']], /recently: at most 12/],
-    ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    return r;", "regRecentAdd(String(raw), r.form.display);\n    return r;"]], /recently: only the file name|search: with \.png/],
+    ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    });", "regRecentAdd(String(raw), r.form.display);\n    });"]], /recently: only the file name|search: with \.png/],
     ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
     ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
     ['bar placed by the last selected tile only (not found on this page: top of the list)', [['gallery-register.js', "for (let i = _regSel.length - 1; i >= 0 && !tile; i--) tile = _regTileOf(_regSel[i].file);", "tile = _regSel.length ? _regTileOf(_regSel[_regSel.length - 1].file) : null;"]], /combine: back on the first page/],
     ['Combine allows 5', [['gallery-register.js', 'const REG_SEL_MAX = 4;', 'const REG_SEL_MAX = 5;']], /combine: a 5th tile/],
-    ['Combine ignores the hand (h always +1)', [['gallery-register.js', "_regSel.push({ file: file, key: l.key, h: l.h });", "_regSel.push({ file: file, key: l.key, h: 1 });"]], /combine \(rotation only\)/],
+    ['Combine ignores the hand (h always +1)', [['gallery-register.js', "_regSel.push({ file: file, key: Object.assign({}, e.key), h: e.h });", "_regSel.push({ file: file, key: Object.assign({}, e.key), h: 1 });"]], /combine \(rotation only\)/],
     ['search does not fill the selection', [['gallery-register.js', "const fill = files.length >= 2 && files.length <= REG_SEL_MAX;", "const fill = false;"]], /search: a form of (2|3) orbits|search: a rotation form of 2/],
-    ['search: no message for more than 4 orbits', [['gallery-register.js', "(o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), r.alt", "'', r.alt"]], /search: more than 4/],
-    ['recently records every state of the selection', [['gallery-register.js', "if (opened && _regSel.length === 1) regRecentAdd", "if (opened) regRecentAdd"]], /combine: only the first tile/],
+    ['search: no message for more than 4 orbits', [['gallery-register.js', "(o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), !alt && r.alt", "'', !alt && r.alt"]], /search: more than 4/],
+    ['recently records every state of the selection', [['gallery-register.js', "if (opened && n === 1) regRecentAdd", "if (opened) regRecentAdd"]], /combine: only the first tile/],
     ['Esc does not close the bar', [['gallery-register.js', "if (e.key === 'Escape' && _regSel.length)", "if (e.key === 'Escape_' && _regSel.length)"]], /keyboard: Esc/],
     ['focus not given back after Esc', [['gallery-register.js', "if (refocus && _regLastTile) {", "if (false) {"]], /keyboard: Esc|keyboard: the Close/],
     ['focus lost after a redraw', [['gallery-register.js', "if (focusFile) { const t = _regTileOf(focusFile);", "if (false) { const t = _regTileOf(focusFile);"]], /keyboard: after a redraw/],
@@ -706,7 +744,7 @@ const SAB = [
     ['bar picture ids collide with the list', [['gallery-register.js', "form.kind === 'rotation', undefined, 'rb');", "form.kind === 'rotation', undefined);"]], /bar: the symbol ids/],
     ['selection survives a change of net', [['gallery-register.js', "if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }", "_regSelNet = regSelNetKey();"]], /selection: a change of net/],
     ['a second aria-live area again', [['gallery.html', '<span id="reg-count"></span>', '<span id="reg-count" aria-live="polite"></span>']], /announce: exactly one aria-live/],
-    ['no message when the bar opens', [['gallery-register.js', "if (wasEmpty && _regSel.length) {", "if (false) {"]], /announce: opening the bar/],
+    ['no message when the bar opens', [['gallery-register.js', "const opening = wasEmpty && _regSel.length;", "const opening = false;"]], /announce: opening the bar/],
     ['old hit mark colour back', [['gallery.html', 'box-shadow: inset 0 0 0 3px #b36b00;', 'box-shadow: inset 0 0 0 3px #f5a800;']], /contrast: the hit mark on its background/],
     ['the search also announces the count', [['gallery-register.js', "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);", "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null); regAnnounceCount();"]], /announce: a search says exactly/],
     ['315: the bar note text removed', [['gallery-register.js', "note.textContent = text; note.hidden = false;", "note.hidden = false;"]], /315: a 5th tile: the text/],
@@ -714,7 +752,7 @@ const SAB = [
     ['315: the note is not scrolled into view', [['gallery-register.js', "if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });", '']], /315: the note is scrolled into view/],
     ['315: link without target=_blank', [['gallery-register.js', "a.setAttribute('target', '_blank'); ", ""]], /studio: a main-group form has the link/],
     ['315: link without rel=noopener', [['gallery-register.js', "a.setAttribute('rel', 'noopener'); ", ""]], /studio: a rotation form has the link/],
-    ['315: page field without the upper clamp (in the field and in the render)', [['gallery-register.js', "Math.min(n, Math.max(1, v)) - 1", "Math.max(1, v) - 1"], ['gallery-register.js', "regState.page = Math.min(regState.page, Math.max(0, pages.length - 1));", ""]], /315: 999 is held/],
+    ['315: page field without the upper clamp (in the field and in the render)', [['gallery-register.js', "Math.min(n, Math.max(1, v)) - 1", "Math.max(1, v) - 1"], ['gallery-register.js', "page = Math.min(page, Math.max(0, pages.length - 1));", ""]], /315: 999 is held/],
     ['315: page field without the lower clamp', [['gallery-register.js', "Math.min(n, Math.max(1, v)) - 1", "Math.min(n, v) - 1"]], /315: 0 is held|315: a negative/],
     ['315: page field takes a decimal as it is (rounded up)', [['gallery-register.js', "Math.floor(Number(t))", "Math.ceil(Number(t))"]], /315: 2\.7 is rounded DOWN/],
     ['315: an invalid entry jumps to page 1', [['gallery-register.js', ": regState.page;\n    if (target === regState.page)", ": 0;\n    if (target === regState.page)"]], /315: "abc" goes back|315: an empty field/],

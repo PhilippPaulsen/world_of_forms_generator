@@ -72,10 +72,14 @@ function _regLengths(table) {
     return out;
 }
 
-function _regBuild(grid) {
-    const ck = _regGridKey(grid);
-    if (_REG_CACHE.has(ck)) return _REG_CACHE.get(ck);
-    const table = getLineKeyTable(grid), lens = _regLengths(table), main = [], rot = [];
+// Task 319d: the build of one net in steps (a generator), so the worker can give the browser back between them; _regBuild runs it to the end at once.
+// The two monolithic steps are core calls (getLineKeyTable and, inside the first sigFormFromRotationLines, the rotation table of core/signature.js): they cannot be split without core/.
+const REG_BUILD_CHUNK = 50;   // table entries per step
+function* _regBuildSteps(grid) {
+    const table = getLineKeyTable(grid);
+    yield 'table';
+    const lens = _regLengths(table), main = [], rot = [];
+    let n = 0;
     for (const e of table.entries) {
         const length = lens.get(e.token), family = { z1: e.key.z1, z2: e.key.z2 }, achiral = !!e.spiegelgleich;
         const mf = sigFormFromKeys(grid, [e.key]);
@@ -87,15 +91,57 @@ function _regBuild(grid) {
             const mirror = sigMirrorForm(rf);
             rot.push({ file: rf.file, display: rf.display, key: Object.assign({}, e.key), h: h, family, achiral, partner: mirror ? mirror.file : null, length });   // REG_H
         }
+        if (++n % REG_BUILD_CHUNK === 0) yield 'forms';
     }
     const fams = new Map(), regFamKeep = () => true;   // REG_FAM_KEEP
     const fam = (z1, z2) => { const k = z1 + ',' + z2; if (!fams.has(k)) fams.set(k, { z1, z2, main: [], drehlinge: [], spiegelinge: [] }); return fams.get(k); };
     for (const m of main) fam(m.family.z1, m.family.z2).main.push(m);
     for (const r of rot) fam(r.family.z1, r.family.z2)[r.h >= 0 ? 'drehlinge' : 'spiegelinge'].push(r);
     const families = [...fams.values()].sort((a, b) => a.z1 - b.z1 || a.z2 - b.z2).filter(regFamKeep);
-    const res = { main, rot, families };
-    _REG_CACHE.set(ck, res);
-    return res;
+    return { main, rot, families };
+}
+function _regBuildStore(ck, res) { _REG_CACHE.set(ck, res); _regCacheTouch(ck); return res; }
+function _regBuild(grid) {
+    const ck = _regGridKey(grid);
+    if (_REG_CACHE.has(ck)) { _regCacheTouch(ck); return _REG_CACHE.get(ck); }
+    const it = _regBuildSteps(grid);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return _regBuildStore(ck, r.value);
+}
+
+// ---- task 319d: the bounded cache. At most REG_CACHE_NETS nets (most recently used); the net in use always stays. Measured in the worker (Chrome, CDP heap after GC):
+// the four largest nets together (9*2, 8*2, 12*1, 11*1) about 92 MB, 9*2 alone about 45 MB, so a limit by count is enough (Berichte-Truchet/319d-ordnung-12.md).
+// Evicting a net also drops its entries from the caches of the core that grow per net (core/orbits.js _LK_CACHE, _GN_CACHE; core/signature.js _SIG_ROT): only through these
+// existing global Maps, core/ itself is not changed. Their key is "shape|ordnung|lage" as _regGridKey (the register never uses the legacy c = 1 marker); the test pins names and keys.
+const REG_CACHE_NETS = 4;
+const _regLru = [];                 // net keys, the most recent last
+function _regCoreCaches() {   // REG_CORE_CACHES
+    const out = {};
+    if (typeof _LK_CACHE !== 'undefined' && _LK_CACHE instanceof Map) out.lk = _LK_CACHE;
+    if (typeof _GN_CACHE !== 'undefined' && _GN_CACHE instanceof Map) out.gn = _GN_CACHE;
+    if (typeof _SIG_ROT !== 'undefined' && _SIG_ROT instanceof Map) out.sigRot = _SIG_ROT;
+    return out;
+}
+function _regNetForms(k) { const r = _REG_CACHE.get(k); return r ? r.main.length : 0; }
+function _regEvict(k) {
+    const i = _regLru.indexOf(k);
+    if (i >= 0) _regLru.splice(i, 1);
+    _REG_CACHE.delete(k);
+    if (typeof _REG_NETS !== 'undefined') _REG_NETS.delete(k);
+    const core = _regCoreCaches();
+    for (const n in core) core[n].delete(k);   // REG_EVICT_CORE
+}
+function _regCacheTouch(k) {
+    const i = _regLru.indexOf(k);
+    if (i >= 0) _regLru.splice(i, 1);
+    _regLru.push(k);
+    while (_regLru.length > REG_CACHE_NETS) _regEvict(_regLru[0]);   // REG_EVICT
+}
+// the nets the caches hold now (the test: never more than the limit, in the register and in the core)
+function regCacheStats() {
+    const core = _regCoreCaches(), size = n => core[n] ? core[n].size : -1;
+    return { lru: _regLru.slice(), reg: _REG_CACHE.size, nets: typeof _REG_NETS !== 'undefined' ? _REG_NETS.size : 0, lk: size('lk'), gn: size('gn'), sigRot: size('sigRot'), forms: _regLru.reduce((n, x) => n + _regNetForms(x), 0) };
 }
 
 function regMainForms(grid) { return _regBuild(grid).main; }
@@ -111,7 +157,7 @@ function regFamilies(grid) { return _regBuild(grid).families; }
 // =====================================================================================================================================================================
 
 const REG_SHAPES = [['triangle', 'Triangle'], ['square', 'Square'], ['hex', 'Hexagon']];   // the order of the studio's shape buttons
-const REG_ORDERS = [1, 2, 3, 4, 5, 6];
+const REG_ORDERS = [1, 2, 3, 4, 5, 6];   // the 36 nets of regNetSpecs (the fixed set of the tests); since task 319d the register shows every order up to gridMaxOrdnung (12 / 12 / 12, position 2: 12 / 12 / 9)
 const REG_LAGEN = [1, 2];
 const REG_TILE_SIZE_FACTOR = 1.3;     // = CATALOG_SHAPE_SIZE_FACTOR of gallery-render.js: the same mesh size as the catalog thumbnails
 const REG_TILE_CANVAS = 300;          // = CATALOG_CANVAS_SIZE
@@ -145,13 +191,15 @@ function regPageSizeForWidth(w, size) {
 }
 function regPageSize() { return regPageSizeForWidth(typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : 1280); }
 
-function _regNet(spec) {   // built once per net, on demand
+function _regNet(spec) {   // built once per net, on demand: the nodes of the tiles only (task 319d: no line-key table here, the tiles carry their pairs)
     const k = _regGridKey(spec);
-    if (_REG_NETS.has(k)) return _REG_NETS.get(k);
-    const v = validateGridSpec(spec, { enforceMax: true });
-    if (!v.ok) throw new Error('register: ' + v.error);
-    const net = { spec: spec, grid: buildGrid(spec, { sizeFactor: REG_TILE_SIZE_FACTOR, canvasW: REG_TILE_CANVAS, canvasH: REG_TILE_CANVAS }), table: getLineKeyTable(spec) };
-    _REG_NETS.set(k, net);
+    if (!_REG_NETS.has(k)) {
+        const v = validateGridSpec(spec, { enforceMax: true });
+        if (!v.ok) throw new Error('register: ' + v.error);
+        _REG_NETS.set(k, { spec: spec, grid: buildGrid(spec, { sizeFactor: REG_TILE_SIZE_FACTOR, canvasW: REG_TILE_CANVAS, canvasH: REG_TILE_CANVAS }) });
+    }
+    const net = _REG_NETS.get(k);
+    _regCacheTouch(k);
     return net;
 }
 
@@ -196,11 +244,16 @@ function _regNum(v) { const r = Math.round(v * 100) / 100; return String(Object.
 function _regRound(d) { return String(d).replace(/-?\d+\.\d+/g, m => _regNum(+m)); }
 
 // the connections (node id pairs) of an entry: a main form = the representative pair of its line key; a rotation form = the pairs of sigParseFile (they carry the hand)
-function _regConnections(net, entry, rotation) {
-    if (!rotation && !entry.multi) return [pairForLineKey(net.table, entry.key)];
+function _regConns(spec, entry, rotation) {
+    if (!rotation && !entry.multi) return [pairForLineKey(getLineKeyTable(spec), entry.key)];
     const r = sigParseFile(entry.file);
     if (!r.ok || !Array.isArray(r.connections) || r.connections.length === 0) throw new Error('register: no pairs for ' + entry.file);
     return r.connections;
+}
+// task 319d: an entry of a page (regViewPage) or the bar (regSelPlain) carries its pairs (conns), computed where the tables are (the worker); without them they are computed here
+function _regConnections(net, entry, rotation) {
+    if (Array.isArray(entry.conns) && entry.conns.length) return entry.conns;
+    return _regConns(net.spec, entry, rotation);
 }
 
 // One tile as an SVG string: ONE mesh as a <symbol> (drawShapeCell, collected as path data), then <use> per copy (9 / 18 / 7). Lines only, no fill.
@@ -251,6 +304,55 @@ function regPaginate(fams, size) {
     return pages;
 }
 
+// ---- task 319d: what the view asks for, as plain data (the same functions answer in the worker and, without it, here) -----------------------------------------------
+// regViewPage(req) -> one page: { key, spec, group, total, pageCount, page, anchor, reset, families: [{ z1, z2, main | dreh + spiegel: [entry + conns] }] }
+//   req = { spec, group, mirrorEqual, lengths, size (tiles per page), page, anchor, focus (file names of a found form: the filters that hide one are reset, the page of the first) }
+function _regHas(fams, f) { return fams.some(x => (x.main || x.dreh.concat(x.spiegel)).some(e => e.file === f)); }
+function _regEntryDto(spec, e, rotation) { return { file: e.file, display: e.display, key: Object.assign({}, e.key), h: e.h, achiral: e.achiral, length: e.length, conns: _regConns(spec, e, rotation) }; }
+function regViewPage(req) {
+    const spec = regNetSpec(req.spec.shape, req.spec.ordnung, req.spec.lage);
+    const st = { group: req.group === 'rotation' ? 'rotation' : 'main', mirrorEqual: !!req.mirrorEqual, lengths: Array.isArray(req.lengths) ? req.lengths.slice() : [] };
+    const focus = Array.isArray(req.focus) && req.focus.length ? req.focus : null;
+    let reset = false;
+    if (focus && !focus.every(f => _regHas(regViewFamilies(spec, st), f))) { st.mirrorEqual = false; st.lengths = []; reset = true; }
+    const fams = regViewFamilies(spec, st), pages = regPaginate(fams, req.size);
+    let page = Math.max(0, req.page | 0);
+    if (focus) page = Math.max(0, pages.findIndex(p => _regHas(p, focus[0])));
+    else if (req.anchor) { const ix = pages.findIndex(p => p.some(f => f.z1 === req.anchor.z1 && f.z2 === req.anchor.z2)); if (ix >= 0) page = ix; }
+    page = Math.min(page, Math.max(0, pages.length - 1));
+    const cur = pages[page] || [], rotation = st.group === 'rotation', dto = e => _regEntryDto(spec, e, rotation);
+    return {
+        key: _regGridKey(spec), spec: spec, group: st.group, total: regCountForms(fams), pageCount: pages.length, page: page, reset: reset,
+        anchor: cur.length ? { z1: cur[0].z1, z2: cur[0].z2 } : null,
+        families: cur.map(f => f.main ? { z1: f.z1, z2: f.z2, main: f.main.map(dto) } : { z1: f.z1, z2: f.z2, dreh: f.dreh.map(dto), spiegel: f.spiegel.map(dto) }),
+    };
+}
+// a form as plain data (it crosses the worker border): what the view reads of it
+function _regFormDto(form) {
+    if (!form) return null;
+    const g = form.grid;
+    return { file: form.file, display: form.display, kind: form.kind, grid: { shape: g.shape, ordnung: g.ordnung, lage: g.lage }, lines: form.lines.map(l => ({ key: Object.assign({}, l.key), h: l.h })), tokens: Array.isArray(form.tokens) ? form.tokens.slice() : form.tokens };
+}
+// regFindForm as plain data: { ok: false, msg } | { ok: true, form, alt, files (the single-orbit file names, regOrbitFiles) }
+function regFindPlain(raw) {
+    const r = regFindForm(raw);
+    if (!r || !r.ok) return { ok: false, msg: r ? r.msg : REG_MSG.notForm };
+    return { ok: true, form: _regFormDto(r.form), alt: _regFormDto(r.alt), files: regOrbitFiles(r.form) };
+}
+// the form of a selection [{ key, h }] in a net and group (the name only from the public functions, and it must read back to itself), with the pairs of its tile; null when none
+function regSelPlain(spec, group, sel) {
+    if (!spec || !Array.isArray(sel) || !sel.length) return null;
+    const g = regNetSpec(spec.shape, spec.ordnung, spec.lage);
+    _regCacheTouch(_regGridKey(g));
+    const form = group === 'rotation' ? sigFormFromRotationLines(g, sel.map(o => ({ key: o.key, h: o.h }))) : sigFormFromKeys(g, sel.map(o => o.key));
+    if (!form) return null;
+    const back = sigParseFile(form.file);
+    if (!(back.ok && back.form.file === form.file)) return null;
+    const out = _regFormDto(form);
+    out.conns = back.connections;
+    return out;
+}
+
 // ---- the DOM ------------------------------------------------------------------------------------------------------------------------------------------------------
 function _regEl(id) { return document.getElementById(id); }
 // task 311: the ONE live region of the register (#reg-live, visually hidden). Count and page, messages and the bar all speak through it;
@@ -273,12 +375,16 @@ function regAnnounceCountLater() {
     _regAnnTimer = setTimeout(() => { _regAnnTimer = null; if (_regHolding > 0) { _regAnnPending = true; return; } regAnnounceCount(); }, REG_ANN_REST_MS);
 }
 function _regHoldEnd() { if (_regHolding > 0) _regHolding--; if (_regHolding === 0 && _regAnnPending) { _regAnnPending = false; regAnnounceCountLater(); } }
+let _regAnnOnDraw = false, _regAnnSkip = false, _regRendering = false;   // task 319d: the count is spoken when the page that was asked for is drawn (with the worker that is later than the click)
 function regAnnounceCount() {   // after a filter click or a page change only (not at the start, not after a search)
     if (_regAnnTimer !== null) { clearTimeout(_regAnnTimer); _regAnnTimer = null; }
     _regAnnPending = false;
-    const spec = regNetSpec(regState.shape, regState.order, regState.lage);
-    const fams = regViewFamilies(spec, regState), total = regCountForms(fams), pages = regPaginate(fams, regPageSize());
-    regAnnounce(total + (total === 1 ? ' form' : ' forms') + ', page ' + (pages.length ? regState.page + 1 : 0) + ' of ' + pages.length);
+    if (_regAnnSkip) { _regAnnSkip = false; return; }
+    if (_regViewWaiting !== null) { _regAnnOnDraw = true; return; }
+    _regAnnOnDraw = false;
+    const v = _regShown;
+    if (!v) return;
+    regAnnounce(v.total + (v.total === 1 ? ' form' : ' forms') + ', page ' + (v.pageCount ? v.page + 1 : 0) + ' of ' + v.pageCount);
 }
 function _regPressed(btn, on) {   // aria-pressed, and the class .active of the studio's .icon-btn (task 319c: the filter toggles are filled when pressed, as the studio's toggles)
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -294,9 +400,9 @@ function _regButton(text, attrs) {
 
 // ---- task 319b: the net choice in the studio's form row (shape buttons, order stepper, symmetry pair) and the search icon -------------------------------------------
 // Built from UI_ICONS (ui-icons.js) with the classes of style.css: .shape-icon-btn.icon-btn (+ .active, .lage-2), .stepper, .nav-cluster. State stays in regState; every control calls regSetState.
-function regMaxOrder(shape, lage) {   // the limit of the order stepper: the register's own cap, and the studio's ceiling of the lage (core/forms.js gridMaxOrdnung: lage 2 of the hexagon: 9)
-    const core = typeof gridMaxOrdnung === 'function' ? gridMaxOrdnung(shape, lage === 2 ? 2 : 1) : REG_ORDER_MAX;
-    return Math.max(1, Math.min(REG_ORDER_MAX, core || REG_ORDER_MAX));
+function regMaxOrder(shape, lage) {   // the limit of the order stepper: the studio's ceiling (core/forms.js gridMaxOrdnung: 12 / 12 / 12, position 2 of the hexagon: 9); task 319d: no cap of its own
+    const core = typeof gridMaxOrdnung === 'function' ? gridMaxOrdnung(shape, lage === 2 ? 2 : 1) : 1;
+    return Math.max(1, core || 1);
 }
 const REG_ORDER_MIN_MSG = 'The smallest order is 1.';
 function _regIcon(name) { return typeof UI_ICONS === 'object' && UI_ICONS && UI_ICONS[name] ? UI_ICONS[name] : ''; }
@@ -307,8 +413,8 @@ function _regNavButton(cls, icon, name) {
     return b;
 }
 // a message that is shown as a notice and, from there, read out by #reg-live (see _regWatchNotices); without ui.js it is announced directly
-function _regNotify(text) {
-    if (typeof UI === 'object' && UI && typeof UI.notify === 'function' && _regEl('ui-notices')) UI.notify(text, { key: 'reg-note' });
+function _regNotify(text, opts) {
+    if (typeof UI === 'object' && UI && typeof UI.notify === 'function' && _regEl('ui-notices')) UI.notify(text, opts || { key: 'reg-note' });
     else regAnnounce(text);
 }
 // ONE live region (task 311): the notices of ui.js (stepper limits, the rotation note) have no aria-live of their own; each new notice is spoken through #reg-live.
@@ -318,6 +424,23 @@ function _regWatchNotices() {
     new MutationObserver(list => { for (const r of list) for (const n of r.addedNodes || []) { const t = n && n.textContent; if (t) regAnnounce(String(t).trim()); } }).observe(host, { childList: true });
 }
 let _regNavRefs = null;   // { shapes: { shape: button }, input, api (UI.stepper), rot, mir }
+// task 319d: the order stepper shows every step at once; the net is built after the release of a held chevron, or after 250 ms of rest (keys, the step of a chevron by keyboard);
+// a typed number (a real change event) and a single click build at once, and once.
+let _regOrderHold = 0, _regOrderWanted = null, _regOrderTimer = null;
+function _regOrderCommit() {
+    if (_regOrderTimer !== null) { clearTimeout(_regOrderTimer); _regOrderTimer = null; }
+    const v = _regOrderWanted;
+    _regOrderWanted = null;
+    if (v !== null && v !== regState.order) regSetState('order', v);
+}
+function _regOrderWant(v, stepped) {
+    _regOrderWanted = v;
+    if (_regOrderTimer !== null) { clearTimeout(_regOrderTimer); _regOrderTimer = null; }
+    if (!stepped) { _regOrderCommit(); return; }
+    if (_regOrderHold > 0) return;   // REG_ORDER_HOLD: built at the release
+    _regOrderTimer = setTimeout(_regOrderCommit, REG_ANN_REST_MS);
+}
+function _regOrderRelease() { if (_regOrderHold > 0) _regOrderHold--; if (_regOrderHold === 0 && _regOrderWanted !== null) _regOrderCommit(); }
 function regShapeClick(shape) {
     if (regState.shape !== shape) { regSetState('shape', shape); return; }
     const to = regState.lage === 2 ? 1 : 2;   // the second click on the active shape: position 1 <-> 2, as in the studio (sketch.js toggleBaseLage)
@@ -338,17 +461,22 @@ function _regBuildNav() {
     // the order stepper: the structure of #nav-node-stepper (icon, number field, two chevrons); UI.stepper (ui.js) drives it when the page has it
     const ico = document.createElement('span'); ico.className = 'reg-ico-wrap'; ico.innerHTML = _regIcon('order'); stepHost.appendChild(ico);
     const input = document.createElement('input');
-    input.type = 'number'; input.id = 'reg-order-input'; input.setAttribute('id', 'reg-order-input'); input.setAttribute('min', '1'); input.setAttribute('max', String(REG_ORDER_MAX)); input.setAttribute('inputmode', 'none');
+    input.type = 'number'; input.id = 'reg-order-input'; input.setAttribute('id', 'reg-order-input'); input.setAttribute('min', '1'); input.setAttribute('max', String(regMaxOrder(regState.shape, regState.lage))); input.setAttribute('inputmode', 'none');
     input.value = String(regState.order); _regName(input, 'Order'); input.removeAttribute && input.removeAttribute('title');
     stepHost.appendChild(input); refs.input = input;
     const chev = document.createElement('div'); chev.className = 'stepper-chevrons';
     const up = _regNavButton('stepper-btn', 'chevronUp', 'Order higher'), down = _regNavButton('stepper-btn', 'chevronDown', 'Order lower');
     up.setAttribute('data-dir', '1'); down.setAttribute('data-dir', '-1');
     chev.appendChild(up); chev.appendChild(down); stepHost.appendChild(chev);
-    input.addEventListener('change', () => {
+    for (const b of [up, down]) {   // task 319d: a pressed chevron (before UI.stepper's own listener, so the step of the press is already "held") builds nothing until it is released
+        let down1 = false;
+        b.addEventListener('pointerdown', () => { if (!down1) { down1 = true; _regOrderHold++; } });
+        for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'contextmenu']) b.addEventListener(t, () => { if (down1) { down1 = false; _regOrderRelease(); } });
+    }
+    input.addEventListener('change', ev => {
         const v = parseInt(input.value, 10), max = regMaxOrder(regState.shape, regState.lage);
-        if (isNaN(v) || v < 1 || v > max) { input.value = String(regState.order); return; }
-        if (v !== regState.order) regSetState('order', v);
+        if (isNaN(v) || v < 1 || v > max) { input.value = String(_regOrderWanted !== null ? _regOrderWanted : regState.order); return; }
+        _regOrderWant(v, !!ev && ev.isTrusted === false);
     });
     if (typeof UI === 'object' && UI && typeof UI.stepper === 'function') {
         refs.api = UI.stepper(stepHost, {
@@ -381,7 +509,7 @@ function _regSyncNav() {
         _regName(b, text);
     }
     const max = regMaxOrder(regState.shape, regState.lage);
-    if (r.input) { r.input.setAttribute('max', String(max)); if (String(r.input.value) !== String(regState.order)) r.input.value = String(regState.order); }
+    if (r.input) { r.input.setAttribute('max', String(max)); if (_regOrderWanted === null && String(r.input.value) !== String(regState.order)) r.input.value = String(regState.order); }
     if (r.api) r.api.refresh();
     _regPressed(r.rot, true);
     const main = regState.group === 'main';
@@ -464,15 +592,17 @@ function regSetState(key, val) {
     if (key === 'order') val = +val;
     if (key === 'lage') val = +val === 2 ? 2 : 1;
     regState[key] = val;
-    if (key === 'shape' || key === 'lage') regState.order = Math.min(regState.order, regMaxOrder(regState.shape, regState.lage));   // the order stays inside the ceiling of the new net (never reached while the cap is 6)
+    if (key === 'shape' || key === 'lage') {   // the order stays inside the ceiling of the new net (position 2 of the hexagon: 9); said through the notices (#reg-live), no new live region
+        const max = regMaxOrder(regState.shape, regState.lage);
+        if (regState.order > max) { regState.order = max; _regOrderWanted = null; _regNotify('Order ' + max + ': the largest for the ' + regShapeWord(regState.shape).toLowerCase() + ' in position ' + regState.lage + '.'); }
+    }
     regRender(); regAnnounceCount();
 }
 function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); regAnnounceCount(); }
 // task 315: the page field. Enter or leaving the field jumps; a number is rounded DOWN and held to 1..N; empty or not a number goes back to the current page.
 // Nothing happens (no render, no announcement) when the page does not change, so Enter followed by the change event speaks once.
 function regCommitPage(raw, later) {   // later: the step of a chevron (held or clicked): the page changes at once, the announcement waits for 250 ms of rest
-    const spec = regNetSpec(regState.shape, regState.order, regState.lage);
-    const n = regPaginate(regViewFamilies(spec, regState), regPageSize()).length;
+    const n = _regPageCount;   // task 319d: the pages of the page that is shown (regViewPage)
     const t = String(raw === undefined || raw === null ? '' : raw).trim(), v = t === '' ? NaN : Math.floor(Number(t));
     const target = Number.isFinite(v) && n > 0 ? Math.min(n, Math.max(1, v)) - 1 : regState.page;
     if (target === regState.page) { for (const id of ['reg-page-input', 'reg-page-input-bottom']) { const e = _regEl(id); if (e) e.value = String(n ? regState.page + 1 : 0); } return; }
@@ -554,22 +684,178 @@ function _regBay(title, entries, net, rotation) {
     return bay;
 }
 
-function regRender() {
+// ---- task 319d: the backend. The view asks for plain data (regViewPage, regFindPlain, regSelPlain); a web worker (gallery-register-worker.js, the same functions) answers, so no
+// net is built on the main thread. Without a worker (file://, an old browser, a worker that failed at load or later) the same functions answer here at once, but only for
+// nets up to order REG_SYNC_MAX as before task 319d: a larger net is never built here (a notice, the register stays on the net it shows).
+// Every request carries a number; per channel (view, find, sel) only the newest answer is used, so an old result never shows.
+const REG_SYNC_MAX = 6;
+let _regSyncMax = REG_SYNC_MAX;           // the limit of the local answers (a test may lift it to check the view of a large net in the test DOM)
+const REG_LOADING_MS = 100;               // a page that takes longer shows "Loading …" (once, through the notices and #reg-live)
+const REG_WORKER_SLICE_MS = 12;           // the worker gives the browser back after this much work
+const REG_MSG_WORKER = 'Large nets need a browser with web workers.';
+const _REG_OPS = { view: regViewPage, find: regFindPlain, sel: regSelPlain, stats: regCacheStats };
+const _regBk = { mode: 'local', worker: null, seq: 0, wait: new Map(), latest: {} };
+function _regOrderOfText(raw) {   // the order of a net a search text would build (heads that pass the gate only, no parser), 0 when none: a text over the core limit is refused as before ("Order too large")
+    const t = regNormalizeInput(raw);
+    if (t === null) return 0;
+    let n = 0;
+    for (const c of (regDisplayToFiles(t) || [t])) { const m = REG_FORM_HEAD.exec(c); if (m && regGate(c)) n = Math.max(n, +m[1]); }
+    return n;
+}
+function _regOrderOfCall(op, args) {
+    if (op === 'view') return args[0].spec.ordnung;
+    if (op === 'sel') return args[0] ? args[0].ordnung : 0;
+    if (op === 'find') return _regOrderOfText(args[0]);
+    return 0;
+}
+function _regLocal(id, op, args, chan, cb) {
+    if (_regOrderOfCall(op, args) > _regSyncMax) { cb({ tooBig: true }); return; }   // REG_SYNC_GUARD: never built on the main thread
+    let res = null;
+    try { res = _REG_OPS[op].apply(null, args); } catch (e) { res = null; }
+    if (chan && id !== _regBk.latest[chan]) return;
+    cb(res);
+}
+function _regCall(op, args, chan, cb) {
+    const id = ++_regBk.seq;
+    if (chan) _regBk.latest[chan] = id;
+    if (_regBk.mode === 'worker') {
+        for (const [k, p] of _regBk.wait) if (chan && p.chan === chan) _regBk.wait.delete(k);   // an older wish of the same channel is dropped
+        _regBk.wait.set(id, { op: op, args: args, chan: chan, cb: cb });
+        try { _regBk.worker.postMessage({ id: id, op: op, args: args, chan: chan }); } catch (e) { _regWorkerDown(); }
+        return id;
+    }
+    _regLocal(id, op, args, chan, cb);
+    return id;
+}
+function _regOnReply(ev) {
+    const d = ev && ev.data ? ev.data : {};
+    if (d.ready) { _regBk.ready = true; return; }
+    const p = _regBk.wait.get(d.id);
+    if (!p) return;   // dropped: a newer wish of the same channel
+    _regBk.wait.delete(d.id);
+    if (p.chan && d.id !== _regBk.latest[p.chan]) return;   // REG_STALE
+    p.cb(d.error ? null : d.result);
+}
+function _regWorkerDown() {
+    if (_regBk.mode !== 'worker') return;
+    try { _regBk.worker.terminate(); } catch (e) { /* gone */ }
+    _regBk.mode = 'local'; _regBk.worker = null; _regBk.down = true;
+    const pend = [..._regBk.wait];
+    _regBk.wait.clear();
+    for (const [id, p] of pend) _regLocal(id, p.op, p.args, p.chan, p.cb);   // the waiting wishes are answered here (or refused when large)
+}
+function _regWorkerUrl() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+    const el = document.querySelector('script[data-worker]'), u = el && typeof el.getAttribute === 'function' ? el.getAttribute('data-worker') : null;
+    return typeof u === 'string' && /^gallery[^/]*\.js(\?v=[0-9a-z]+)?$/.test(u) ? u : null;
+}
+function _regStartWorker() {
+    const url = _regWorkerUrl();
+    if (!url || typeof Worker !== 'function') return;
+    try {
+        const w = new Worker(url);
+        w.onmessage = _regOnReply;
+        w.onerror = ev => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); _regWorkerDown(); };
+        w.onmessageerror = () => _regWorkerDown();
+        _regBk.worker = w; _regBk.mode = 'worker';
+    } catch (e) { _regBk.mode = 'local'; }
+}
+// the worker side: called by gallery-register-worker.js after it loaded the core and this file. One queue; a view of a net that is not built yet builds it in steps
+// (_regBuildSteps, REG_WORKER_SLICE_MS each); a newer wish of the same channel drops the older one, and a build nobody waits for any more is dropped with its core tables.
+function regWorkerMain(scope) {
+    const queue = [], latest = {};
+    let build = null, timer = null;
+    const live = m => !m.chan || m.id >= (latest[m.chan] || 0);
+    const keyOf = m => m.op === 'view' ? _regGridKey(regNetSpec(m.args[0].spec.shape, m.args[0].spec.ordnung, m.args[0].spec.lage)) : null;
+    const answer = m => { let result = null, error = null; try { result = _REG_OPS[m.op].apply(null, m.args); } catch (e) { error = String(e && e.message || e); } scope.postMessage({ id: m.id, result: result, error: error }); };
+    const later = () => { if (timer === null) timer = setTimeout(pump, 0); };
+    function pump() {
+        timer = null;
+        const t0 = Date.now();
+        for (;;) {
+            for (let i = queue.length - 1; i >= 0; i--) if (!live(queue[i])) queue.splice(i, 1);   // REG_WORKER_STALE
+            if (!queue.length) { if (build && _regLru.indexOf(build.key) < 0) _regEvict(build.key); build = null; return; }
+            const m = queue[0], k = keyOf(m);
+            if (k && !_REG_CACHE.has(k)) {
+                if (!build || build.key !== k) {
+                    if (build && _regLru.indexOf(build.key) < 0) _regEvict(build.key);   // REG_ABANDON: the started build is not wanted any more
+                    const sp = m.args[0].spec;
+                    build = { key: k, it: _regBuildSteps(regNetSpec(sp.shape, sp.ordnung, sp.lage)) };
+                }
+                let r;
+                try { do { r = build.it.next(); } while (!r.done && Date.now() - t0 < REG_WORKER_SLICE_MS); }
+                catch (e) { build = null; queue.shift(); scope.postMessage({ id: m.id, result: null, error: String(e && e.message || e) }); continue; }
+                if (!r.done) { later(); return; }
+                _regBuildStore(k, r.value); build = null;
+            }
+            queue.shift(); answer(m);
+            if (Date.now() - t0 >= REG_WORKER_SLICE_MS) { later(); return; }
+        }
+    }
+    scope.onmessage = ev => {
+        const m = ev && ev.data ? ev.data : null;
+        if (!m || typeof m.op !== 'string' || !Object.prototype.hasOwnProperty.call(_REG_OPS, m.op)) return;
+        if (m.chan) latest[m.chan] = Math.max(latest[m.chan] || 0, m.id);
+        queue.push(m); later();
+    };
+    scope.postMessage({ ready: true });
+}
+
+// ---- the page on the screen --------------------------------------------------------------------------------------------------------------------------------------
+let _regShown = null;          // the page drawn last (regViewPage result)
+let _regViewWaiting = null;    // the number of the page asked for and not drawn yet
+let _regLoadTimer = null, _regLoadShown = false;
+const _regPageEntries = new Map();   // file -> entry of the drawn page (key and h for a selection, without the parser)
+function _regBusy(on) {
+    const list = _regEl('reg-list');
+    if (list) list.setAttribute('aria-busy', on ? 'true' : 'false');
+    if (on) {
+        if (_regLoadTimer === null && !_regLoadShown && typeof setTimeout === 'function') _regLoadTimer = setTimeout(() => { _regLoadTimer = null; if (_regViewWaiting !== null) { _regLoadShown = true; _regNotify('Loading …', { sticky: true, key: 'reg-loading' }); } }, REG_LOADING_MS);
+        return;
+    }
+    if (_regLoadTimer !== null) { clearTimeout(_regLoadTimer); _regLoadTimer = null; }
+    if (_regLoadShown) { _regLoadShown = false; if (typeof UI === 'object' && UI && typeof UI.notifyClear === 'function') UI.notifyClear('reg-loading'); }
+}
+// opts: { focus: [file names] (a found form), after(view) }
+function regRender(opts) {
     const list = _regEl('reg-list');
     if (!list) return;
+    opts = opts || {};
     const spec = regNetSpec(regState.shape, regState.order, regState.lage), t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
-    const focusFile = _regFocusedTileFile();
+    const req = { spec: spec, group: regState.group, mirrorEqual: regState.mirrorEqual, lengths: regState.lengths.slice(), size: regPageSize(), page: regState.page, anchor: _regAnchor, focus: opts.focus || null };
+    const id = _regBk.seq + 1;   // = the number _regCall gives this wish
+    _regViewWaiting = id; _regAnnSkip = false;
+    _regRendering = true;
+    try { _regCall('view', [req], 'view', v => _regDraw(v, id, opts, t0)); } finally { _regRendering = false; }
+    if (_regViewWaiting === id) _regBusy(true);   // with the worker: not drawn yet
+}
+function _regDraw(v, id, opts, t0) {
+    if (_regBk.latest.view !== id) return;
+    _regViewWaiting = null;
+    if (!v || v.tooBig) {   // no page: the register stays on the net it shows (a large net without a worker, or an error)
+        if (_regShown) { const sp = _regShown.spec; regState.shape = sp.shape; regState.order = sp.ordnung; regState.lage = sp.lage; regState.group = _regShown.group; regState.page = _regShown.page; _regAnchor = _regShown.anchor; }
+        _regOrderWanted = null;
+        _regSyncControls();
+        _regBusy(false);
+        _regAnnOnDraw = false;
+        if (v && v.tooBig) _regNotify(REG_MSG_WORKER);
+        if (_regRendering) _regAnnSkip = true;   // answered at once (no worker): the count that regSetState says next is not said (the net did not change)
+        if (opts.fail) opts.fail(v);
+        return;
+    }
+    const list = _regEl('reg-list');
+    if (!list) return;
+    const spec = v.spec, focusFile = _regFocusedTileFile();
+    if (v.reset) { regState.mirrorEqual = false; regState.lengths = []; }
+    regState.page = v.page; _regAnchor = v.anchor;
     if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }   // a selection belongs to ONE view (net and group)
-    const net = _regNet(spec), fams = regViewFamilies(spec, regState), total = regCountForms(fams), size = regPageSize();
-    const pages = regPaginate(fams, size);
-    if (_regAnchor) { const ix = pages.findIndex(p => p.some(f => f.z1 === _regAnchor.z1 && f.z2 === _regAnchor.z2)); if (ix >= 0) regState.page = ix; }
-    regState.page = Math.min(regState.page, Math.max(0, pages.length - 1));
-    const page = pages[regState.page] || [];
-    _regAnchor = page.length ? { z1: page[0].z1, z2: page[0].z2 } : null;
+    const net = _regNet(spec);
     list.textContent = '';
     _regTileSeq = 0;
-    const rotation = regState.group === 'rotation';
-    for (const f of page) {
+    _regPageEntries.clear();
+    const rotation = v.group === 'rotation';
+    for (const f of v.families) {
+        for (const e of (f.main || f.dreh.concat(f.spiegel))) _regPageEntries.set(e.file, e);
         const sec = document.createElement('section');
         sec.className = 'reg-family';
         sec.setAttribute('role', 'group'); sec.setAttribute('aria-labelledby', 'reg-fam-' + f.z1 + '-' + f.z2);   // task 319c: a group named by its heading
@@ -584,25 +870,28 @@ function regRender() {
         list.appendChild(sec);
     }
     list.className = 'reg-list';
+    _regShown = v;
     const host = _regEl('register-view');
     if (host) host.setAttribute('data-size', regState.size);
     const label = _regEl('reg-net-label');
     if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
     const count = _regEl('reg-count');
-    if (count) count.textContent = total + (total === 1 ? ' form' : ' forms');
+    if (count) count.textContent = v.total + (v.total === 1 ? ' form' : ' forms');
     // task 315 / 319c: the page number is a field in a stepper (both), "of N" stays plain text; a single page (or none) makes the field read-only (aria-disabled), the chevrons are blocked with a reason
-    for (const id of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(id); if (e) e.textContent = 'of ' + pages.length; }
-    _regSyncPager(pages.length);
+    for (const pid of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(pid); if (e) e.textContent = 'of ' + v.pageCount; }
+    _regSyncPager(v.pageCount);
     _regSyncControls();
     regSelRefresh(false);
     if (focusFile) { const t = _regTileOf(focusFile); if (t && typeof t.focus === 'function') t.focus(); }
+    _regBusy(false);
+    if (opts.after) opts.after(v);
+    if (_regAnnOnDraw) regAnnounceCount();
     regState.lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
 }
 
 // ---- Operation (task 305): find a form, recently viewed, open by hash ------------------------------------------------------------------------------------------
 // Every text from outside passes regGate BEFORE regParse (sigParseFile) and never reaches the parser otherwise (REG_GATE).
 const REG_INPUT_MAX = 512;                                // = the limit of pasteFormCandidate in ui-open-file.js
-const REG_ORDER_MAX = 6;                                  // the register shows the 36 nets (order 1..6); the studio keeps its own limit (12) in regGate
 const REG_TOKEN_MAX = 16;                                 // the longest token of any listed form has 7 characters (checked by the test)
 const REG_RAW_MAX = 16384;                                // a stored text over 16 KB is not parsed at all
 const REG_RECENT_KEY = 'wof-register-recent', REG_RECENT_MAX = 12;   // localStorage: { v: 1, forms: [file names, newest first] }
@@ -632,9 +921,9 @@ function regDisplayToFiles(text) {
 // one file name -> { ok, form } | { ok: false, msg }; the gate first
 function regLookup(text) {
     const hm = typeof text === 'string' ? REG_FORM_HEAD.exec(text) : null;
-    if (hm && +hm[1] > REG_ORDER_MAX) return { ok: false, msg: REG_MSG.tooLarge };   // REG_ORDER: before the gate and the parser
-    if (!regGate(text)) return { ok: false, msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };
+    if (!regGate(text)) return { ok: false, msg: hm ? REG_MSG.tooLarge : REG_MSG.notForm };   // REG_ORDER: the limit of the core (gridMaxOrdnung / LAGE2_MAX), before the parser
     if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };   // a run of characters is no token
+    if (hm) _regCacheTouch(hm[2] === 'd' ? 'triangle|' + (+hm[1]) + '|' + hm[3] : hm[2] === 'q' ? 'square|' + (+hm[1]) + '|' + hm[3] : 'hex|' + (+hm[1]) + '|' + hm[3]);   // the parser builds the tables of this net: it counts in the cache
     const r = regParse(text);
     if (r.ok) {
         const seen = new Set();
@@ -676,20 +965,15 @@ function regSetMessage(text, action) {
     if (a) { if (action) { a.textContent = action.label; a.hidden = false; _regAltFile = action.file; } else { a.hidden = true; _regAltFile = null; } }
 }
 
-// show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset)
-function regOpenForm(form) {
-    const g = form.grid, spec = regNetSpec(g.shape, g.ordnung, g.lage), files = regOrbitFiles(form), file = files[0];
+// show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset: regViewPage). form and files: plain data (regFindPlain)
+function regOpenForm(form, files) {
+    const g = form.grid;
     regState.shape = g.shape; regState.order = g.ordnung; regState.lage = g.lage; regState.group = form.kind === 'rotation' ? 'rotation' : 'main';
-    const has = (fams, f) => fams.some(x => (x.main || x.dreh.concat(x.spiegel)).some(e => e.file === f));
-    if (!files.every(f => has(regViewFamilies(spec, regState), f))) { regState.mirrorEqual = false; regState.lengths = []; }
-    const pages = regPaginate(regViewFamilies(spec, regState), regPageSize());
-    const ix = pages.findIndex(p => has(p, file));
-    regState.page = Math.max(0, ix); _regAnchor = null;
+    regState.page = 0; _regAnchor = null; _regOrderWanted = null;
     _regSel = []; _regSelNet = regSelNetKey();
     const fill = files.length >= 2 && files.length <= REG_SEL_MAX;   // a form of 2..4 orbits fills the Combine selection
     if (fill) _regSel = form.lines.map((l, i) => ({ file: files[i], key: l.key, h: l.h }));
-    regRender();
-    regHighlight(file);
+    regRender({ focus: files, after: () => regHighlight(files[0]) });
     return { orbits: files.length, over: files.length > REG_SEL_MAX };
 }
 function regHighlight(file) {
@@ -702,13 +986,19 @@ function regHighlight(file) {
 }
 
 // the one entry of the search, a recently-viewed button and the hash
-function regSearch(raw) {
-    const r = regFindForm(raw);
-    if (!r.ok) { regSetMessage(r.msg); return r; }
-    const o = regOpenForm(r.form);
-    regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
-    regRecentAdd(r.form.file, r.form.display);
-    return r;
+// task 319d: the full check runs where the tables are (the worker); the answer comes as plain data. Returns the result when it is answered at once (without a worker), else null.
+function regSearch(raw, alt) {
+    let out = null;
+    _regCall('find', [raw], 'find', r => {
+        out = r;
+        if (!r) { regSetMessage(REG_MSG.notForm); return; }
+        if (r.tooBig) { _regNotify(REG_MSG_WORKER); return; }
+        if (!r.ok) { regSetMessage(r.msg); return; }
+        const o = regOpenForm(r.form, r.files);
+        regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), !alt && r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
+        regRecentAdd(r.form.file, r.form.display);
+    });
+    return out;
 }
 function regOpenHash() {
     if (typeof location === 'undefined') return;
@@ -729,16 +1019,17 @@ function regRecentLoad() {
         const o = JSON.parse(raw);
         if (o && o.v === 1 && Array.isArray(o.forms)) for (const f of o.forms) {
             if (typeof f !== 'string' || f.length > REG_INPUT_MAX || out.length >= REG_RECENT_MAX || out.indexOf(f) >= 0) continue;   // REG_LEN
-            const r = regLookup(f);
-            if (r.ok && r.form.file === f) { out.push(f); _regRecentDisplay.set(f, r.form.display); }
+            if (regRecentGate(f)) out.push(f);   // task 319d: the gate only (cheap); the full check runs when the entry is chosen (regSearch). The display form is not known yet: the list shows the file name
         }
     } catch (e) { /* no storage or damaged: start empty */ }
     for (const k of [..._regRecentDisplay.keys()]) if (out.indexOf(k) < 0) _regRecentDisplay.delete(k);
     return out;
 }
 function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }
-function regRecentAdd(file, display) {
-    if (typeof file !== 'string' || !regLookup(file).ok) return;
+// task 319d: what a stored or added name must pass without the parser: the head and the limit of the core (regGate), no token longer than REG_TOKEN_MAX, a file name of its own (no display form)
+function regRecentGate(f) { return typeof f === 'string' && f.length <= REG_INPUT_MAX && regGate(f) && !f.split('_').some(t => t.length > REG_TOKEN_MAX); }   // REG_RECENT_GATE
+function regRecentAdd(file, display) {   // the callers hand in a form that has passed the full check
+    if (!regRecentGate(file)) return;
     _regRecentDisplay.set(file, display);
     _regRecent = [file].concat(_regRecent.filter(f => f !== file)).slice(0, REG_RECENT_MAX);
     for (const k of [..._regRecentDisplay.keys()]) if (_regRecent.indexOf(k) < 0) _regRecentDisplay.delete(k);   // REG_DISPLAY_TRIM
@@ -832,29 +1123,19 @@ function _regFocusedTileFile() {
     const a = typeof document !== 'undefined' ? document.activeElement : null;
     return a && typeof a.getAttribute === 'function' && a.getAttribute('data-file') && (!a.classList || a.classList.contains('reg-tile')) ? a.getAttribute('data-file') : null;
 }
-// the form of the selection (null when empty); the name only from the public functions, and it must read back to itself
-function regSelForm() {
-    if (!_regSel.length) return null;
-    const g = regNetSpec(regState.shape, regState.order, regState.lage);
-    const form = regState.group === 'rotation' ? sigFormFromRotationLines(g, _regSel.map(o => ({ key: o.key, h: o.h }))) : sigFormFromKeys(g, _regSel.map(o => o.key));
-    if (!form) return null;
-    const back = sigParseFile(form.file);
-    return back.ok && back.form.file === form.file ? form : null;
-}
 function regSelToggle(file) {
     _regLastTile = file;
     const wasEmpty = !_regSel.length;
     const i = _regSel.findIndex(o => o.file === file);
     if (i >= 0) _regSel.splice(i, 1);
     else {
-        const r = regLookup(file);
-        if (!r.ok) return;
-        const l = r.form.lines[0];
+        const e = _regPageEntries.get(file);   // task 319d: key and h of the drawn entry (the worker parsed it), not the parser here
+        if (!e) return;
         if (_regSel.length >= REG_SEL_MAX) { regBarNote('At most ' + REG_SEL_MAX + ' orbits'); return; }   // task 315: in the bar, not in the message line above the list
-        _regSel.push({ file: file, key: l.key, h: l.h });
+        _regSel.push({ file: file, key: Object.assign({}, e.key), h: e.h });
     }
-    regSelRefresh(true);
-    if (wasEmpty && _regSel.length) { const f = regSelForm(); if (f) regAnnounce('Selected ' + f.display + ' · Open in Studio, Copy name, Copy link'); }   // task 311: the bar opens (once, not at close, not at a rename)
+    const opening = wasEmpty && _regSel.length;
+    regSelRefresh(true, f => { if (opening) regAnnounce('Selected ' + f.display + ' · Open in Studio, Copy name, Copy link'); });   // task 311: the bar opens (once, not at close, not at a rename)
 }
 function regSelClear(refocus) {
     _regSel = [];
@@ -914,7 +1195,7 @@ function regBuildBar(form) {
     const g = form.grid, net = _regNet(regNetSpec(g.shape, g.ordnung, g.lage));
     const fig = document.createElement('div');
     fig.className = 'reg-bar-tile';
-    fig.innerHTML = regTileSVG(net, { file: form.file, key: form.lines[0].key, multi: true }, form.kind === 'rotation', undefined, 'rb');
+    fig.innerHTML = regTileSVG(net, { file: form.file, key: form.lines[0].key, multi: true, conns: form.conns }, form.kind === 'rotation', undefined, 'rb');
     const info = document.createElement('div');
     info.className = 'reg-bar-info';
     const disp = document.createElement('div'); disp.className = 'reg-bar-display'; disp.textContent = form.display;
@@ -949,16 +1230,24 @@ function _regPlaceBar(bar) {
     const end = Math.min(kids.length - 1, (Math.floor(ix / cols) + 1) * cols - 1);
     row.insertBefore(bar, kids[end + 1] || null);
 }
-function regSelRefresh(opened) {
+// task 319d: the form of the selection comes from regSelPlain (the worker, or here without it); after(form) runs when the bar stands
+function regSelRefresh(opened, after) {
     const list = _regEl('reg-list');
     if (!list) return;
     const old = list.querySelector('div.reg-bar'); if (old && typeof old.remove === 'function') old.remove();
     const sel = new Set(_regSel.map(o => o.file));
     for (const b of list.querySelectorAll('button.reg-tile')) _regPressed(b, sel.has(b.getAttribute('data-file')));
-    const form = regSelForm();
-    if (!form) { if (_regSel.length) regSetMessage('Could not build a name'); return; }
-    _regPlaceBar(regBuildBar(form));
-    if (opened && _regSel.length === 1) regRecentAdd(form.file, form.display);
+    if (!_regSel.length) { _regCall('sel', [null, null, []], 'sel', () => {}); return; }   // an empty selection outdates a pending bar
+    const spec = regNetSpec(regState.shape, regState.order, regState.lage), n = _regSel.length;
+    _regCall('sel', [spec, regState.group, _regSel.map(o => ({ key: o.key, h: o.h }))], 'sel', form => {
+        const l = _regEl('reg-list');
+        if (!l) return;
+        const o2 = l.querySelector('div.reg-bar'); if (o2 && typeof o2.remove === 'function') o2.remove();
+        if (!form || form.tooBig) { if (_regSel.length) regSetMessage('Could not build a name'); return; }
+        _regPlaceBar(regBuildBar(form));
+        if (opened && n === 1) regRecentAdd(form.file, form.display);
+        if (after) after(form);
+    });
 }
 
 function _regOnKey(e) {
@@ -976,13 +1265,14 @@ function initRegister() {
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
         for (const q of ['(min-width: 1024px)', '(min-width: 768px)']) { const m = window.matchMedia(q); if (m && m.addEventListener) m.addEventListener('change', () => regRender()); }
     }
+    _regStartWorker();   // task 319d: before the first page (the start net goes through the worker too)
     regRender();   // the start net only (4q1 is not the default of regState: see the start values above), never all 36
     const lst = _regEl('reg-list');
     if (lst) lst.addEventListener('keydown', _regOnKey);
     const sf = _regEl('reg-search');
     if (sf) sf.addEventListener('submit', ev => { ev.preventDefault(); const inp = _regEl('reg-search-input'); regSearch(inp ? inp.value : ''); });
     const act = _regEl('reg-msg-action');
-    if (act) act.addEventListener('click', () => { if (_regAltFile) { const r = regLookup(_regAltFile); if (r.ok) { const o = regOpenForm(r.form); regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : '')); regRecentAdd(r.form.file, r.form.display); } } });
+    if (act) act.addEventListener('click', () => { if (_regAltFile) regSearch(_regAltFile, true); });   // the rotation reading of the display form: found as itself, no second action
     _regRecent = regRecentLoad(); regRecentRender();
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('hashchange', () => { if (typeof showView === 'function') showView('register'); regOpenHash(); });
     regOpenHash();
