@@ -69,7 +69,7 @@ function bootPage() {
     const dom = makeDom();
     const sandbox = {
         console: { log() { }, warn() { }, info() { }, error: (...a) => { dom.consoleErrors.push(a.map(String).join(' ')); } },
-        document: dom.document, setTimeout, clearTimeout, URLSearchParams, Promise,
+        document: dom.document, MutationObserver: class { observe() { } disconnect() { } }, setTimeout, clearTimeout, URLSearchParams, Promise,
         navigator: { clipboard: { writeText: async t => { dom.clipboard.push(t); } } },
         location: { href: 'http://localhost/gallery.html', search: '', pathname: '/gallery.html' },
         performance: { now: () => Date.now() },

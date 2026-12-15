@@ -9,7 +9,7 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const HTML = read('gallery.html');
-const SCRIPTS = [...HTML.matchAll(/<script\s+src="([^"]+)"[^>]*><\/script>/g)].map(m => m[1].replace(/\?.*$/, '')).filter(s => s !== 'gallery.js');
+const SCRIPTS = [...HTML.matchAll(/<script\s+src="([^"]+)"[^>]*><\/script>/g)].map(m => m[1].replace(/\?.*$/, '')).filter(s => s !== 'gallery.js' && s !== 'ui.js');   // ui.js needs a real DOM (dataset, events); the register guards its absence (typeof UI); the smoke test and the browser load it
 
 // ---- a DOM that is enough for the register view: ids from gallery.html, classes, attributes, focus, events ------------------------------------------------
 class El {
@@ -419,7 +419,7 @@ async function suite(files, log) {
         check('copy: Copy name and Copy link record the form in recently', Q.R('_regRecent[0]') === qf);
     });
     await T('targets', async () => {
-        check('targets: buttons, links and the field have min-height 44px (tablet), the focus ring is 3px, the selected tile is not shown by colour only', /\.reg-btn \{ min-height: 44px; min-width: 44px;/.test(html) && /\.reg-input \{[^}]*min-height: 44px/.test(html) && /\.reg-view button:focus-visible, \.reg-view a\.reg-link:focus-visible[^}]*outline: 3px solid/.test(html) && /\.reg-tile\[aria-pressed="true"\] \{ box-shadow: inset 0 0 0 3px/.test(html) && /\.reg-tile\.reg-hit \{ box-shadow/.test(html));
+        check('targets: buttons, links and the field have min-height 44px (tablet), the selected tile is not shown by colour only', /\.reg-btn \{ min-height: 44px; min-width: 44px;/.test(html) && /\.reg-input \{[^}]*min-height: 44px/.test(html) && !/outline: 3px solid/.test(html) && /\.reg-tile\[aria-pressed="true"\] \{ box-shadow: inset 0 0 0 3px/.test(html) && /\.reg-tile\.reg-hit \{ box-shadow/.test(html));
         check('targets: the tile is at least 44px (min-height) and there is no hover-only rule in the register CSS', /\.reg-tile \{[^}]*min-height: 44px/.test(html) && !/\.reg-[a-z-]+:hover/.test(html));
     });
 
@@ -498,6 +498,38 @@ async function suite(files, log) {
         check('combine: ' + out.n + ' random combinations of 2..4 orbits over all 36 nets (main and rotation, ' + out.mixed + ' with mixed hands) read back to themselves, with the right number of orbits', out.n > 1500 && out.bad.length === 0 && out.mixed > 100, JSON.stringify(out));
     });
 
+    // 4b. task 319b: the net choice in the studio's form row -----------------------------------------------------------------------------------------------------
+    await T('nav', async () => {
+        const tick = () => new Promise(r => setTimeout(r, 5));
+        const P = bootPage(files), nav = P.R('_regNavRefs'), sh = s => nav.shapes[s], live = P.el('reg-live'), log = [];
+        let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } });
+        const cls = b => b.className.split(/\s+/);
+        check('nav: three shape buttons (triangle, square, hexagon) with the studio classes, the start shape (square) is active and pressed, the others are not', Object.keys(nav.shapes).join() === 'triangle,square,hex' && Object.values(nav.shapes).every(b => cls(b).includes('shape-icon-btn') && cls(b).includes('icon-btn') && /<svg class="ico"/.test(b.innerHTML)) && cls(sh('square')).includes('active') && sh('square').getAttribute('aria-pressed') === 'true' && sh('hex').getAttribute('aria-pressed') === 'false' && !cls(sh('square')).includes('lage-2'));
+        check('nav: the active button says "Click again: position 2" (order 4 is inside the lage-2 ceiling)', sh('square').getAttribute('aria-label') === 'Square, position 1. Click again: position 2' && sh('square').getAttribute('title') === sh('square').getAttribute('aria-label'), sh('square').getAttribute('aria-label'));
+        sh('hex').click();
+        check('nav: another shape sets the shape and keeps the position', P.R('regState.shape') === 'hex' && P.R('regState.lage') === 1 && sh('hex').getAttribute('aria-pressed') === 'true' && sh('square').getAttribute('aria-pressed') === 'false');
+        sh('hex').click();
+        check('nav: a second click on the active shape switches to position 2 (class lage-2, name "position 2. Click again: position 1")', P.R('regState.lage') === 2 && cls(sh('hex')).includes('lage-2') && sh('hex').getAttribute('aria-label') === 'Hexagon, position 2. Click again: position 1', sh('hex').getAttribute('aria-label'));
+        sh('hex').click();
+        check('nav: and a third click back to position 1 (no lage-2)', P.R('regState.lage') === 1 && !cls(sh('hex')).includes('lage-2'));
+        check('nav: the ceiling of the stepper is the studio\'s (gridMaxOrdnung) and at most 6: hexagon position 2 goes to 9 in the studio, 6 here', P.R('gridMaxOrdnung("hex", 2)') === 9 && P.R('regMaxOrder("hex", 2)') === 6 && P.R('regMaxOrder("square", 1)') === 6 && P.R('REG_ORDER_MAX') === 6);
+        const oi = nav.input;
+        check('nav: the order field (id reg-order-input, number, min 1, max 6) shows the state and its aria-label is "Order"', oi.id === 'reg-order-input' && oi.value === String(P.R('regState.order')) && oi.getAttribute('max') === '6' && oi.getAttribute('aria-label') === 'Order');
+        oi.value = '3'; oi.fire('change'); await tick();
+        check('nav: a changed field sets the order (net 3, one announcement of count and page)', P.R('regState.order') === 3 && P.R('regState.page') === 0 && log.length === 1 && /^\d+ forms?, page \d+ of \d+$/.test(log[0]), log.join(' | '));
+        oi.value = '9'; oi.fire('change');
+        check('nav: a value outside 1..6 never reaches the state; the field goes back', P.R('regState.order') === 3 && oi.value === '3', oi.value);
+        const mir = nav.mir, rot = nav.rot;
+        check('nav: the symmetry pair #btn-sym-rotation / #btn-sym-mirror, both pressed at the start (main group)', rot.id === 'btn-sym-rotation' && mir.id === 'btn-sym-mirror' && rot.getAttribute('aria-pressed') === 'true' && mir.getAttribute('aria-pressed') === 'true' && P.R('regState.group') === 'main');
+        mir.click();
+        check('nav: the mirror button switches to the rotation forms and is then not pressed, rotation stays pressed', P.R('regState.group') === 'rotation' && mir.getAttribute('aria-pressed') === 'false' && rot.getAttribute('aria-pressed') === 'true');
+        log.length = 0; rot.click(); await tick();
+        check('nav: a click on rotation changes nothing and says why through #reg-live (no new live region)', P.R('regState.group') === 'rotation' && rot.getAttribute('aria-pressed') === 'true' && log.length === 1 && log[0] === 'Rotation is always on in the register.', log.join(' | '));
+        mir.click();
+        check('nav: mirror again: the main group', P.R('regState.group') === 'main' && mir.getAttribute('aria-pressed') === 'true');
+        check('nav: the search button carries the studio search icon (UI_ICONS.search)', P.el('reg-search-go').innerHTML === P.R('UI_ICONS.search') && /<svg class="ico"/.test(P.el('reg-search-go').innerHTML));
+    });
+
     // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
     await T('markup', () => {
         check('markup: the search is a form role=search with a label for the input; the message is NOT live itself (task 311: one live region, #reg-live)', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /<span id="reg-msg"><\/span>/.test(html));
@@ -514,7 +546,7 @@ async function suite(files, log) {
         const P = bootPage(files), log = spy(P);
         await tick(); log.length = 0;   // the start announces nothing
         const click = (Q, id, label) => Q.el(id).querySelectorAll('button').find(b => b.textContent === label).click();
-        click(P, 'reg-row-order', '3'); await tick();
+        { const oi = P.R('_regNavRefs.input'); oi.value = '3'; oi.fire('change'); } await tick();   // task 319b: the order stepper's field
         check('announce: a filter click says count and page once, the text of the visible count and page ("N forms, page X of Y")', log.length === 1 && log[0] === visible(P) && /^\d+ forms?, page \d+ of \d+$/.test(log[0]), log.join(' | '));
         log.length = 0;
         P.R("regSetState('order', 4)"); P.R("regSetState('shape', 'square')"); await tick(); log.length = 0;
@@ -619,7 +651,9 @@ async function suite(files, log) {
     await T('contrast', () => {
         const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
         const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-        const m = /\.reg-tile\.reg-hit \{ box-shadow: inset 0 0 0 3px (#[0-9a-f]{6}); background: (#[0-9a-f]{6});/i.exec(html);
+        const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), bgVar = /:root \{[^}]*--background: (#[0-9a-f]{6});/i.exec(css);   // task 319b: the tint #fff6dc is gone; the tile background is var(--background) of style.css
+        const m0 = /\.reg-tile\.reg-hit \{ box-shadow: inset 0 0 0 3px (#[0-9a-f]{6});/i.exec(html), m = m0 && bgVar ? [m0[0], m0[1], bgVar[1]] : null;
+        check('contrast: .reg-tile has background var(--background) and the rule has no background of its own (no tint, no text in the mark colour)', /\.reg-tile \{[^}]*background: var\(--background\)/.test(html) && !/\.reg-tile\.reg-hit \{[^}]*(background|color):/.test(html));
         check('contrast: the rule .reg-tile.reg-hit is found (mark colour, background)', !!m);
         if (!m) return;
         const onBg = ratio(m[1], m[2]), onWhite = ratio(m[1], '#ffffff');

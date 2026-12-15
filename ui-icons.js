@@ -7,7 +7,7 @@
  *     do not matter). If the studio icon changes, change it here too; the test names the icon that differs.
  *   - The last five are new in the same style (viewBox 0 0 24 24, stroke currentColor, no fill); the test checks the style.
  * order, size and net carry the class stepper-icon as in the page (they sit in a .stepper there); the others are plain .ico.
- * Plain global script, no ES module. The page does not load it yet (319b does); Node can require() it (module.exports) for the test.
+ * Plain global script, no ES module. gallery.html loads it from task 319b on; Node can require() it (module.exports) for the test.
  */
 'use strict';
 var UI_ICONS = {

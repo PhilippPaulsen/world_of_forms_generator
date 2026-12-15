@@ -313,6 +313,21 @@ html:not(.ph) #layer-more-panel .stepper input#layer-shape-size-input[data-frac]
   padding: 0;
 }
 
+/* task 319b: the three older variables the rules below and .stepper use (--background, --text, --hover-bg), once more in style.css with the values and the dark mode of
+   index.html's inline <style> (the studio keeps its own copy and wins at the same specificity; gallery.html has no inline copy any more). Remove the inline copy in a later task. */
+/* 319b-vars-begin */
+:root {
+  --background: #ffffff;
+  --text: #000000;
+  --hover-bg: #f0f0f0;
+}
+body.dark {
+  --background: #121212;
+  --text: #ffffff;
+  --hover-bg: #2a2a2a;
+}
+/* 319b-vars-end */
+
 /* task 319a: the base rules of .icon-btn (border, fill, size, hover, active) once more, the values of index.html's inline <style> (the studio keeps winning with its own copy,
    it loads after this file at the same specificity), so that a page without that inline block (gallery.html, from task 319b on) gets the same button.
    The var() names (--background, --text, --hover-bg) are declared by the inline <style> of each page. Focus is the global :focus-visible rule below, disabled is

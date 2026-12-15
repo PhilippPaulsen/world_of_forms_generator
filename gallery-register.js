@@ -278,12 +278,104 @@ function _regButton(text, attrs) {
     return b;
 }
 
+// ---- task 319b: the net choice in the studio's form row (shape buttons, order stepper, symmetry pair) and the search icon -------------------------------------------
+// Built from UI_ICONS (ui-icons.js) with the classes of style.css: .shape-icon-btn.icon-btn (+ .active, .lage-2), .stepper, .nav-cluster. State stays in regState; every control calls regSetState.
+function regMaxOrder(shape, lage) {   // the limit of the order stepper: the register's own cap, and the studio's ceiling of the lage (core/forms.js gridMaxOrdnung: lage 2 of the hexagon: 9)
+    const core = typeof gridMaxOrdnung === 'function' ? gridMaxOrdnung(shape, lage === 2 ? 2 : 1) : REG_ORDER_MAX;
+    return Math.max(1, Math.min(REG_ORDER_MAX, core || REG_ORDER_MAX));
+}
+const REG_ORDER_MIN_MSG = 'The smallest order is 1.';
+function _regIcon(name) { return typeof UI_ICONS === 'object' && UI_ICONS && UI_ICONS[name] ? UI_ICONS[name] : ''; }
+function _regName(el, text) { el.setAttribute('title', text); el.setAttribute('aria-label', text); }
+function _regNavButton(cls, icon, name) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = cls; b.innerHTML = _regIcon(icon); _regName(b, name);
+    return b;
+}
+// a message that is shown as a notice and, from there, read out by #reg-live (see _regWatchNotices); without ui.js it is announced directly
+function _regNotify(text) {
+    if (typeof UI === 'object' && UI && typeof UI.notify === 'function' && _regEl('ui-notices')) UI.notify(text, { key: 'reg-note' });
+    else regAnnounce(text);
+}
+// ONE live region (task 311): the notices of ui.js (stepper limits, the rotation note) have no aria-live of their own; each new notice is spoken through #reg-live.
+function _regWatchNotices() {
+    const host = _regEl('ui-notices');
+    if (!host || typeof MutationObserver !== 'function') return;
+    new MutationObserver(list => { for (const r of list) for (const n of r.addedNodes || []) { const t = n && n.textContent; if (t) regAnnounce(String(t).trim()); } }).observe(host, { childList: true });
+}
+let _regNavRefs = null;   // { shapes: { shape: button }, input, api (UI.stepper), rot, mir }
+function regShapeClick(shape) {
+    if (regState.shape !== shape) { regSetState('shape', shape); return; }
+    const to = regState.lage === 2 ? 1 : 2;   // the second click on the active shape: position 1 <-> 2, as in the studio (sketch.js toggleBaseLage)
+    if (to === 2 && regState.order > regMaxOrder(shape, 2)) { _regNotify('Position 2 of the ' + regShapeWord(shape).toLowerCase() + ' goes up to order ' + regMaxOrder(shape, 2) + '.'); return; }
+    regSetState('lage', to);
+}
+function _regBuildNav() {
+    const shapesHost = _regEl('reg-row-shape'), stepHost = _regEl('reg-order-stepper'), symHost = _regEl('reg-row-group');
+    const go = _regEl('reg-search-go'); if (go) go.innerHTML = _regIcon('search');
+    if (!shapesHost || !stepHost || !symHost) return;
+    const refs = _regNavRefs = { shapes: {}, input: null, api: null, rot: null, mir: null };
+    for (const s of REG_SHAPES) {
+        const b = _regNavButton('shape-icon-btn icon-btn', s[0] === 'hex' ? 'hex' : s[0], s[1]);
+        b.setAttribute('data-key', 'shape'); b.setAttribute('data-val', s[0]); b.setAttribute('data-shape', s[0]); b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', () => regShapeClick(s[0]));
+        shapesHost.appendChild(b); refs.shapes[s[0]] = b;
+    }
+    // the order stepper: the structure of #nav-node-stepper (icon, number field, two chevrons); UI.stepper (ui.js) drives it when the page has it
+    const ico = document.createElement('span'); ico.className = 'reg-ico-wrap'; ico.innerHTML = _regIcon('order'); stepHost.appendChild(ico);
+    const input = document.createElement('input');
+    input.type = 'number'; input.id = 'reg-order-input'; input.setAttribute('id', 'reg-order-input'); input.setAttribute('min', '1'); input.setAttribute('max', String(REG_ORDER_MAX)); input.setAttribute('inputmode', 'none');
+    input.value = String(regState.order); _regName(input, 'Order'); input.removeAttribute && input.removeAttribute('title');
+    stepHost.appendChild(input); refs.input = input;
+    const chev = document.createElement('div'); chev.className = 'stepper-chevrons';
+    const up = _regNavButton('stepper-btn', 'chevronUp', 'Order higher'), down = _regNavButton('stepper-btn', 'chevronDown', 'Order lower');
+    up.setAttribute('data-dir', '1'); down.setAttribute('data-dir', '-1');
+    chev.appendChild(up); chev.appendChild(down); stepHost.appendChild(chev);
+    input.addEventListener('change', () => {
+        const v = parseInt(input.value, 10), max = regMaxOrder(regState.shape, regState.lage);
+        if (isNaN(v) || v < 1 || v > max) { input.value = String(regState.order); return; }
+        if (v !== regState.order) regSetState('order', v);
+    });
+    if (typeof UI === 'object' && UI && typeof UI.stepper === 'function') {
+        refs.api = UI.stepper(stepHost, {
+            input: input,
+            compute: dir => { const cur = parseInt(input.value, 10) || 1, max = regMaxOrder(regState.shape, regState.lage), to = cur + dir; return to < 1 ? { to: null, reason: REG_ORDER_MIN_MSG } : to > max ? { to: null, reason: 'The largest order here is ' + max + '.' } : { to: to }; },
+            range: () => { const max = regMaxOrder(regState.shape, regState.lage); return { min: 1, max: max, minMsg: REG_ORDER_MIN_MSG, maxMsg: 'The largest order here is ' + max + '.' }; },
+        });
+    }
+    // the symmetry pair: rotation is always on (every form of the register has it); the mirror button switches between the main group (rotation + mirror) and the rotation forms
+    const rot = _regNavButton('icon-btn sym-toggle active', 'symRotation', 'Rotation'), mir = _regNavButton('icon-btn sym-toggle active', 'symMirror', 'Mirror');
+    rot.id = 'btn-sym-rotation'; mir.id = 'btn-sym-mirror'; rot.setAttribute('id', 'btn-sym-rotation'); mir.setAttribute('id', 'btn-sym-mirror');
+    rot.setAttribute('aria-pressed', 'true'); mir.setAttribute('aria-pressed', 'true');
+    rot.addEventListener('click', () => _regNotify('Rotation is always on in the register.'));
+    mir.addEventListener('click', () => regSetState('group', regState.group === 'main' ? 'rotation' : 'main'));
+    symHost.appendChild(rot); symHost.appendChild(mir); refs.rot = rot; refs.mir = mir;
+    _regWatchNotices();
+}
+function _regSyncNav() {
+    const r = _regNavRefs; if (!r) return;
+    const maxLage2 = typeof maxOrdnungFor === 'function' ? maxOrdnungFor : null;
+    for (const s of REG_SHAPES) {
+        const b = r.shapes[s[0]], on = regState.shape === s[0];
+        b.className = 'shape-icon-btn icon-btn' + (on ? ' active' : '') + (on && regState.lage === 2 ? ' lage-2' : '');
+        _regPressed(b, on);
+        let text = s[1];
+        if (on) {
+            if (regState.lage === 2) text += ', position 2. Click again: position 1';
+            else { text += ', position 1'; if (!maxLage2 || regState.order <= maxLage2(s[0], 2)) text += '. Click again: position 2'; }
+        }
+        _regName(b, text);
+    }
+    const max = regMaxOrder(regState.shape, regState.lage);
+    if (r.input) { r.input.setAttribute('max', String(max)); if (String(r.input.value) !== String(regState.order)) r.input.value = String(regState.order); }
+    if (r.api) r.api.refresh();
+    _regPressed(r.rot, true);
+    const main = regState.group === 'main';
+    r.mir.className = 'icon-btn sym-toggle' + (main ? ' active' : ''); _regPressed(r.mir, main);
+}
+
 function _regBuildControls() {
     const rows = [
-        ['reg-row-shape', REG_SHAPES.map(s => ({ text: s[1], key: 'shape', val: s[0] }))],
-        ['reg-row-order', REG_ORDERS.map(o => ({ text: String(o), key: 'order', val: o }))],
-        ['reg-row-lage', REG_LAGEN.map(l => ({ text: String(l), key: 'lage', val: l }))],
-        ['reg-row-group', [{ text: 'Main group', key: 'group', val: 'main' }, { text: 'Rotation only', key: 'group', val: 'rotation' }]],
         ['reg-row-size', REG_SIZES.map(z => ({ text: REG_SIZE_WORDS[z], key: 'size', val: z }))],
     ];
     for (const r of rows) {
@@ -331,6 +423,7 @@ function regSetState(key, val) {
     if (key === 'order') val = +val;
     if (key === 'lage') val = +val === 2 ? 2 : 1;
     regState[key] = val;
+    if (key === 'shape' || key === 'lage') regState.order = Math.min(regState.order, regMaxOrder(regState.shape, regState.lage));   // the order stays inside the ceiling of the new net (never reached while the cap is 6)
     regRender(); regAnnounceCount();
 }
 function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); regAnnounceCount(); }
@@ -347,6 +440,7 @@ function regCommitPage(raw) {
 function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); regAnnounceCount(); }
 
 function _regSyncControls() {
+    _regSyncNav();
     const host = _regEl('register-view');
     if (!host) return;
     for (const b of host.querySelectorAll('button[data-key]')) {
@@ -735,6 +829,7 @@ function _regOnKey(e) {
 
 function initRegister() {
     if (!_regEl('register-view')) return;
+    _regBuildNav();
     _regBuildControls();
     for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(-1)); }
     for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(1)); }

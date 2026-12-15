@@ -54,7 +54,7 @@ function makeDom() {
         for (const a of m[0].matchAll(/\s(aria-[a-z]+|tabindex)="([^"]*)"/g)) el.attrs[a[1]] = a[2];
     }
     const reg = document.getElementById('register-view');
-    for (const id of ['reg-row-shape', 'reg-row-order', 'reg-row-lage', 'reg-row-group', 'reg-row-size', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next', 'reg-prev-bottom', 'reg-next-bottom']) reg.appendChild(document.getElementById(id));
+    for (const id of ['reg-row-shape', 'reg-row-group', 'reg-row-size', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next', 'reg-prev-bottom', 'reg-next-bottom']) reg.appendChild(document.getElementById(id));
     document.getElementById('catalog-view').hidden = true; document.getElementById('catalog-view').hidden = true;
     return { document, byId, El };
 }
@@ -63,7 +63,7 @@ function makeDom() {
 function bootPage(files, opts) {
     opts = opts || {};
     const dom = makeDom(), spy = { gridKeys: new Set(), parse: 0, lineKey: 0 };
-    const sandbox = { console: { log() { }, warn() { }, info() { }, error() { } }, document: dom.document, setTimeout, clearTimeout, URLSearchParams, Promise, performance,
+    const sandbox = { console: { log() { }, warn() { }, info() { }, error() { } }, document: dom.document, MutationObserver: class { observe() { } disconnect() { } }, setTimeout, clearTimeout, URLSearchParams, Promise, performance,
         navigator: { clipboard: { writeText: async () => { } } }, location: { href: 'http://localhost/gallery.html', search: '', pathname: '/gallery.html' },
         fetch: async () => ({ ok: false, status: 404, statusText: 'Not Found', text: async () => '' }) };
     const ctx = vm.createContext(sandbox);
@@ -94,7 +94,8 @@ function suite(files, log) {
 
     // 1. markup and ARIA -------------------------------------------------------------------------------------------------------------------------
     T('markup', () => {
-        check('markup: <title> and header "Formorgel" / "Pattern register"', /<title>Formorgel — Pattern register<\/title>/.test(html) && /<h1[^>]*>Formorgel<\/h1>/.test(html) && /<p class="site-sub">Pattern register<\/p>/.test(html));
+        check('markup (task 319b): <title> "Form organ", <header class="app-header"> with the h1 title link (the studio\'s .app-tabs pattern), <main>', /<title>Form organ<\/title>/.test(html) && /<header class="app-header">\s*<h1 class="app-tabs"><a id="reg-title" href="gallery\.html" aria-current="page">Form organ<\/a><\/h1>/.test(html) && /<main>/.test(html) && /<\/main>/.test(html) && !/Formorgel|site-sub/.test(html.replace(/<!--[\s\S]*?-->/g, '')));
+        check('markup (task 319b): the net row holds the shape group, the order stepper group and the symmetry group (role=group, English names), the search is in the header', /id="reg-row-shape"[^>]*role="group" aria-label="Shape"/.test(html) && /id="reg-order-stepper" class="stepper" role="group" aria-label="Order"/.test(html) && /id="reg-row-group"[^>]*role="group" aria-label="Symmetry"/.test(html) && /<header class="app-header">[\s\S]*<form id="reg-search"[\s\S]*<\/header>/.test(html));
         check('markup: tablist "View" with the tabs Register (selected, tabindex 0) and Catalog, aria-controls the panels', /role="tablist" aria-label="View"/.test(html) && /id="tab-register"[^>]*aria-controls="register-view" aria-selected="true" tabindex="0"/.test(html) && /id="tab-catalog"[^>]*aria-controls="catalog-view" aria-selected="false" tabindex="-1"/.test(html));
         check('markup: panels are tabpanels labelled by their tab; the catalog panel is hidden at the start', /id="register-view"[^>]*role="tabpanel" aria-labelledby="tab-register"/.test(html) && /id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden/.test(html));
         check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
@@ -171,10 +172,10 @@ function suite(files, log) {
         lenBtn('medium').click(); lenBtn('short').click(); lenBtn('medium').click(); lenBtn('long').click();
         check('4q2 length long: 40 forms (before 46; medium on and off, short off)', count() === '40 forms', count());
         lenBtn('long').click();
-        const grp = v => P.R('document.getElementById("register-view")').querySelectorAll('button[data-key]').find(b => b.getAttribute('data-key') === 'group' && b.getAttribute('data-val') === v);
+        const mir = () => P.R('_regNavRefs.mir'), rot = () => P.R('_regNavRefs.rot');   // task 319b: the symmetry pair of the net row (mirror switches main group <-> rotation forms, rotation stays pressed)
         const parse0 = P.R('__spy.args.length');
-        grp('rotation').click();
-        check('4q2 rotation only: 206 forms, "Rotation only" pressed, "Main group" not', count() === '206 forms' && grp('rotation').getAttribute('aria-pressed') === 'true' && grp('main').getAttribute('aria-pressed') === 'false', count());
+        mir().click();
+        check('4q2 rotation only: 206 forms, the mirror button not pressed, the rotation button pressed', count() === '206 forms' && mir().getAttribute('aria-pressed') === 'false' && rot().getAttribute('aria-pressed') === 'true', count());
         d.getElementById('reg-mirror-toggle').click();
         check('4q2 rotation only, mirror-equal: 44 forms', count() === '44 forms', count());
         d.getElementById('reg-mirror-toggle').click();
@@ -183,8 +184,8 @@ function suite(files, log) {
         check('rotation view: two bays per family (rotational | mirror form)', fams > 0 && bays.length === 2 * fams, bays.length + '/' + fams);
         const shown = []; d.getElementById('reg-list').walk(n => { if (n.className === 'reg-tile') shown.push(n); });
         check('rotation tiles read their pairs with sigParseFile: one call per shown tile', shown.length > 0 && shown.length <= 48 && (function () { const got = new Set(P.R('__spy.args').slice(parse0)), want = new Set(shown.map(n => n.getAttribute('data-file'))); return [...want].every(f => got.has(f)); })(), shown.length + ' tiles');
-        grp('main').click();
-        check('back to the main group: 125 forms', count() === '125 forms', count());
+        mir().click();
+        check('back to the main group: 125 forms, the mirror button pressed again', count() === '125 forms' && mir().getAttribute('aria-pressed') === 'true', count());
     });
 
     // 6. page size and paging -------------------------------------------------------------------------------------------------------------------------
