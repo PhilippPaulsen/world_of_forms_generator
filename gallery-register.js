@@ -229,6 +229,22 @@ function regPaginate(fams, size) {
 
 // ---- the DOM ------------------------------------------------------------------------------------------------------------------------------------------------------
 function _regEl(id) { return document.getElementById(id); }
+// task 311: the ONE live region of the register (#reg-live, visually hidden). Count and page, messages and the bar all speak through it;
+// the visible texts (reg-msg, reg-count, reg-page-info) are not live. Cleared first, the text set in the next tick, so the same text is read again.
+let _regLiveSeq = 0;
+function regAnnounce(text) {
+    const el = _regEl('reg-live');
+    if (!el) return;
+    const n = ++_regLiveSeq;
+    el.textContent = '';
+    const put = () => { if (n === _regLiveSeq) el.textContent = text || ''; };
+    if (typeof setTimeout === 'function') setTimeout(put, 0); else put();
+}
+function regAnnounceCount() {   // after a filter click or a page change only (not at the start, not after a search)
+    const spec = regNetSpec(regState.shape, regState.order, regState.lage);
+    const fams = regViewFamilies(spec, regState), total = regCountForms(fams), pages = regPaginate(fams, regPageSize());
+    regAnnounce(total + (total === 1 ? ' form' : ' forms') + ', page ' + (pages.length ? regState.page + 1 : 0) + ' of ' + pages.length);
+}
 function _regPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 
 function _regButton(text, attrs) {
@@ -269,7 +285,7 @@ function regToggleLength(l) {
     const i = regState.lengths.indexOf(l);
     if (i >= 0) regState.lengths.splice(i, 1); else regState.lengths.push(l);
     regState.page = 0; _regAnchor = null;
-    regRender();
+    regRender(); regAnnounceCount();
 }
 
 function regSetState(key, val) {
@@ -277,10 +293,10 @@ function regSetState(key, val) {
     if (key === 'order') val = +val;
     if (key === 'lage') val = +val === 2 ? 2 : 1;
     regState[key] = val;
-    regRender();
+    regRender(); regAnnounceCount();
 }
-function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); }
-function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); }
+function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); regAnnounceCount(); }
+function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); regAnnounceCount(); }
 
 function _regSyncControls() {
     const host = _regEl('register-view');
@@ -433,6 +449,7 @@ function regOrbitFiles(form) {
 function regSetMessage(text, action) {
     const m = _regEl('reg-msg'), a = _regEl('reg-msg-action');
     if (m) m.textContent = text || '';
+    if (text) regAnnounce(text);
     if (a) { if (action) { a.textContent = action.label; a.hidden = false; _regAltFile = action.file; } else { a.hidden = true; _regAltFile = null; } }
 }
 
@@ -540,6 +557,7 @@ function regSelForm() {
 }
 function regSelToggle(file) {
     _regLastTile = file;
+    const wasEmpty = !_regSel.length;
     const i = _regSel.findIndex(o => o.file === file);
     if (i >= 0) _regSel.splice(i, 1);
     else {
@@ -550,6 +568,7 @@ function regSelToggle(file) {
         _regSel.push({ file: file, key: l.key, h: l.h });
     }
     regSelRefresh(true);
+    if (wasEmpty && _regSel.length) { const f = regSelForm(); if (f) regAnnounce('Selected ' + f.display + ' · Open in Studio, Copy name, Copy link'); }   // task 311: the bar opens (once, not at close, not at a rename)
 }
 function regSelClear(refocus) {
     _regSel = [];

@@ -98,7 +98,7 @@ function suite(files, log) {
         check('markup: tablist "View" with the tabs Register (selected, tabindex 0) and Catalog, aria-controls the panels', /role="tablist" aria-label="View"/.test(html) && /id="tab-register"[^>]*aria-controls="register-view" aria-selected="true" tabindex="0"/.test(html) && /id="tab-catalog"[^>]*aria-controls="catalog-view" aria-selected="false" tabindex="-1"/.test(html));
         check('markup: panels are tabpanels labelled by their tab; the catalog panel is hidden at the start', /id="register-view"[^>]*role="tabpanel" aria-labelledby="tab-register"/.test(html) && /id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden/.test(html));
         check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
-        check('markup: count and page info are aria-live="polite"', /id="reg-count" aria-live="polite"/.test(html) && /id="reg-page-info" aria-live="polite"/.test(html));
+        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span id="reg-page-info"><\/span>/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
         check('markup: the note about several spellings', /Some forms have more than one spelling\./.test(html));
         check('markup: no data-i18n on the page (English only)', !/data-i18n/.test(html));
         const tags = SCRIPTS.filter(s => s !== undefined), i = f => tags.indexOf(f);
