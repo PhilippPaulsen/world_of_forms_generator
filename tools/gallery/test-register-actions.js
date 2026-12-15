@@ -336,7 +336,7 @@ async function suite(files, log) {
         const bar = P.el('reg-list').querySelector('div.reg-bar'), file = bar.querySelector('code.reg-bar-file').textContent;
         const form = JSON.parse(P.R(`JSON.stringify((function () { const f = sigParseFile(${JSON.stringify(file)}).form; return { file: f.file, grid: f.grid, tokens: f.tokens, keys: f.lines.map(l => l.key) }; })())`));
         const a = bar.querySelector('a.reg-link'), href = a && a.getAttribute('href');
-        check('studio: a main-group form has the link "Open in Studio" (an <a>, the same tab, no target)', !!a && a.textContent === 'Open in Studio' && a.getAttribute('target') === null, href);
+        check('studio: a main-group form has the link "Open in Studio" (an <a>, a new tab: target=_blank, rel noopener)', !!a && a.textContent === 'Open in Studio' && a.getAttribute('target') === '_blank' && /noopener/.test(a.getAttribute('rel') || ''), href);
         const u = new URL(href, 'http://localhost/gallery.html'), u2 = new URL(href, 'https://example.org/studio/gallery.html');
         check('studio: the link is index.html?v=2&shape&ordnung&lage&group&lines of the transport (relative)', /^index\.html\?/.test(href) && u.searchParams.get('v') === '2' && u.searchParams.get('shape') === form.grid.shape && u.searchParams.get('ordnung') === String(form.grid.ordnung) && u.searchParams.get('lage') === String(form.grid.lage) && u.searchParams.get('group') === P.R(`mainGroupSpec('${form.grid.shape}').name`) && u.searchParams.get('lines') === form.tokens.join(','), href);
         check('studio: the link equals the transport of core/orbits.js (formatTransportUrlV2)', href === 'index.html' + P.R(`formatTransportUrlV2(${JSON.stringify(form.grid)}, ${JSON.stringify(form.keys)})`));
@@ -347,7 +347,7 @@ async function suite(files, log) {
         P.R("regSetState('group', 'rotation')"); P.tiles()[3].click();
         const rb = P.el('reg-list').querySelector('div.reg-bar');
         const ra = rb.querySelector('a.reg-link'), rfile = rb.querySelector('code.reg-bar-file').textContent;
-        check('studio: a rotation form has the link "Open in Studio" (an <a>, the same tab, no target), no disabled button and no hint "Copy the name, then use Paste Pattern in the Studio"', !!ra && ra.textContent === 'Open in Studio' && ra.getAttribute('target') === null && !rb.querySelectorAll('button').some(b => b.textContent === 'Open in Studio') && !rb.querySelector('p.reg-bar-hint') && !rb.textContent.includes('Paste Pattern'));
+        check('studio: a rotation form has the link "Open in Studio" (an <a>, a new tab: target=_blank, rel noopener), no disabled button and no hint "Copy the name, then use Paste Pattern in the Studio"', !!ra && ra.textContent === 'Open in Studio' && ra.getAttribute('target') === '_blank' && /noopener/.test(ra.getAttribute('rel') || '') && !rb.querySelectorAll('button').some(b => b.textContent === 'Open in Studio') && !rb.querySelector('p.reg-bar-hint') && !rb.textContent.includes('Paste Pattern'));
         check('studio: the link of a rotation form is index.html?form=<file form> (relative, URL-encoded, the form of the bar)', !!ra && ra.getAttribute('href') === 'index.html?form=' + encodeURIComponent(rfile) && new URL(ra.getAttribute('href'), 'http://localhost/gallery.html').searchParams.get('form') === rfile, ra && ra.getAttribute('href'));
         check('studio: regStudioHref of a rotation form is that link, of a main form still the v2 link', P.R("regStudioHref(sigParseFile(" + JSON.stringify(rfile) + ").form)") === 'index.html?form=' + encodeURIComponent(rfile) && /^index\.html\?v=2&/.test(P.R("regStudioHref(sigParseFile(" + JSON.stringify(S.one) + ").form)")));
         // copy
@@ -383,7 +383,7 @@ async function suite(files, log) {
         const f4 = barOf().querySelector('code.reg-bar-file').textContent, want4 = P.R(`sigFormFromKeys(regNetSpec(regState.shape, regState.order, regState.lage), [${[0, 3, 8, 12].map(i => `sigParseFile(${JSON.stringify(tl[i].getAttribute('data-file'))}).form.lines[0].key`).join(',')}]).file`);
         check('combine: 4 tiles of one view give one form of 4 orbits, named by sigFormFromKeys, read back by sigParseFile to itself', f4 === want4 && sig(f4) && sig(f4).n === 4 && sig(f4).file === f4 && barOf().querySelector('div.reg-bar-count').textContent === '4 orbits', f4);
         tl[15].click();
-        check('combine: a 5th tile is refused: message "At most 4 orbits", still 4 selected, the tile is not pressed', P.msg() === 'At most 4 orbits' && tl[15].getAttribute('aria-pressed') === 'false' && P.R('_regSel.length') === 4);
+        check('combine: a 5th tile is refused (task 315: the text is in the bar, not in the message line above; was P.msg()), still 4 selected, the tile is not pressed', barOf().querySelector('p.reg-bar-note').textContent === 'At most 4 orbits' && !barOf().querySelector('p.reg-bar-note').hidden && P.msg() === '' && tl[15].getAttribute('aria-pressed') === 'false' && P.R('_regSel.length') === 4);
         tl[3].click();
         check('combine: deselecting one leaves 3 orbits and a new name', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 3 && P.R('_regSel.length') === 3);
         check('combine: only the first tile recorded the form in recently (no intermediate state)', P.R('_regRecent.length') === 1 && P.R('_regRecent[0]') === tl[0].getAttribute('data-file'));
@@ -462,7 +462,7 @@ async function suite(files, log) {
         const tick = () => new Promise(r => setTimeout(r, 5));
         check('announce: exactly one aria-live in gallery.html, on #reg-live (visually hidden), none on reg-msg / reg-count / reg-page-info', (html.match(/aria-live=/g) || []).length === 1 && /<div id="reg-live" class="reg-sr" role="status" aria-live="polite"/.test(html) && /\.reg-sr \{[^}]*clip: rect\(0 0 0 0\)/.test(html));
         const spy = Q => { const live = Q.el('reg-live'), log = []; let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } }); return log; };
-        const visible = Q => Q.el('reg-count').textContent.replace(/ forms?$/, m => m) + ', ' + Q.el('reg-page-info').textContent.replace(/^Page /, 'page ');
+        const visible = Q => Q.el('reg-count').textContent + ', page ' + Q.el('reg-page-input').value + ' ' + Q.el('reg-page-info').textContent;   // task 315: field value and "of N" (was the text "Page x of y" of reg-page-info)
         const P = bootPage(files), log = spy(P);
         await tick(); log.length = 0;   // the start announces nothing
         const click = (Q, id, label) => Q.el(id).querySelectorAll('button').find(b => b.textContent === label).click();
@@ -470,7 +470,7 @@ async function suite(files, log) {
         check('announce: a filter click says count and page once, the text of the visible count and page ("N forms, page X of Y")', log.length === 1 && log[0] === visible(P) && /^\d+ forms?, page \d+ of \d+$/.test(log[0]), log.join(' | '));
         log.length = 0;
         P.R("regSetState('order', 4)"); P.R("regSetState('shape', 'square')"); await tick(); log.length = 0;
-        const pages = +/of (\d+)$/.exec(P.el('reg-page-info').textContent)[1];
+        const pages = +/of (\d+)$/.exec(P.el('reg-page-info').textContent)[1];   // reg-page-info is now "of N"
         if (pages > 1) { P.el('reg-next').click(); await tick(); check('announce: a page change says count and page once ("page 2 of N")', log.length === 1 && log[0] === visible(P) && /, page 2 of /.test(log[0]), log.join(' | ')); }
         else check('announce: the net has more than one page (precondition)', false, 'pages=' + pages);
         log.length = 0;
@@ -499,6 +499,74 @@ async function suite(files, log) {
         B.tiles()[2].click(); await tick(); bl.length = 0;
         B.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(b => b.textContent === 'Close').click(); await tick();
         check('announce: the Close button stays silent', bl.length === 0, bl.join(' | '));
+    });
+    // 7. task 315: the 5th tile in the bar, the link in a new tab, the page field -----------------------------------------------------------------------------------
+    await T('t315-bar', async () => {
+        const tick = () => new Promise(r => setTimeout(r, 5));
+        const spy = Q => { const live = Q.el('reg-live'), log = []; let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } }); return log; };
+        const Q = bootPage(files), log = spy(Q), tl = Q.tiles(), barOf = () => Q.el('reg-list').querySelector('div.reg-bar'), noteOf = () => barOf() && barOf().querySelector('p.reg-bar-note');
+        Q.R("regSetMessage('earlier text')"); await tick();
+        [0, 3, 8, 12].forEach(i => tl[i].click()); await tick();
+        check('315: the bar has a note line, hidden while nothing is refused', !!noteOf() && noteOf().hidden === true && noteOf().textContent === '');
+        Q.R("globalThis.__sm = 0; (function () { const o = regSetMessage; regSetMessage = function () { __sm++; return o.apply(this, arguments); }; })()");
+        const siv = [], oldSiv = El.prototype.scrollIntoView; El.prototype.scrollIntoView = function (o) { siv.push(this.className + ':' + JSON.stringify(o)); };
+        log.length = 0; tl[15].click(); await tick(); El.prototype.scrollIntoView = oldSiv;
+        check('315: a 5th tile: the text "At most 4 orbits" is visible in the bar note', !!noteOf() && noteOf().hidden === false && noteOf().textContent === 'At most 4 orbits', noteOf() && noteOf().textContent);
+        check('315: the note is scrolled into view (block nearest) when it is shown', siv.length === 1 && siv[0] === 'reg-bar-note:{"block":"nearest"}', siv.join(' | '));
+        check('315: a 5th tile is announced exactly once (#reg-live), regSetMessage is not called, the message line above keeps its earlier text', log.length === 1 && log[0] === 'At most 4 orbits' && Q.R('__sm') === 0 && Q.msg() === 'earlier text', log.join(' | ') + ' sm=' + Q.R('__sm') + ' msg=' + Q.msg());
+        check('315: the selection is unchanged (4, the 5th tile not pressed)', Q.R('_regSel.length') === 4 && tl[15].getAttribute('aria-pressed') === 'false');
+        tl[3].click(); await tick();
+        check('315: the note is gone at the next action (deselect)', !noteOf() || (noteOf().hidden === true && noteOf().textContent === ''));
+        tl[3].click(); tl[15].click(); await tick();
+        check('315: refused again (4 selected, 5th refused): the note shows again', noteOf() && noteOf().hidden === false);
+        Q.R('regSetState("group", "rotation")'); Q.R('regSetState("group", "main")');
+        check('315: the note is gone after a filter / page change (the bar is built anew)', !noteOf() || noteOf().hidden === true);
+        const Q2 = bootPage(files), t2 = Q2.tiles(), bar2 = () => Q2.el('reg-list').querySelector('div.reg-bar');
+        [0, 3, 8, 12].forEach(i => t2[i].click()); t2[15].click();
+        bar2().querySelectorAll('button').find(b => b.textContent === 'Close').click();
+        check('315: Close removes the bar with the note', !bar2());
+        const Q3 = bootPage(files), t3 = Q3.tiles();
+        [0, 3, 8, 12].forEach(i => t3[i].click()); t3[15].click(); Q3.R('regGoPage(0)');
+        const n3 = Q3.el('reg-list').querySelector('div.reg-bar') && Q3.el('reg-list').querySelector('div.reg-bar').querySelector('p.reg-bar-note');
+        check('315: a page change (regGoPage) removes the note', !n3 || n3.hidden === true);
+    });
+    await T('t315-pager', async () => {
+        const tick = () => new Promise(r => setTimeout(r, 5));
+        const spy = Q => { const live = Q.el('reg-live'), log = []; let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } }); return log; };
+        const Q = bootPage(files), log = spy(Q);
+        Q.R('regSetNet("square", 4, 2)'); await tick(); log.length = 0;
+        const top = Q.el('reg-page-input'), bot = Q.el('reg-page-input-bottom'), vals = () => top.value + '/' + bot.value + ' ' + Q.el('reg-page-info').textContent + '/' + Q.el('reg-page-info-bottom').textContent;
+        const visible = () => Q.el('reg-count').textContent + ', page ' + top.value + ' ' + Q.el('reg-page-info').textContent;
+        check('315: the field shows 1, "of 3", max 3, in both pagers, not disabled', vals() === '1/1 of 3/of 3' && top.getAttribute('max') === '3' && bot.getAttribute('max') === '3' && !top.disabled && !bot.disabled, vals());
+        const jump = async (el, v, how) => { log.length = 0; el.value = v; if (how === 'enter') { el.fire('keydown', { key: 'Enter' }); el.fire('change'); } else el.fire('change'); await tick(); };
+        top.focus(); await jump(top, '3', 'enter');
+        check('315: typing 3 and Enter jumps to page 3, both pagers in step, announced once (Enter and change together)', vals() === '3/3 of 3/of 3' && log.length === 1 && log[0] === visible() && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
+        check('315: the focus stays in the field after the jump (Enter)', Q.dom.document.activeElement === top, String(Q.dom.document.activeElement && Q.dom.document.activeElement.id));
+        check('315: on the last page next is disabled, previous is not', Q.el('reg-next').disabled === true && Q.el('reg-prev').disabled === false);
+        bot.focus(); await jump(bot, '1');
+        check('315: leaving the bottom field (change) with 1 jumps back, both fields 1', vals() === '1/1 of 3/of 3' && log.length === 1 && Q.dom.document.activeElement === bot, vals() + ' | ' + log.join(' | '));
+        await jump(top, '0');
+        check('315: 0 is held to page 1 (no change, no announcement)', vals() === '1/1 of 3/of 3' && log.length === 0, vals() + ' | ' + log.join(' | '));
+        await jump(top, '999');
+        check('315: 999 is held to the last page 3, announced once', vals() === '3/3 of 3/of 3' && log.length === 1 && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
+        await jump(top, 'abc');
+        check('315: "abc" goes back to the current page (3), nothing announced', vals() === '3/3 of 3/of 3' && log.length === 0, vals() + ' | ' + log.join(' | '));
+        await jump(top, '');
+        check('315: an empty field goes back to the current page (3), nothing announced', vals() === '3/3 of 3/of 3' && log.length === 0, vals() + ' | ' + log.join(' | '));
+        await jump(top, '2.7');
+        check('315: 2.7 is rounded DOWN to page 2, announced once', vals() === '2/2 of 3/of 3' && log.length === 1 && /, page 2 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
+        await jump(bot, '-4');
+        check('315: a negative number is held to page 1', vals() === '1/1 of 3/of 3', vals());
+        log.length = 0; Q.el('reg-next').click(); await tick();
+        check('315: Next still works and announces once; the fields follow (page 2)', vals() === '2/2 of 3/of 3' && log.length === 1 && log[0] === visible(), vals() + ' | ' + log.join(' | '));
+        Q.R('regSetNet("square", 2, 1)'); await tick();
+        const single = +/of (\d+)$/.exec(Q.el('reg-page-info').textContent)[1];
+        check('315: a net with one page: the field shows 1 "of 1" and is disabled in both pagers, Previous and Next are disabled', single === 1 && top.disabled === true && bot.disabled === true && top.value === '1' && Q.el('reg-prev').disabled && Q.el('reg-next').disabled, vals());
+        log.length = 0; top.fire('keydown', { key: 'Enter' }); await tick();
+        check('315: Enter in a disabled single-page field does nothing (no announcement)', log.length === 0);
+        check('315: markup: both fields are number inputs with min 1, inputmode numeric, aria-label "Page"; the visible "Page x of y" text is gone', /<input type="number"[^>]*id="reg-page-input"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page"/.test(html) && /<input type="number"[^>]*id="reg-page-input-bottom"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page"/.test(html) && !/>Page \d/.test(html));
+        const m = /@media \(max-width: 479px\) \{ \.reg-pager \{[^}]*flex-wrap: nowrap/.exec(html);
+        check('315: phone (< 480 px): the pager stays on one line (nowrap); the field is a .reg-input (min-height 44 px)', !!m && /\.reg-input \{[^}]*min-height: 44px/.test(html));
     });
     await T('contrast', () => {
         const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -559,6 +627,16 @@ const SAB = [
     ['no message when the bar opens', [['gallery-register.js', "if (wasEmpty && _regSel.length) {", "if (false) {"]], /announce: opening the bar/],
     ['old hit mark colour back', [['gallery.html', 'box-shadow: inset 0 0 0 3px #b36b00;', 'box-shadow: inset 0 0 0 3px #f5a800;']], /contrast: the hit mark on its background/],
     ['the search also announces the count', [['gallery-register.js', "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);", "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null); regAnnounceCount();"]], /announce: a search says exactly/],
+    ['315: the bar note text removed', [['gallery-register.js', "note.textContent = text; note.hidden = false;", "note.hidden = false;"]], /315: a 5th tile: the text/],
+    ['315: the 5th tile goes to the message line again (double announcement)', [['gallery-register.js', "{ regBarNote('At most ' + REG_SEL_MAX + ' orbits'); return; }", "{ regBarNote('At most ' + REG_SEL_MAX + ' orbits'); regSetMessage('At most ' + REG_SEL_MAX + ' orbits'); return; }"]], /315: a 5th tile is announced exactly once/],
+    ['315: the note is not scrolled into view', [['gallery-register.js', "if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });", '']], /315: the note is scrolled into view/],
+    ['315: link without target=_blank', [['gallery-register.js', "a.setAttribute('target', '_blank'); ", ""]], /studio: a main-group form has the link/],
+    ['315: link without rel=noopener', [['gallery-register.js', "a.setAttribute('rel', 'noopener'); ", ""]], /studio: a rotation form has the link/],
+    ['315: page field without the upper clamp (in the field and in the render)', [['gallery-register.js', "Math.min(n, Math.max(1, v)) - 1", "Math.max(1, v) - 1"], ['gallery-register.js', "regState.page = Math.min(regState.page, Math.max(0, pages.length - 1));", ""]], /315: 999 is held/],
+    ['315: page field without the lower clamp', [['gallery-register.js', "Math.min(n, Math.max(1, v)) - 1", "Math.min(n, v) - 1"]], /315: 0 is held|315: a negative/],
+    ['315: page field takes a decimal as it is (rounded up)', [['gallery-register.js', "Math.floor(Number(t))", "Math.ceil(Number(t))"]], /315: 2\.7 is rounded DOWN/],
+    ['315: an invalid entry jumps to page 1', [['gallery-register.js', ": regState.page;\n    if (target === regState.page)", ": 0;\n    if (target === regState.page)"]], /315: "abc" goes back|315: an empty field/],
+    ['315: the page field is not disabled on one page', [['gallery-register.js', "e.disabled = pages.length <= 1;", "e.disabled = false;"]], /315: a net with one page/],
     ['ambiguous display form: the rotation form wins', [['gallery-register.js', 'return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };', 'return { ok: true, form: found[found.length - 1], alt: found.length > 1 ? found[0] : null };']], /ambiguous display form/],
 ];
 for (const [name, edits, expect] of SAB) {

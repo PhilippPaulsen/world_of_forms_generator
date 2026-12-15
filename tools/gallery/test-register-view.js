@@ -98,7 +98,7 @@ function suite(files, log) {
         check('markup: tablist "View" with the tabs Register (selected, tabindex 0) and Catalog, aria-controls the panels', /role="tablist" aria-label="View"/.test(html) && /id="tab-register"[^>]*aria-controls="register-view" aria-selected="true" tabindex="0"/.test(html) && /id="tab-catalog"[^>]*aria-controls="catalog-view" aria-selected="false" tabindex="-1"/.test(html));
         check('markup: panels are tabpanels labelled by their tab; the catalog panel is hidden at the start', /id="register-view"[^>]*role="tabpanel" aria-labelledby="tab-register"/.test(html) && /id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden/.test(html));
         check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
-        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span id="reg-page-info"><\/span>/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
+        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span id="reg-page-info"><\/span>/.test(html) && /<input type="number" class="reg-input reg-page-input" id="reg-page-input" min="1"[^>]*inputmode="numeric" aria-label="Page"/.test(html) && /id="reg-page-input-bottom"/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
         check('markup: the note about several spellings', /Some forms have more than one spelling\./.test(html));
         check('markup: no data-i18n on the page (English only)', !/data-i18n/.test(html));
         const tags = SCRIPTS.filter(s => s !== undefined), i = f => tags.indexOf(f);
@@ -204,16 +204,16 @@ function suite(files, log) {
         check('4q2 main group pages (48): families : forms = 19:48 15:47 10:30', P.R('regPaginate(regViewFamilies({shape:"square",ordnung:4,lage:2}, {group:"main",mirrorEqual:false,lengths:[]}), 48).map(p => p.length + ":" + p.reduce((n, f) => n + regFamilySize(f), 0)).join(" ")') === '19:48 15:47 10:30');
         const d = P.dom.document;
         P.R('regSetNet("square", 4, 2)');
-        const info = () => d.getElementById('reg-page-info').textContent, tiles = () => { let n = 0; d.getElementById('reg-list').walk(x => { if (x.className === 'reg-tile') n++; }); return n; };
-        check('paging: "Page 1 of 3", previous disabled, at most 48 tiles', info() === 'Page 1 of 3' && d.getElementById('reg-prev').disabled === true && d.getElementById('reg-next').disabled === false && tiles() <= 48, info() + ' ' + tiles());
+        const info = () => d.getElementById('reg-page-input').value + ' ' + d.getElementById('reg-page-info').textContent, infoBottom = () => d.getElementById('reg-page-input-bottom').value + ' ' + d.getElementById('reg-page-info-bottom').textContent, tiles = () => { let n = 0; d.getElementById('reg-list').walk(x => { if (x.className === 'reg-tile') n++; }); return n; };
+        check('paging: field 1 and "of 3" (task 315: was the text "Page 1 of 3"), previous disabled, at most 48 tiles', info() === '1 of 3' && d.getElementById('reg-prev').disabled === true && d.getElementById('reg-next').disabled === false && tiles() <= 48, info() + ' ' + tiles());
         d.getElementById('reg-next').click();
-        check('paging: next goes to "Page 2 of 3"', info() === 'Page 2 of 3' && d.getElementById('reg-page-info-bottom').textContent === 'Page 2 of 3', info());
+        check('paging: next goes to field 2 / "of 3" in both pagers (was "Page 2 of 3")', info() === '2 of 3' && infoBottom() === '2 of 3', info());
         d.getElementById('reg-next-bottom').click(); d.getElementById('reg-next').click();
-        check('paging: the last page disables next', info() === 'Page 3 of 3' && d.getElementById('reg-next').disabled === true, info());
+        check('paging: the last page disables next', info() === '3 of 3' && infoBottom() === '3 of 3' && d.getElementById('reg-next').disabled === true, info());
         d.getElementById('reg-prev-bottom').click();
-        check('paging: previous goes back', info() === 'Page 2 of 3', info());
+        check('paging: previous goes back', info() === '2 of 3', info());
         P.R('regSetState("group", "rotation")');
-        check('a group change goes back to page 1', /^Page 1 of /.test(info()), info());
+        check('a group change goes back to page 1', /^1 of /.test(info()), info());
         P.R('regSetState("group", "main")');
     });
 

@@ -296,6 +296,16 @@ function regSetState(key, val) {
     regRender(); regAnnounceCount();
 }
 function regSetNet(shape, order, lage) { regState.shape = shape; regState.order = order; regState.lage = lage === 2 ? 2 : 1; regState.page = 0; _regAnchor = null; regRender(); regAnnounceCount(); }
+// task 315: the page field. Enter or leaving the field jumps; a number is rounded DOWN and held to 1..N; empty or not a number goes back to the current page.
+// Nothing happens (no render, no announcement) when the page does not change, so Enter followed by the change event speaks once.
+function regCommitPage(raw) {
+    const spec = regNetSpec(regState.shape, regState.order, regState.lage);
+    const n = regPaginate(regViewFamilies(spec, regState), regPageSize()).length;
+    const t = String(raw === undefined || raw === null ? '' : raw).trim(), v = t === '' ? NaN : Math.floor(Number(t));
+    const target = Number.isFinite(v) && n > 0 ? Math.min(n, Math.max(1, v)) - 1 : regState.page;
+    if (target === regState.page) { for (const id of ['reg-page-input', 'reg-page-input-bottom']) { const e = _regEl(id); if (e) e.value = String(n ? regState.page + 1 : 0); } return; }
+    regState.page = target; _regAnchor = null; regRender(); regAnnounceCount();
+}
 function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); regAnnounceCount(); }
 
 function _regSyncControls() {
@@ -366,8 +376,12 @@ function regRender() {
     if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
     const count = _regEl('reg-count');
     if (count) count.textContent = total + (total === 1 ? ' form' : ' forms');
-    const info = 'Page ' + (pages.length ? regState.page + 1 : 0) + ' of ' + pages.length;
-    for (const id of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(id); if (e) e.textContent = info; }
+    // task 315: the page number is a field (both pagers), "of N" stays plain text; a single page (or none) disables the field
+    for (const id of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(id); if (e) e.textContent = 'of ' + pages.length; }
+    for (const id of ['reg-page-input', 'reg-page-input-bottom']) {
+        const e = _regEl(id); if (!e) continue;
+        e.value = String(pages.length ? regState.page + 1 : 0); e.setAttribute('max', String(Math.max(1, pages.length))); e.disabled = pages.length <= 1;
+    }
     for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page <= 0; }
     for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.disabled = regState.page >= pages.length - 1; }
     _regSyncControls();
@@ -564,7 +578,7 @@ function regSelToggle(file) {
         const r = regLookup(file);
         if (!r.ok) return;
         const l = r.form.lines[0];
-        if (_regSel.length >= REG_SEL_MAX) { regSetMessage('At most ' + REG_SEL_MAX + ' orbits'); return; }
+        if (_regSel.length >= REG_SEL_MAX) { regBarNote('At most ' + REG_SEL_MAX + ' orbits'); return; }   // task 315: in the bar, not in the message line above the list
         _regSel.push({ file: file, key: l.key, h: l.h });
     }
     regSelRefresh(true);
@@ -611,6 +625,15 @@ function regShareLink(form) {
     return base + '#' + form.file;
 }
 
+// task 315: a text line in the selection bar (visible where the click was), announced once through #reg-live. It lives in the bar element: every rebuild of the bar
+// (select, deselect, page or filter change, close) removes it. regSetMessage is NOT used, so the message line above stays as it was and nothing is announced twice.
+function regBarNote(text) {
+    const list = _regEl('reg-list'), bar = list && list.querySelector ? list.querySelector('div.reg-bar') : null, note = bar && bar.querySelector ? bar.querySelector('p.reg-bar-note') : null;
+    if (!note) { regSetMessage(text); return; }
+    note.textContent = text; note.hidden = false;
+    if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });   // the bar can lie above or below the tile that was clicked: scroll only if the note is out of view
+    regAnnounce(text);
+}
 function _regBarButton(text, fn) { const b = _regButton(text, {}); b.addEventListener('click', fn); return b; }
 function regBuildBar(form) {
     const bar = document.createElement('div');
@@ -630,13 +653,14 @@ function regBuildBar(form) {
     acts.className = 'reg-bar-actions';
     const href = regStudioHref(form);
     const a = document.createElement('a');
-    a.className = 'reg-btn reg-link'; a.setAttribute('href', href); a.textContent = 'Open in Studio';
+    a.className = 'reg-btn reg-link'; a.setAttribute('href', href); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.textContent = 'Open in Studio';   // task 315: a new tab; a real link clicked by the user, so no popup blocker
     a.addEventListener('click', () => regRecentAdd(form.file, form.display));
     acts.appendChild(a);
     acts.appendChild(_regBarButton('Copy name', () => { regRecentAdd(form.file, form.display); regCopy(form.file, 'name'); }));
     acts.appendChild(_regBarButton('Copy link', () => { regRecentAdd(form.file, form.display); regCopy(regShareLink(form), 'link'); }));
     acts.appendChild(_regBarButton('Close', () => regSelClear(true)));
-    bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts);
+    const note = document.createElement('p'); note.className = 'reg-bar-note'; note.hidden = true;
+    bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts); bar.appendChild(note);
     const cf = document.createElement('input'); cf.id = 'reg-bar-copy'; cf.className = 'reg-input reg-bar-copy'; cf.setAttribute('readonly', ''); cf.setAttribute('aria-label', 'Name to copy'); cf.hidden = true;
     bar.appendChild(cf);
     return bar;
@@ -674,6 +698,11 @@ function initRegister() {
     _regBuildControls();
     for (const id of ['reg-prev', 'reg-prev-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(-1)); }
     for (const id of ['reg-next', 'reg-next-bottom']) { const e = _regEl(id); if (e) e.addEventListener('click', () => regGoPage(1)); }
+    for (const id of ['reg-page-input', 'reg-page-input-bottom']) {
+        const e = _regEl(id); if (!e) continue;
+        e.addEventListener('change', () => regCommitPage(e.value));
+        e.addEventListener('keydown', ev => { if (ev.key === 'Enter') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regCommitPage(e.value); } });
+    }
     // the filters fold away on a phone (< 768 px): open on a wider screen, closed on a phone at the start and when the width crosses the line
     const det = _regEl('reg-filters');
     const phone = () => typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth < 768;

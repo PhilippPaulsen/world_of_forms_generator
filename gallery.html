@@ -533,6 +533,12 @@
     .reg-filters summary { font-size: 13px; font-weight: 600; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
     .reg-status { font-size: 13px; }
     .reg-pager { display: flex; align-items: center; gap: 12px; }
+    .reg-page-field { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .reg-page-input { flex: 0 0 auto; width: 4.5em; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+    .reg-page-input::-webkit-outer-spin-button, .reg-page-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .reg-page-input:disabled { opacity: 0.55; }
+    .reg-bar-note { flex: 1 1 100%; margin: 0; font-size: 14px; font-weight: 600; } .reg-bar-note[hidden] { display: none; }
+    @media (max-width: 479px) { .reg-pager { gap: 8px; flex-wrap: nowrap; } .reg-pager .reg-btn { padding: 0 8px; } }
     .reg-note { font-size: 12px; opacity: 0.75; margin: 0; }
     .reg-family { content-visibility: auto; contain-intrinsic-size: auto 220px; margin-bottom: 14px; }
     .reg-family-head { font-size: 13px; margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--muted-border); }
@@ -584,13 +590,13 @@
     <div class="reg-status"><span id="reg-net-label"></span> · <span id="reg-count"></span></div>
     <div class="reg-pager">
       <button type="button" class="reg-btn" id="reg-prev">← Previous</button>
-      <span id="reg-page-info"></span>
+      <span class="reg-page-field"><input type="number" class="reg-input reg-page-input" id="reg-page-input" min="1" max="1" step="1" inputmode="numeric" aria-label="Page" value="1"><span id="reg-page-info"></span></span>
       <button type="button" class="reg-btn" id="reg-next">Next →</button>
     </div>
     <div id="reg-list" class="reg-list"></div>
     <div class="reg-pager">
       <button type="button" class="reg-btn" id="reg-prev-bottom">← Previous</button>
-      <span id="reg-page-info-bottom"></span>
+      <span class="reg-page-field"><input type="number" class="reg-input reg-page-input" id="reg-page-input-bottom" min="1" max="1" step="1" inputmode="numeric" aria-label="Page" value="1"><span id="reg-page-info-bottom"></span></span>
       <button type="button" class="reg-btn" id="reg-next-bottom">Next →</button>
     </div>
     <p class="reg-note">Some forms have more than one spelling.</p>
