@@ -55,6 +55,14 @@ The standing rules for every session in this repo, once. Detail and history: `do
 - Addition to LEHRE-1: a pixel difference above about 1 % with otherwise equal drawing commands is checked for
   this effect first (count or hash the command sequence of two draws).
 
+## Named rules (tasks 217 to 312)
+- **CN-1 (cache name):** one cache name `?v=YYYYMMDD` plus letters only (for example `20270204dreh`) in `index.html`, `gallery.html` and `color-harmony/ui/index.html` together, always **greater** than the previous one. It comes from this repo only; the Studio copy takes it through the sync. Two tests pin the current name and its predecessor; they change with a bump. Bump only when a page or a loaded script changes; a documentation-only change leaves it.
+- **K-1 (no version bump in the session and export format):** `SESSION_SCHEMA_VERSION` and `formatVersion` stay. New content is only optional fields; a session or export without them stays byte-identical, and `tools/presets/test-output-pins.js` stays green without `--update`.
+- **D7 (no book images):** images and recordings from Hinterreiter's book (scans, photos, figures, redrawings that show the figures recognizably) do not belong in a public repo or on the website. Own analyses and verbatim quotations are fine. `reports/quellenlesung/` (text) stays as it is. `docs/quellen/` and `quellen103-backup/` stay local and are never committed; today this is only enforced by `.git/info/exclude` of one clone, so check before every `git add` that no image from them is staged.
+- **MT-1 / LEHRE-1 (picture comparison):** compare pictures before and after a reload or a state change only as `toDataURL` plus a helper canvas (section "Image comparison across a reload"), never with a "before" taken after many `getImageData` calls.
+- **Time-limit tests:** a test with a time limit that fails once on a slow machine is run again (alone, on a quiet machine), not repaired; change the limit only on a task that says so.
+- **Pushing:** Philipp pushes, by an explicit refspec (`<source>:<target>`), never a bare `git push`; no tags, no force. Worktree and branch are cleaned up after the push.
+
 ## Truchet guards (task 254)
 - `node tools/truchet/waechter.mjs schnell|voll` checks the Truchet corpus (guard 1, 63 cases) and session/export
   (guard 3, 15 cases) by SHA-256 against `tools/truchet/waechter-referenz-001.json` (plan: `Berichte-Truchet/253-waechter-plan.md`).

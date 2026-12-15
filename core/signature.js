@@ -1,6 +1,6 @@
 /**
  * core/signature.js
- * Task 256 (P1 of plan 255): the signature core. Pure and p5-free; NOT loaded by any page (tools and tests load it into a vm or require it).
+ * Task 256 (P1 of plan 255): the signature core. Pure and p5-free; loaded by index.html and gallery.html (after core/catalog.js); tools and tests load it into a vm or require it.
  * It reads the globals of core/forms.js, core/symmetry.js, core/orbits.js and core/catalog.js (load them first), like core/catalog.js does.
  *
  * Form part of a name (net, group, line keys):

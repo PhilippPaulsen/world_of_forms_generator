@@ -102,5 +102,5 @@ Where this scheme goes beyond Hinterreiter's published notation, the segment cod
 - The group characters `s` and `r` are taken; `d` and `p` are reserved for P4 on the square, and two characters for the hexagon.
 - The tail `_x` of a file form is, for good, the check value over the file form (P2); P5 gets `_y`.
 - `meta.signature.file` stays, for good, the plain form; P5 uses a new field.
-- Every spelling of a form stays a valid anchor; the representative of a duplicate class (shortest spelling, then smallest k, then smallest character string) is only needed for P6b.
+- Every spelling of a form stays a valid anchor; the representative of a duplicate class (the spellings that draw the same picture) is only needed for P6b and is not implemented yet. It is chosen by three keys in this order: (1) fewest characters of the file form without its `_x` tail; (2) smallest `k`, the number of tokens (lines drawn) of the spelling; (3) the smaller character string, compared by code unit. `k` is the token count, not the length of the string.
 - Fingerprints are never stored.
