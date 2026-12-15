@@ -54,7 +54,7 @@ function makeDom() {
         for (const a of m[0].matchAll(/\s(aria-[a-z]+|tabindex)="([^"]*)"/g)) el.attrs[a[1]] = a[2];
     }
     const reg = document.getElementById('register-view');
-    for (const id of ['reg-row-shape', 'reg-row-order', 'reg-row-lage', 'reg-row-group', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next', 'reg-prev-bottom', 'reg-next-bottom']) reg.appendChild(document.getElementById(id));
+    for (const id of ['reg-row-shape', 'reg-row-order', 'reg-row-lage', 'reg-row-group', 'reg-row-size', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next', 'reg-prev-bottom', 'reg-next-bottom']) reg.appendChild(document.getElementById(id));
     document.getElementById('catalog-view').hidden = true; document.getElementById('catalog-view').hidden = true;
     return { document, byId, El };
 }
@@ -150,9 +150,9 @@ function suite(files, log) {
         for (const s of specs) { try { P.R(`regSetNet(${JSON.stringify(s.shape)}, ${s.ordnung}, ${s.lage})`); n++; if (!/ forms?$/.test(P.dom.document.getElementById('reg-count').textContent)) bad.push(s.shape + s.ordnung); } catch (e) { bad.push(s.shape + s.ordnung + s.lage + ':' + e.message); } }
         check('all 36 nets load and draw without an error', n === 36 && bad.length === 0, bad.join());
         check('the shape words are the studio\'s (Triangle, Square, Hexagon)', P.R('regNetLabel({shape:"hex",ordnung:6,lage:2})') === 'Hexagon · order 6 · position 2' && P.R('regNetLabel({shape:"triangle",ordnung:1,lage:1})') === 'Triangle · order 1 · position 1');
-        // sums over all 36 nets, by length class: the numbers of task 303 (2804 / 5227 / 4652 = 12683)
+        // sums over all 36 nets, by length group: task 313a thirds per net (before: 2804 / 5227 / 4652 = 12683, fixed thresholds of task 303)
         const sum = L => specs.reduce((a, s) => a + P.R(`regCountForms(regViewFamilies(${JSON.stringify(s)}, { group: 'main', mirrorEqual: false, lengths: ['${L}'] }))`), 0);
-        check('filter by length over all nets: short 2804, medium 5227, long 4652', sum('short') === 2804 && sum('medium') === 5227 && sum('long') === 4652, [sum('short'), sum('medium'), sum('long')].join());
+        check('filter by length over all nets (thirds per net): short 4244, medium 4202, long 4237 (together 12683)', sum('short') === 4244 && sum('medium') === 4202 && sum('long') === 4237, [sum('short'), sum('medium'), sum('long')].join());
         const rot = specs.reduce((a, s) => a + P.R(`regCountForms(regViewFamilies(${JSON.stringify(s)}, { group: 'rotation', mirrorEqual: false, lengths: [] }))`), 0);
         check('rotation only over all nets: 23678 forms', rot === 23678, rot);
     });
@@ -167,9 +167,9 @@ function suite(files, log) {
         d.getElementById('reg-mirror-toggle').click();
         const lenBtn = l => P.R('document.getElementById("register-view")').querySelectorAll('button[data-length]').find(b => b.getAttribute('data-length') === l);
         lenBtn('short').click();
-        check('4q2 length short: 30 forms, pressed', count() === '30 forms' && lenBtn('short').getAttribute('aria-pressed') === 'true', count());
+        check('4q2 length short: 42 forms (thirds of 125; before 30), pressed', count() === '42 forms' && lenBtn('short').getAttribute('aria-pressed') === 'true', count());
         lenBtn('medium').click(); lenBtn('short').click(); lenBtn('medium').click(); lenBtn('long').click();
-        check('4q2 length long: 46 forms (medium on and off, short off)', count() === '46 forms', count());
+        check('4q2 length long: 40 forms (before 46; medium on and off, short off)', count() === '40 forms', count());
         lenBtn('long').click();
         const grp = v => P.R('document.getElementById("register-view")').querySelectorAll('button[data-key]').find(b => b.getAttribute('data-key') === 'group' && b.getAttribute('data-val') === v);
         const parse0 = P.R('__spy.args.length');
@@ -190,6 +190,14 @@ function suite(files, log) {
     // 6. page size and paging -------------------------------------------------------------------------------------------------------------------------
     T('paging', () => {
         check('page size by width: desktop 48, tablet 36, phone 24', P.R('regPageSizeForWidth(1280)') === 48 && P.R('regPageSizeForWidth(1024)') === 48 && P.R('regPageSizeForWidth(900)') === 36 && P.R('regPageSizeForWidth(768)') === 36 && P.R('regPageSizeForWidth(767)') === 24 && P.R('regPageSizeForWidth(375)') === 24);
+        check('page size by tile size and device (task 313a): desktop 63/48/35, tablet 48/36/27, phone 36/24/12', [1280, 900, 400].map(w => ['s', 'm', 'l'].map(z => P.R('regPageSizeForWidth(' + w + ', "' + z + '")')).join('/')).join(' ') === '63/48/35 48/36/27 36/24/12', [1280, 900, 400].map(w => ['s', 'm', 'l'].map(z => P.R('regPageSizeForWidth(' + w + ', "' + z + '")')).join('/')).join(' '));
+        {   // the size buttons: pressed follows the state, a click sets data-size
+            const sz = z => P.R('document.getElementById("register-view")').querySelectorAll('button[data-key]').find(b => b.getAttribute('data-key') === 'size' && b.getAttribute('data-val') === z);
+            const st = () => ['s', 'm', 'l'].map(z => sz(z).getAttribute('aria-pressed')).join();
+            const s0 = st(); sz('l').click(); const s1 = st(), a1 = P.dom.document.getElementById('register-view').getAttribute('data-size'); sz('m').click();
+            check('size buttons: medium pressed at the start, large after a click (data-size l), medium again after a click', s0 === 'false,true,false' && s1 === 'false,false,true' && a1 === 'l' && st() === 'false,true,false', s0 + ' ' + s1 + ' ' + a1);
+        }
+        check('the register view carries data-size m at the start, and CSS rules for s and l in all three width ranges (no overflow rule needed: the grid columns are minmax)', P.dom.document.getElementById('register-view').getAttribute('data-size') === 'm' && (html.match(/#register-view\[data-size="[sl]"\] \.reg-tiles/g) || []).length === 6, (html.match(/#register-view\[data-size="[sl]"\] \.reg-tiles/g) || []).length);
         const specs = P.R('regNetSpecs()');
         let worst = 0, whole = true, gaps = false;
         for (const s of specs) for (const g of ['main', 'rotation']) for (const size of [48, 36, 24]) {
@@ -287,6 +295,7 @@ let failures = real.length;
 console.log('\n== sabotage: each class must turn the suite red (the real files above are the control) ==');
 const SAB = [
     ['filter: mirror-equal inverted', 'gallery-register.js', "(!state.mirrorEqual || e.achiral)", "(!state.mirrorEqual || !e.achiral)", /4q2 main group, mirror-equal/],
+    ['page size small desktop 64 instead of 63', 'gallery-register.js', 's: 63, m: REG_PAGE_DESKTOP', 's: 64, m: REG_PAGE_DESKTOP', /page size by tile size/],
     ['page size 49 instead of 48', 'gallery-register.js', 'REG_PAGE_DESKTOP = 48', 'REG_PAGE_DESKTOP = 49', /page size by width/],
     ['square tile with 6 <use> instead of 9', 'gallery-register.js', 'for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) add(c.x + i * v1.x', 'for (let i = -1; i <= 1; i++) for (let j = -1; j <= 0; j++) add(c.x + i * v1.x', /tile: square = 9/],
     ['triangle without the turn of 180 degrees', 'gallery-register.js', "') rotate(180) translate('", "') translate('", /tile SVG text \(hash\): triangle/],
@@ -294,7 +303,7 @@ const SAB = [
     ['triangle rows not centred (start without the row shift)', 'gallery-register.js', '(3 - rowLen[j]) / 2 - j / 2', '(3 - rowLen[j]) / 2', /tile shape \(triangle\)/],
     ['aria-pressed not written', 'gallery-register.js', "function _regPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }", 'function _regPressed(btn, on) { }', /4q2 main group, mirror-equal|length short|rotation only: 206/],
     ['tile without aria-label', 'gallery-register.js', "b.setAttribute('aria-label', entry.display);", "", /aria-label/],
-    ['mesh edge on at the start', 'gallery-register.js', 'lengths: [], page: 0, mesh: false };', 'lengths: [], page: 0, mesh: true };', /start state|start: aria-pressed/],
+    ['mesh edge on at the start', 'gallery-register.js', 'lengths: [], page: 0, mesh: false, size', 'lengths: [], page: 0, mesh: true, size', /start state|start: aria-pressed/],
     ['eager: all 36 nets built at the start', 'gallery-register.js', 'regRender();   // the start net only', 'regNetSpecs().forEach(s => regFamilies(s)); regRender();   // the start net only', /lazy start/],
     ['view switch: End key dead', 'gallery.js', "e.key === 'End'", "e.key === 'End_'", /End selects/],
     ['markup: mesh toggle starts pressed', 'gallery.html', 'id="reg-mesh-toggle" aria-pressed="false"', 'id="reg-mesh-toggle" aria-pressed="true"', /markup: every register button/],

@@ -2,7 +2,7 @@
 //   node tools/gallery/test-register-forms.js
 // Round trips for all 36 nets (shape x order 1..6 x lage 1/2), counts = sigFormCounts, mirror pairs, families as a partition, the length classes (2 804 / 5 227 / 4 652),
 // the numbers of 4q2, the gate (a spy on sigParseFile: nothing over the studio limit reaches it) and the form of getLineKeyTable()._pts (an underscore field the lengths read).
-// Section 8 runs sabotaged copies of gallery-register.js (marker lines): h turned over, one family left out, the gate cut out, _pts renamed: each must turn the checks red.
+// Section 8 runs sabotaged copies of gallery-register.js (marker lines): h turned over, one family left out, the gate cut out, _pts renamed, the old thresholds, a form in two groups, equal lengths in two groups: each must turn the checks red.
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { loadSignature, ROOT } = require('../signature/load.js');
@@ -40,6 +40,7 @@ function netChecks(w, grid, tally) {
         if (e.partner !== e.file || e.h !== 0) bad.push(N + ' main partner/h ' + e.file);
         tally.len[e.length] = (tally.len[e.length] || 0) + 1;
     }
+    bad.push(...thirdsChecks(w, grid, main, rot, tally));
     const byFile = new Map(rot.map(e => [e.file, e]));
     for (const e of rot) {
         const p = parse(e.file);
@@ -68,7 +69,48 @@ function netChecks(w, grid, tally) {
     tally.main += main.length; tally.rot += rot.length; tally.fams += fams.length;
     return bad.join('; ');
 }
-const tallyNew = () => ({ main: 0, rot: 0, fams: 0, len: {} });
+const tallyNew = () => ({ main: 0, rot: 0, fams: 0, len: {}, share: [] });
+
+// task 313a: the thirds of ONE net. The lengths are recomputed here from getLineKeyTable()._pts (own code, not the register's), rounded to 1e-9.
+// Rule: equal lengths = one block, a block is never split; every form is in exactly one group (read through the filter regViewFamilies, as the buttons do);
+// the groups follow the order of the lengths; a group differs from n/3 at most by the sizes of the blocks the cuts lie in.
+function thirdsChecks(w, grid, main, rot, tally) {
+    const bad = [], N = nm(grid), C = ['short', 'medium', 'long'], n = main.length;
+    const t = w.g('getLineKeyTable')(grid), pts = t._pts;
+    let sx = 0, sy = 0;
+    for (const p of pts.values()) { sx += p.x; sy += p.y; }
+    const cx = sx / pts.size, cy = sy / pts.size;
+    let R = 0;
+    for (const p of pts.values()) R = Math.max(R, Math.hypot(p.x - cx, p.y - cy));
+    const len = t.entries.map(e => { const [a, b] = e.pairs[0], A = pts.get(a), B = pts.get(b); return Math.round(Math.hypot(A.x - B.x, A.y - B.y) / R * 1e9); });
+    if (len.length !== n) return [N + ' thirds: table and main forms differ in number'];
+    const files = {}, size = {};
+    for (const c of C) {   // the filter, as the buttons call it
+        const fams = w.g('regViewFamilies')(grid, { group: 'main', mirrorEqual: false, lengths: [c] });
+        files[c] = fams.reduce((a, f) => a.concat(f.main.map(e => e.file)), []);
+        size[c] = files[c].length;
+    }
+    const all = [].concat(files.short, files.medium, files.long);
+    if (all.length !== n || new Set(all).size !== n || main.some(e => all.indexOf(e.file) < 0)) bad.push(N + ' thirds: a form is in no group or in more than one group (' + size.short + '+' + size.medium + '+' + size.long + ' of ' + n + ')');
+    const cls = new Map();
+    for (const c of C) for (const f of files[c]) cls.set(f, c);
+    const byLen = new Map();
+    main.forEach((e, i) => { const k = len[i]; if (!byLen.has(k)) byLen.set(k, new Set()); byLen.get(k).add(cls.get(e.file)); });
+    for (const [k, set] of byLen) if (set.size > 1) bad.push(N + ' thirds: equal length ' + k + ' is in different groups (' + [...set].join('/') + ')');
+    const rank = c => C.indexOf(c);
+    const sorted = main.map((e, i) => ({ l: len[i], c: rank(cls.get(e.file)) })).sort((a, b) => a.l - b.l);
+    for (let i = 1; i < n; i++) if (sorted[i].c < sorted[i - 1].c) { bad.push(N + ' thirds: the groups do not follow the order of the lengths'); break; }
+    // the block the cut k * n / 3 lies in
+    const blockSize = pos => { const l = sorted[Math.min(n - 1, Math.floor(pos))].l; return sorted.filter(x => x.l === l).length; };
+    const b1 = blockSize(n / 3), b2 = blockSize(2 * n / 3), third = n / 3, eps = 1e-9;
+    const lim = { short: b1, medium: b1 + b2, long: b2 };
+    for (const c of C) if (Math.abs(size[c] - third) > lim[c] + eps) bad.push(N + ' thirds: group ' + c + ' has ' + size[c] + ' of ' + n + ' forms, more than the block size ' + lim[c] + ' away from a third');
+    // the rotation forms take the group of their main form
+    const ofKey = new Map(main.map(e => [JSON.stringify(e.key), e.length]));
+    for (const e of rot) if (ofKey.get(JSON.stringify(e.key)) !== e.length) { bad.push(N + ' thirds: the rotation form ' + e.file + ' has not the group of its main form'); break; }
+    for (const c of C) tally.share.push({ net: N, n: n, c: c, share: size[c] / n });
+    return bad;
+}
 
 // the form of the underscore field: a clear message when it is gone or changed
 function ptsCheck(w) {
@@ -122,7 +164,12 @@ let netBad = '';
 for (const g of nets) netBad += netChecks(W, g, T);
 check('(1) every net: counts = sigFormCounts, round trips, partners, mirror pairs, families a partition (no gap, no twin), compartments', netBad.replace(/;\s*$/g, '') === '', netBad.slice(0, 400));
 check('(2) totals: 12 683 main forms, 23 678 rotation forms', T.main === 12683 && T.rot === 23678, T.main + ' / ' + T.rot);
-check('(3) length classes of the main forms: short 2 804, medium 5 227, long 4 652', T.len.short === 2804 && T.len.medium === 5227 && T.len.long === 4652, JSON.stringify(T.len));
+check('(3) length thirds of the main forms over all 36 nets: ' + JSON.stringify(T.len) + ' (task 313a; before: short 2 804, medium 5 227, long 4 652)', T.len.short + T.len.medium + T.len.long === 12683 && T.len.short > 0 && T.len.medium > 0 && T.len.long > 0, JSON.stringify(T.len));
+{   // report only: the smallest and the largest share of a group over the 36 nets (all nets, and the nets with at least 30 forms)
+    const rep = (list) => ['short', 'medium', 'long'].map(c => { const v = list.filter(x => x.c === c).map(x => x.share); return c + ' ' + (Math.min(...v) * 100).toFixed(1) + '..' + (Math.max(...v) * 100).toFixed(1) + ' %'; }).join(', ');
+    console.log('   shares of a group, all 36 nets: ' + rep(T.share));
+    console.log('   shares of a group, nets with >= 30 forms: ' + rep(T.share.filter(x => x.n >= 30)));
+}
 {   // 4q2
     const g = { shape: 'square', ordnung: 4, lage: 2 }, m = W.api.main(g), r = W.api.rot(g);
     check('(4) 4q2: 125 main forms, 206 rotation forms, 44 mirror-equal (achiral)', m.length === 125 && r.length === 206 && m.filter(e => e.achiral).length === 44, m.length + '/' + r.length + '/' + m.filter(e => e.achiral).length);
@@ -158,6 +205,9 @@ const marks = [
     ['a family left out', 'regFamKeep = () => true;', 'regFamKeep = (f, i) => i !== 1;', /families miss a main form/],
     ['the gate cut out', "if (!regGate(text)) return { ok: false, reason: 'gate' };", '', /sigParseFile was called for 99q1_4s_21a/],
     ['_pts renamed (the field is gone)', 'const pts = table._pts;', 'const pts = table._points;', /_pts is missing/],
+    ['the old thresholds back', 'const cls = _regThirds(vals);', "const cls = vals.map(l => l <= 0.5 ? 'short' : l <= 1.0 ? 'medium' : 'long');", /thirds: group \w+ has \d+ of \d+ forms, more than the block size/],
+    ['a form in two groups', 'state.lengths.indexOf(e.length) >= 0);', "state.lengths.indexOf(e.length) >= 0 || (e.length === 'long' && state.lengths.indexOf('medium') >= 0));", /thirds: a form is in no group or in more than one group/],
+    ['equal lengths in two groups', 'for (let k = i; k <= j; k++) out[order[k]] = cls;', 'for (let k = i; k <= j; k++) out[order[k]] = REG_LEN_CLASSES[Math.min(2, Math.floor(3 * (k + 0.5) / n))];', /thirds: equal length \d+ is in different groups/],
     ['the order limit removed', 'if (hm && +hm[1] > REG_ORDER_MAX) return { ok: false, msg: REG_MSG.tooLarge };', '', /order limit: regLookup\(9s2_6s_21a\) says/],
     ['the duplicate check removed', 'if (seen.has(k)) return { ok: false, msg: REG_MSG.twice };', '', /duplicates: 4q1_4s_21a_21a says undefined/],
     ['the token check removed', "if (text.split('_').some(t => t.length > REG_TOKEN_MAX)) return { ok: false, msg: REG_MSG.notForm };", '', /token: 505 x a says "No such form in this net"/]

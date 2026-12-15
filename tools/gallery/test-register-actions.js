@@ -270,6 +270,54 @@ async function suite(files, log) {
         }
     });
 
+    // 3b. the tile size (task 313a): key wof-register-size, content { v: 1, size }, hardened like the recently list (task 310) -------------------------------------------
+    await T('tile size', () => {
+        const KEY = 'wof-register-size', btn = (P, z) => P.el('reg-row-size').children.find(b => b.getAttribute('data-val') === z);
+        const P = bootPage(files, {});
+        check('size: no storage entry at the start, medium, data-size m, three buttons Small / Medium / Large', !P.storage.mem.has(KEY) && P.R('regState.size') === 'm' && P.el('register-view').getAttribute('data-size') === 'm' && P.el('reg-row-size').children.map(b => b.textContent).join() === 'Small,Medium,Large', P.R('regState.size'));
+        P.el('reg-next').click();
+        const before = P.R('_regAnchor'), idsBefore = () => P.el('reg-list').querySelectorAll('section.reg-family').map(x => x.getAttribute('aria-labelledby'));
+        btn(P, 'l').click();
+        check('size: a click writes exactly { "v": 1, "size": "l" } under wof-register-size and nothing else', P.storage.mem.get(KEY) === '{"v":1,"size":"l"}' && [...P.storage.mem.keys()].filter(k => k !== 'wof-register-recent').join() === KEY, [...P.storage.mem.entries()].join(' | '));
+        check('size: large = data-size l, at most 35 tiles on a desktop page (before 48)', P.el('register-view').getAttribute('data-size') === 'l' && P.tiles().length <= 35 && P.tiles().length > 0, P.tiles().length);
+        check('size: the page keeps the family it showed first (the anchor)', before && idsBefore().indexOf('reg-fam-' + before.z1 + '-' + before.z2) >= 0, JSON.stringify(before) + ' in ' + idsBefore().join());
+        btn(P, 's').click();
+        check('size: small: at most 63 tiles, written as s', P.storage.mem.get(KEY) === '{"v":1,"size":"s"}' && P.tiles().length <= 63 && P.R('regPageSize()') === 63, P.tiles().length);
+        check('size: nothing is sent: the page never calls fetch for it (no network use in the size code)', !/fetch|XMLHttpRequest|sendBeacon/.test(P.R('[regSizeLoad, regSizeSave].map(String).join()')));
+        // reading
+        const Q = bootPage(files, {});
+        Q.storage.mem.set(KEY, '{"v":1,"size":"s"}');
+        check('size: a stored { v: 1, size: "s" } is read as s (a reload)', Q.R('regSizeLoad()') === 's');
+        Q.storage.mem.set(KEY, '{"size":"l","v":1}');
+        check('size: the key order does not matter', Q.R('regSizeLoad()') === 'l');
+        const bad = ['x', '"x"', 'null', '[]', '7', '{not json', '{"v":2,"size":"l"}', '{"v":"1","size":"l"}', '{"v":1,"size":"xl"}', '{"v":1,"size":"L"}', '{"v":1,"size":7}', '{"v":1,"size":["l"]}', '{"v":1}', '{"size":"l"}', '{"v":1,"size":"l","a":1}', '{"v":1,"size":"l","forms":[]}', JSON.stringify({ v: 1, size: 'l', pad: 'x'.repeat(20000) }), ' '.repeat(100) + '{"v":1,"size":"l"}', '{"__proto__":{"v":1},"size":"l"}'];
+        const worse = bad.filter(t => { Q.storage.mem.set(KEY, t); return Q.R('regSizeLoad()') !== 'm'; });
+        check('size: a broken value does not give medium (kaputter Wert ergibt nicht mittel): ' + worse.map(t => t.slice(0, 30)).join(' ; '), worse.length === 0);
+        {   // over the limit: not even parsed
+            const R = bootPage(files, {});
+            R.R('globalThis.__jp = 0; (function () { const p = JSON.parse; JSON.parse = function (t) { __jp++; return p(t); }; })()');
+            R.storage.mem.set(KEY, JSON.stringify({ v: 1, size: 'l', pad: 'x'.repeat(2000000) }));
+            const t0 = process.hrtime.bigint(), z = R.R('regSizeLoad()'), ms = Number(process.hrtime.bigint() - t0) / 1e6;
+            check('size: a stored text of 2 MB is dropped unparsed (no JSON.parse), medium, in under 50 ms (' + ms.toFixed(1) + ' ms): over the limit', z === 'm' && R.R('__jp') === 0 && ms < 50, z + ' jp=' + R.R('__jp'));
+        }
+        check('size: a bad value from outside never reaches the state: regSetState("size", "xl") gives medium and writes m', (() => { const T2 = bootPage(files, {}); T2.R('regSetState("size", "xl")'); return T2.R('regState.size') === 'm' && T2.storage.mem.get(KEY) === '{"v":1,"size":"m"}'; })());
+        // a reload: the choice comes back at the start
+        const C = bootPage(files, {});
+        C.storage.mem.set(KEY, '{"v":1,"size":"l"}');
+        C.R('regState.size = regSizeLoad(); regRender()');
+        check('size: after a reload the stored size is used for the first page (large: at most 35 tiles)', C.R('regState.size') === 'l' && C.tiles().length <= 35 && C.el('register-view').getAttribute('data-size') === 'l');
+        // no storage
+        for (const mode of ['throw', 'absent']) {
+            const N = bootPage(files, { storage: mode });
+            btn(N, 'l').click();
+            check('size (' + mode + '): the page boots, the click works in memory (try/catch)', N.errors.length === 0 && N.R('regState.size') === 'l' && N.tiles().length <= 35 && N.R('regSizeLoad()') === 'm', N.errors.join());
+        }
+        // widths
+        const W = bootPage(files, { width: 900 }), W2 = bootPage(files, { width: 400 });
+        btn(W, 'l').click(); btn(W2, 's').click();
+        check('size: page lengths by device: tablet large 27, phone small 36', W.R('regPageSize()') === 27 && W2.R('regPageSize()') === 36, W.R('regPageSize()') + ' / ' + W2.R('regPageSize()'));
+    });
+
     // 4. the hash opens a form the way the search does -----------------------------------------------------------------------------------------------------------------
     await T('hash', () => {
         const P = bootPage(files, { hash: '#' + S.chiral });
@@ -637,6 +685,10 @@ const SAB = [
     ['315: page field takes a decimal as it is (rounded up)', [['gallery-register.js', "Math.floor(Number(t))", "Math.ceil(Number(t))"]], /315: 2\.7 is rounded DOWN/],
     ['315: an invalid entry jumps to page 1', [['gallery-register.js', ": regState.page;\n    if (target === regState.page)", ": 0;\n    if (target === regState.page)"]], /315: "abc" goes back|315: an empty field/],
     ['315: the page field is not disabled on one page', [['gallery-register.js', "e.disabled = pages.length <= 1;", "e.disabled = false;"]], /315: a net with one page/],
+    ['size: the whitelist removed', [['gallery-register.js', " && o.v === 1 && REG_SIZES.indexOf(o.size) >= 0) return o.size;", ' && o.v === 1) return o.size;']], /size: a broken value/],
+    ['size: the key check removed', [['gallery-register.js', "Object.keys(o).sort().join() === 'size,v' && ", '']], /size: a broken value/],
+    ['size: the raw length limit removed', [['gallery-register.js', "if (typeof raw !== 'string' || raw.length > REG_SIZE_RAW_MAX) return 'm';", "if (typeof raw !== 'string') return 'm';"]], /over the limit/],
+    ['size: another key than wof-register-size', [['gallery-register.js', "REG_SIZE_KEY = 'wof-register-size'", "REG_SIZE_KEY = 'wof-size'"]], /size: a click writes exactly/],
     ['ambiguous display form: the rotation form wins', [['gallery-register.js', 'return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };', 'return { ok: true, form: found[found.length - 1], alt: found.length > 1 ? found[0] : null };']], /ambiguous display form/],
 ];
 for (const [name, edits, expect] of SAB) {
