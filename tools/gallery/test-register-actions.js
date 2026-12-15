@@ -182,7 +182,7 @@ async function suite(files, log) {
         const P2 = P; P2.search(swapped);
         check('messages: tokens in a non-canonical order are refused (no repair)', P2.msg() === 'No such form in this net', P2.msg());
         P2.search(S.one);
-        check('messages: a success replaces the message and the live region is polite', P2.msg() === 'Found ' + S.oneDisp && /id="reg-msg"[^>]*aria-live="polite"/.test(html), P2.msg());
+        check('messages: a success replaces the message (the live region is #reg-live, task 311)', P2.msg() === 'Found ' + S.oneDisp && !/id="reg-msg"[^>]*aria-live/.test(html), P2.msg());
     });
     await T('ambiguous', () => {
         const P = bootPage(files); P.search(S.ambText);
@@ -452,9 +452,65 @@ async function suite(files, log) {
 
     // 5. markup of the search ------------------------------------------------------------------------------------------------------------------------------------------
     await T('markup', () => {
-        check('markup: the search is a form role=search with a label for the input; the message is role=status / aria-live=polite', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /id="reg-msg" role="status" aria-live="polite"/.test(html));
+        check('markup: the search is a form role=search with a label for the input; the message is NOT live itself (task 311: one live region, #reg-live)', /<form id="reg-search"[^>]*role="search"/.test(html) && /<label for="reg-search-input"[^>]*>Find a form<\/label>/.test(html) && /<span id="reg-msg"><\/span>/.test(html));
         check('markup: Recently viewed row and its Clear button exist, hidden at the start', /id="reg-recent"[^>]*hidden/.test(html) && /id="reg-recent-clear"/.test(html));
         check('markup: no data-i18n on the register view (the gallery is English only)', !/data-i18n/.test(html));
+    });
+
+    // 6. task 311: ONE live region, the announcements, the bar message, the contrast of the hit mark ------------------------------------------------------------------
+    await T('announce', async () => {
+        const tick = () => new Promise(r => setTimeout(r, 5));
+        check('announce: exactly one aria-live in gallery.html, on #reg-live (visually hidden), none on reg-msg / reg-count / reg-page-info', (html.match(/aria-live=/g) || []).length === 1 && /<div id="reg-live" class="reg-sr" role="status" aria-live="polite"/.test(html) && /\.reg-sr \{[^}]*clip: rect\(0 0 0 0\)/.test(html));
+        const spy = Q => { const live = Q.el('reg-live'), log = []; let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } }); return log; };
+        const visible = Q => Q.el('reg-count').textContent.replace(/ forms?$/, m => m) + ', ' + Q.el('reg-page-info').textContent.replace(/^Page /, 'page ');
+        const P = bootPage(files), log = spy(P);
+        await tick(); log.length = 0;   // the start announces nothing
+        const click = (Q, id, label) => Q.el(id).querySelectorAll('button').find(b => b.textContent === label).click();
+        click(P, 'reg-row-order', '3'); await tick();
+        check('announce: a filter click says count and page once, the text of the visible count and page ("N forms, page X of Y")', log.length === 1 && log[0] === visible(P) && /^\d+ forms?, page \d+ of \d+$/.test(log[0]), log.join(' | '));
+        log.length = 0;
+        P.R("regSetState('order', 4)"); P.R("regSetState('shape', 'square')"); await tick(); log.length = 0;
+        const pages = +/of (\d+)$/.exec(P.el('reg-page-info').textContent)[1];
+        if (pages > 1) { P.el('reg-next').click(); await tick(); check('announce: a page change says count and page once ("page 2 of N")', log.length === 1 && log[0] === visible(P) && /, page 2 of /.test(log[0]), log.join(' | ')); }
+        else check('announce: the net has more than one page (precondition)', false, 'pages=' + pages);
+        log.length = 0;
+        P.search('4q2_4s_999999'); await tick();
+        check('announce: a search error is its own announcement (the error text, once), not overwritten by a count', log.length === 1 && log[0] === P.msg() && log[0].length > 0 && !/page \d+ of/.test(log[0]), log.join(' | '));
+        // the search: exactly "Found ..." and no count text afterwards (also "Show as rotation form")
+        const S = bootPage(files), sl = spy(S); await tick(); sl.length = 0;
+        const one = S.R("regMainForms(regNetSpec('square', 4, 2))[10].file");
+        S.search(one); await tick(); await tick();
+        check('announce: a search says exactly "Found ..." once and no count text after it', sl.length === 1 && /^Found /.test(sl[0]) && sl[0] === S.msg(), sl.join(' | '));
+        sl.length = 0;
+        const amb = bootPage(files), al = spy(amb); await tick(); al.length = 0;
+        amb.search('4q2/4* 32g'); await tick();
+        const act = amb.el('reg-msg-action');
+        if (!act.hidden) { al.length = 0; act.click(); await tick(); await tick(); check('announce: "Show as rotation form" says exactly "Found ..." once and no count text', al.length === 1 && /^Found /.test(al[0]), al.join(' | ')); }
+        else check('announce: the ambiguous form 4q2/4* 32g offers "Show as rotation form" (precondition)', false);
+        // the bar
+        const B = bootPage(files), bl = spy(B); await tick(); bl.length = 0;
+        B.tiles()[2].click(); await tick();
+        const disp = B.el('reg-list').querySelector('div.reg-bar-display').textContent;
+        check('announce: opening the bar from the empty selection says "Selected <name> · Open in Studio, Copy name, Copy link" exactly once', bl.length === 1 && bl[0] === 'Selected ' + disp + ' · Open in Studio, Copy name, Copy link', bl.join(' | '));
+        bl.length = 0; B.tiles()[5].click(); await tick();
+        check('announce: a second orbit (the bar renames itself) stays silent', bl.length === 0, bl.join(' | '));
+        bl.length = 0; B.tiles()[5].click(); B.tiles()[2].click(); await tick();
+        check('announce: closing the bar (last orbit off) stays silent', bl.length === 0, bl.join(' | '));
+        B.tiles()[2].click(); await tick(); bl.length = 0;
+        B.el('reg-list').querySelector('div.reg-bar').querySelectorAll('button').find(b => b.textContent === 'Close').click(); await tick();
+        check('announce: the Close button stays silent', bl.length === 0, bl.join(' | '));
+    });
+    await T('contrast', () => {
+        const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+        const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const m = /\.reg-tile\.reg-hit \{ box-shadow: inset 0 0 0 3px (#[0-9a-f]{6}); background: (#[0-9a-f]{6});/i.exec(html);
+        check('contrast: the rule .reg-tile.reg-hit is found (mark colour, background)', !!m);
+        if (!m) return;
+        const onBg = ratio(m[1], m[2]), onWhite = ratio(m[1], '#ffffff');
+        if (log) console.log(`      hit mark ${m[1]} on ${m[2]}: ${onBg.toFixed(2)} : 1; on white: ${onWhite.toFixed(2)} : 1; (old #f5a800 on #fff6dc: ${ratio('#f5a800', '#fff6dc').toFixed(2)} : 1)`);
+        check('contrast: WCAG formula reproduces the known value of the old colour (1.86 : 1)', Math.abs(ratio('#f5a800', '#fff6dc') - 1.86) < 0.01);
+        check('contrast: the hit mark on its background is at least 3 : 1 (WCAG 1.4.11)', onBg >= 3, onBg.toFixed(2));
+        check('contrast: the hit mark against white is at least 3 : 1 as well', onWhite >= 3, onWhite.toFixed(2));
     });
     return fails;
 }
@@ -499,6 +555,10 @@ const SAB = [
     ['no fallback when the clipboard refuses', [['gallery-register.js', "const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;", "const ok = false;"]], /copy: the clipboard refuses|copy: no clipboard/],
     ['bar picture ids collide with the list', [['gallery-register.js', "form.kind === 'rotation', undefined, 'rb');", "form.kind === 'rotation', undefined);"]], /bar: the symbol ids/],
     ['selection survives a change of net', [['gallery-register.js', "if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }", "_regSelNet = regSelNetKey();"]], /selection: a change of net/],
+    ['a second aria-live area again', [['gallery.html', '<span id="reg-count"></span>', '<span id="reg-count" aria-live="polite"></span>']], /announce: exactly one aria-live/],
+    ['no message when the bar opens', [['gallery-register.js', "if (wasEmpty && _regSel.length) {", "if (false) {"]], /announce: opening the bar/],
+    ['old hit mark colour back', [['gallery.html', 'box-shadow: inset 0 0 0 3px #b36b00;', 'box-shadow: inset 0 0 0 3px #f5a800;']], /contrast: the hit mark on its background/],
+    ['the search also announces the count', [['gallery-register.js', "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);", "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null); regAnnounceCount();"]], /announce: a search says exactly/],
     ['ambiguous display form: the rotation form wins', [['gallery-register.js', 'return { ok: true, form: found[0], alt: found.length > 1 ? found[1] : null };', 'return { ok: true, form: found[found.length - 1], alt: found.length > 1 ? found[0] : null };']], /ambiguous display form/],
 ];
 for (const [name, edits, expect] of SAB) {
