@@ -313,6 +313,42 @@ html:not(.ph) #layer-more-panel .stepper input#layer-shape-size-input[data-frac]
   padding: 0;
 }
 
+/* task 319a: the base rules of .icon-btn (border, fill, size, hover, active) once more, the values of index.html's inline <style> (the studio keeps winning with its own copy,
+   it loads after this file at the same specificity), so that a page without that inline block (gallery.html, from task 319b on) gets the same button.
+   The var() names (--background, --text, --hover-bg) are declared by the inline <style> of each page. Focus is the global :focus-visible rule below, disabled is
+   .icon-btn:disabled / [aria-disabled="true"] further down. tools/ui/test-ui-icons.js compares this block with the inline one; edit both or neither. */
+/* 319a-icon-btn-begin */
+.icon-btn {
+  background: var(--background);
+  border: 1px solid var(--text);
+  border-radius: 4px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text);
+  transition: background 0.2s ease;
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--hover-bg);
+  }
+}
+
+.icon-btn svg {
+  display: block;
+}
+
+.icon-btn.active {
+  background: var(--text);
+  color: var(--background);
+}
+/* 319a-icon-btn-end */
+
 .theme-toggle {
     grid-column: 1 / -1; /* Span across all columns */
     display: flex;

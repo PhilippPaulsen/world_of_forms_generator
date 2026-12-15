@@ -1,0 +1,111 @@
+// Task 319a: the building blocks of the studio look for pages that are not the studio (the register, from 319b on). A Node test of the source tree: no browser.
+//   node tools/ui/test-ui-icons.js
+//   UI_ICONS_JS=... STYLE_CSS=... INDEX_HTML=... node tools/ui/test-ui-icons.js        (sabotage runs: another file in place of the real one)
+//
+//  1. ui-icons.js: UI_ICONS holds the fifteen named icons; every icon is ONE <svg class="ico" ... aria-hidden="true"> with no title.
+//  2. The ten studio icons are the markup of index.html (compared normalised: no matter the white space, the attribute order, <path/> or <path></path>); the path data is not redrawn.
+//  3. The five new icons follow the .ico style: viewBox 0 0 24 24, no fill / stroke attribute (stroke currentColor and fill none come from .ico in style.css, which is checked), no title.
+//  4. style.css: the block between 319a-icon-btn-begin / -end holds the same rules, with the same declarations, as the inline <style> of index.html (.icon-btn, the hover rule, .icon-btn svg,
+//     .icon-btn.active). It is the base the studio keeps winning with its inline copy; neither mentions html.ph or a .ph- class (the phone block is test-phone-config.js's).
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..', '..');
+const read = (env, rel) => fs.readFileSync(process.env[env] || path.join(ROOT, rel), 'utf8');
+const HTML = read('INDEX_HTML', 'index.html'), CSS = read('STYLE_CSS', 'style.css');
+const UI_ICONS = require(path.resolve(process.env.UI_ICONS_JS || path.join(ROOT, 'ui-icons.js')));
+
+let failures = 0, checks = 0;
+const check = (name, ok, detail) => { checks++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + detail + ']' : ''}`); };
+const T = (name, fn) => { try { fn(); } catch (e) { check(name, false, 'threw: ' + String(e && e.stack).slice(0, 300)); } };
+
+// ---- the normal form of a piece of SVG: every element as <name sorted attributes> ... </name>; <x/> and <x></x> are the same ----------------------------------------------------------------------
+function normal(svg) {
+    const out = [];
+    svg.replace(/<(\/?)([a-zA-Z]+)([^>]*?)(\/?)>/g, (all, close, name, attrs, self) => {
+        if (close) { out.push('</' + name + '>'); return all; }
+        const list = [];
+        attrs.replace(/([A-Za-z:-]+)\s*=\s*"([^"]*)"/g, (m, k, v) => { list.push(k + '="' + v.replace(/\s+/g, ' ').trim() + '"'); return m; });
+        out.push('<' + name + (list.length ? ' ' + list.sort().join(' ') : '') + '>');
+        if (self) out.push('</' + name + '>');
+        return all;
+    });
+    return out.join('');
+}
+// the page's markup of an icon: the first <svg ...</svg> after the anchor; the three shape buttons are looked for inside #nav-shapes (the layer rows hold the same data-shape names)
+function pageSvg(anchor) {
+    const from = /^data-shape/.test(anchor) ? HTML.indexOf('id="nav-shapes"') : 0;
+    const i = HTML.indexOf(anchor, from);
+    if (i < 0) throw Error('anchor not in index.html: ' + anchor);
+    const a = HTML.indexOf('<svg', i), b = HTML.indexOf('</svg>', a);
+    return HTML.slice(a, b + 6);
+}
+const STUDIO = { triangle: 'data-shape="triangle"', square: 'data-shape="square"', hex: 'data-shape="hex"', order: 'id="nav-node-stepper"', chevronUp: 'title="Ordnung höher"', chevronDown: 'title="Ordnung niedriger"',
+    symRotation: 'id="btn-sym-rotation"', symMirror: 'id="btn-sym-mirror"', size: 'id="nav-size-stepper"', net: 'id="net-art-stepper"' };
+const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3'];
+
+T('names', () => {
+    const want = Object.keys(STUDIO).concat(NEW), have = Object.keys(UI_ICONS);
+    check('UI_ICONS has exactly the fifteen icons (ten of the studio, five new), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
+    check('every icon is ONE <svg class="ico" ...> element with aria-hidden="true", no <title>, no id, no script', have.every(n => { const s = UI_ICONS[n]; return typeof s === 'string' && /^<svg class="ico( stepper-icon)?" /.test(s) && /<\/svg>$/.test(s) && (s.match(/<svg/g) || []).length === 1 && /aria-hidden="true"/.test(s) && !/<title|\sid=|<script/.test(s); }));
+});
+
+T('studio icons', () => {
+    for (const [name, anchor] of Object.entries(STUDIO)) {
+        const mine = UI_ICONS[name] || '', page = pageSvg(anchor);
+        check(`${name}: the markup is the one of index.html (${anchor})`, normal(mine) === normal(page), normal(mine) === normal(page) ? undefined : '\n    ui-icons: ' + normal(mine) + '\n    index   : ' + normal(page));
+    }
+});
+
+T('new icons', () => {
+    for (const name of NEW) {
+        const s = UI_ICONS[name] || '', head = (/^<svg[^>]*>/.exec(s) || [''])[0];
+        check(`${name}: viewBox 0 0 24 24, no fill and no stroke attribute on any element (the colour is the button's: stroke currentColor from .ico), only path / circle shapes`, /viewBox="0 0 24 24"/.test(head) && !/\sfill=|\sstroke=/.test(s) && /^(<(path|circle)\b[^>]*\/>)+$/.test(s.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')), s);
+    }
+    const ico = /(?:^|\n)\.ico\s*\{([^}]*)\}/.exec(CSS);
+    check('.ico in style.css: fill none and stroke currentColor (what the new icons rely on)', !!ico && /fill:\s*none/.test(ico[1]) && /stroke:\s*currentColor/.test(ico[1]));
+    check('search is circle cx 11 cy 11 r 6 plus M16 16 L20 20; the three lengths are M9 12 H15, M6 12 H18, M3 12 H21; mirrorEqual is the dashed axis M12 3 V21 and the triangle M7 17 L12 7 L17 17 Z',
+        /<circle cx="11" cy="11" r="6"\/>/.test(UI_ICONS.search || '') && /d="M16 16 L20 20"/.test(UI_ICONS.search || '') && /d="M9 12 H15"/.test(UI_ICONS.length1 || '') && /d="M6 12 H18"/.test(UI_ICONS.length2 || '') && /d="M3 12 H21"/.test(UI_ICONS.length3 || '')
+        && /d="M12 3 V21"/.test(UI_ICONS.mirrorEqual || '') && /stroke-dasharray=/.test(UI_ICONS.mirrorEqual || '') && /d="M7 17 L12 7 L17 17 Z"/.test(UI_ICONS.mirrorEqual || ''));
+});
+
+// ---- CSS ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// A small reader: rules and one level of @media; returns [{media, selector, decl: {prop: value}}] in source order.
+function rules(text) {
+    text = text.replace(/\/\*[\s\S]*?\*\//g, '');
+    const out = [];
+    const body = (s, media) => {
+        let i = 0;
+        while (i < s.length) {
+            const o = s.indexOf('{', i); if (o < 0) break;
+            const head = s.slice(i, o).trim();
+            let depth = 1, j = o + 1; while (j < s.length && depth) { if (s[j] === '{') depth++; else if (s[j] === '}') depth--; j++; }
+            const inner = s.slice(o + 1, j - 1);
+            if (/^@media/.test(head)) body(inner, head.replace(/\s+/g, ' ')); else if (!/^@/.test(head)) {
+                const decl = {}; inner.split(';').forEach(d => { const k = d.indexOf(':'); if (k > 0) decl[d.slice(0, k).trim()] = d.slice(k + 1).trim().replace(/\s+/g, ' '); });
+                out.push({ media, selector: head.replace(/\s+/g, ' '), decl });
+            }
+            i = j;
+        }
+    };
+    body(text, '');
+    return out;
+}
+const KEYS = [['', '.icon-btn'], ['@media (hover: hover)', '.icon-btn:hover'], ['', '.icon-btn svg'], ['', '.icon-btn.active']];
+
+T('icon-btn', () => {
+    const inline = rules((HTML.match(/<style[^>]*>([\s\S]*?)<\/style>/g) || []).join('\n').replace(/<\/?style[^>]*>/g, ''));
+    const m = /\/\* 319a-icon-btn-begin \*\/([\s\S]*?)\/\* 319a-icon-btn-end \*\//.exec(CSS);
+    check('style.css has the block 319a-icon-btn-begin ... 319a-icon-btn-end', !!m);
+    const mine = rules(m ? m[1] : '');
+    for (const [media, sel] of KEYS) {
+        const a = inline.filter(r => r.media === media && r.selector === sel), b = mine.filter(r => r.media === media && r.selector === sel);
+        check(`${sel}${media ? ' in ' + media : ''}: one rule in index.html's <style> and one in the style.css block, with the same properties and values`, a.length === 1 && b.length === 1 && JSON.stringify(Object.entries(a[0].decl).sort()) === JSON.stringify(Object.entries(b[0].decl).sort()),
+            a.length + '/' + b.length + (a.length === 1 && b.length === 1 ? ' ' + Object.keys(Object.assign({}, a[0].decl, b[0].decl)).filter(k => a[0].decl[k] !== b[0].decl[k]).map(k => k + ': ' + a[0].decl[k] + ' vs ' + b[0].decl[k]).join('; ') : ''));
+    }
+    check('the style.css block holds those four rules and nothing else', mine.length === KEYS.length);
+    check('the block mentions neither html.ph nor a .ph- class (the phone rules stay in the phone block of style.css)', !!m && !/html\.ph|\.ph-/.test(m[1]));
+});
+
+console.log(`\n${checks - failures}/${checks} checks passed`);
+console.log(failures ? 'FAIL' : 'PASS');
+process.exit(failures ? 1 : 0);

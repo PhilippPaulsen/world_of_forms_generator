@@ -1,0 +1,45 @@
+/*
+ * ui-icons.js - task 319a: the icons of the studio as one object, for pages that build their buttons in JavaScript (the register, from task 319b on).
+ *
+ * UI_ICONS.<name> is the markup of ONE icon: an <svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"> with no title (the name sits on the
+ * button: aria-label and title). Stroke and size come from .ico in style.css (stroke currentColor, no fill), so a button's colour is the icon's colour.
+ *   - The first ten are COPIES of the markup in index.html (path data not redrawn): tools/ui/test-ui-icons.js compares each with the page (whitespace and attribute order
+ *     do not matter). If the studio icon changes, change it here too; the test names the icon that differs.
+ *   - The last five are new in the same style (viewBox 0 0 24 24, stroke currentColor, no fill); the test checks the style.
+ * order, size and net carry the class stepper-icon as in the page (they sit in a .stepper there); the others are plain .ico.
+ * Plain global script, no ES module. The page does not load it yet (319b does); Node can require() it (module.exports) for the test.
+ */
+'use strict';
+var UI_ICONS = {
+    // index.html, the Dreieck button of #nav-shapes (data-shape="triangle")
+    triangle: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 L21 19.5 H3 Z"/></svg>',
+    // index.html, the Quadrat button of #nav-shapes (data-shape="square")
+    square: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15"/></svg>',
+    // index.html, the Sechseck button of #nav-shapes (data-shape="hex")
+    hex: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z"/></svg>',
+    // index.html, the icon of the Ordnung stepper #nav-node-stepper (nine dots)
+    order: '<svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="6" cy="6" r="1.5"/><circle cx="6" cy="12" r="1.5"/><circle cx="6" cy="18" r="1.5"/><circle cx="12" cy="6" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="18" r="1.5"/><circle cx="18" cy="6" r="1.5"/><circle cx="18" cy="12" r="1.5"/><circle cx="18" cy="18" r="1.5"/></g></svg>',
+    // index.html, the up chevron of the Ordnung stepper (button title "Ordnung höher")
+    chevronUp: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15 L12 9 L18 15"/></svg>',
+    // index.html, the down chevron of the Ordnung stepper (button title "Ordnung niedriger")
+    chevronDown: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9"/></svg>',
+    // index.html, #btn-sym-rotation (arc with arrow: Drehung)
+    symRotation: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12 A7.5 7.5 0 1 1 17.3 6.7"/><path d="M19.5 4.5 V8.7 H15.3"/></svg>',
+    // index.html, #btn-sym-mirror (dashed axis, two triangles: Spiegelung)
+    symMirror: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 V21" stroke-dasharray="2 3"/><path d="M9 7 L3.5 12 L9 17 Z"/><path d="M15 7 L20.5 12 L15 17 Z"/></svg>',
+    // index.html, the icon of the Größe stepper #nav-size-stepper (corners)
+    size: '<svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15"/></svg>',
+    // index.html, the icon of the Netzart stepper #net-art-stepper (square with a cross)
+    net: '<svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/></svg>',
+    // search (Lupe): new in task 319a, in the .ico style; circle cx 11 cy 11 r 6 and the handle
+    search: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16 L20 20"/></svg>',
+    // mirror-equal (Spiegelgleich): new in task 319a; the dashed axis of symMirror with ONE triangle standing on it
+    mirrorEqual: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 V21" stroke-dasharray="2 3"/><path d="M7 17 L12 7 L17 17 Z"/></svg>',
+    // length, short (Länge 1 of 3): new in task 319a; a horizontal line of 6 units
+    length1: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12 H15"/></svg>',
+    // length, medium (Länge 2 of 3): new in task 319a; a horizontal line of 12 units
+    length2: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12 H18"/></svg>',
+    // length, long (Länge 3 of 3): new in task 319a; a horizontal line of 18 units
+    length3: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 H21"/></svg>',
+};
+if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;
