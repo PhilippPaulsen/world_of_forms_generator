@@ -12,14 +12,14 @@
  *
  * An entry: { file, display, key, h, family: { z1, z2 }, achiral, partner, length }
  *   partner  the file name of the mirror image (itself for an achiral or a main form)
- *   length   'short' (<= 0.5) | 'medium' (<= 1.0) | 'long' of the line length / circumradius of the mesh (301-messung/e-len.js)
+ *   length   'short' | 'medium' | 'long': the thirds of the line length / circumradius of the mesh, per net (task 313a, _regThirds; was fixed thresholds 0.5 / 1.0)
  * Drehling = h +1 (and the achiral h 0), Spiegeling = h -1 (decided in task 303).
  */
 'use strict';
 
 const REG_FORM_HEAD = /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/;   // = FORM_HEAD of ui-open-file.js:239
 const REG_SHAPE_OF = { d: 'triangle', q: 'square', s: 'hex' };
-const REG_LEN_SHORT = 0.5, REG_LEN_MEDIUM = 1.0;
+const REG_LEN_CLASSES = ['short', 'medium', 'long'];   // task 313a: thirds per net (see _regThirds), no fixed thresholds any more
 const _REG_CACHE = new Map();   // per grid: { main, rot, families }
 
 function regGate(text) {
@@ -34,9 +34,22 @@ function regParse(text) {
 }
 
 function _regGridKey(g) { return g.shape + '|' + g.ordnung + '|' + g.lage; }
-function _regLengthClass(l) { return l <= REG_LEN_SHORT ? 'short' : l <= REG_LEN_MEDIUM ? 'medium' : 'long'; }
+// Task 313a: the three length groups of ONE net are thirds of its main forms. The lengths are rounded to 1e-9 and sorted; equal lengths form a block and a block
+// is never split. The block sits at the middle of its ranks, m = (first + last + 1) / 2 (0-based ranks), and goes to group min(2, floor(3 m / n)).
+// A single length (n = 1, or all equal) is 'medium'. Deterministic: no tie-break by order, the result depends on the values only.
+function _regThirds(vals) {
+    const n = vals.length, key = vals.map(v => Math.round(v * 1e9)), order = key.map((k, i) => i).sort((a, b) => key[a] - key[b] || a - b), out = new Array(n);
+    for (let i = 0; i < n;) {
+        let j = i;
+        while (j + 1 < n && key[order[j + 1]] === key[order[i]]) j++;
+        const cls = REG_LEN_CLASSES[Math.min(2, Math.floor(3 * ((i + j + 1) / 2) / n))];   // REG_THIRDS
+        for (let k = i; k <= j; k++) out[order[k]] = cls;
+        i = j + 1;
+    }
+    return out;
+}
 
-// token -> length class of every key of the table. Reads table._pts (a Map id -> {x, y}): an underscore field, so its form is checked here and by the test.
+// token -> length class (thirds of this net) of every key of the table. Reads table._pts (a Map id -> {x, y}): an underscore field, so its form is checked here and by the test.
 function _regLengths(table) {
     const pts = table._pts;   // REG_PTS
     if (!(pts instanceof Map) || pts.size === 0) throw new Error('register: getLineKeyTable()._pts is missing or no longer a non-empty Map (the lengths depend on it)');
@@ -48,12 +61,14 @@ function _regLengths(table) {
     const cx = sx / pts.size, cy = sy / pts.size;
     let R = 0;
     for (const p of pts.values()) R = Math.max(R, Math.hypot(p.x - cx, p.y - cy));
-    const out = new Map();
+    const out = new Map(), vals = [];
     for (const e of table.entries) {
         const [a, b] = e.pairs[0], A = pts.get(a), B = pts.get(b);
         if (!A || !B) throw new Error('register: a pair of the table points to a node missing in _pts');
-        out.set(e.token, _regLengthClass(Math.hypot(A.x - B.x, A.y - B.y) / R));
+        vals.push(Math.hypot(A.x - B.x, A.y - B.y) / R);
     }
+    const cls = _regThirds(vals);
+    table.entries.forEach((e, i) => out.set(e.token, cls[i]));
     return out;
 }
 
@@ -103,8 +118,14 @@ const REG_TILE_CANVAS = 300;          // = CATALOG_CANVAS_SIZE
 const REG_ROT_MODE = 'rotation6';     // what the studio's pasteForm uses for a pure rotation form (every shape)
 const REG_PAGE_DESKTOP = 48, REG_PAGE_TABLET = 36, REG_PAGE_PHONE = 24;   // whole families per page, at most this many tiles (a family has at most 24)
 const REG_LENGTHS = ['short', 'medium', 'long'];
+// task 313a: the tile size (small / medium / large). The page length is columns x rows of the device: the rows stay as they were (desktop 7, tablet 9, phone 12), the columns follow the size
+// (gallery.html: minimum widths 104 / 144 / 176 px; phone 3 / 2 / 1 columns). 'm' is the page size of every task before 313a.
+const REG_SIZES = ['s', 'm', 'l'];
+const REG_SIZE_WORDS = { s: 'Small', m: 'Medium', l: 'Large' };
+const REG_PAGE_BY_SIZE = { desktop: { s: 63, m: REG_PAGE_DESKTOP, l: 35 }, tablet: { s: 48, m: REG_PAGE_TABLET, l: 27 }, phone: { s: 36, m: REG_PAGE_PHONE, l: 12 } };
+const REG_SIZE_KEY = 'wof-register-size', REG_SIZE_RAW_MAX = 64;   // localStorage: { v: 1, size: 's' | 'm' | 'l' } and nothing else; a longer text is not parsed
 
-const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false };   // start net 4q1; the mesh edge is OFF at the start (it is drawn only while on)
+const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false, size: 'm' };   // start net 4q1; the mesh edge is OFF at the start (it is drawn only while on)
 const _REG_NETS = new Map();          // net key -> { spec, grid (buildGrid result), table }
 let _regTileSeq = 0;                  // unique ids of the <symbol>s of one page
 let _regAnchor = null;                // { z1, z2 } of the first family of the shown page (kept when the page size changes)
@@ -118,7 +139,10 @@ function regNetSpecs() {   // the 36 nets: shape x order 1..6 x position 1/2
     for (const s of REG_SHAPES) for (const o of REG_ORDERS) for (const l of REG_LAGEN) out.push(regNetSpec(s[0], o, l));
     return out;
 }
-function regPageSizeForWidth(w) { return w >= 1024 ? REG_PAGE_DESKTOP : w >= 768 ? REG_PAGE_TABLET : REG_PAGE_PHONE; }
+function regPageSizeForWidth(w, size) {
+    const t = REG_PAGE_BY_SIZE[w >= 1024 ? 'desktop' : w >= 768 ? 'tablet' : 'phone'], z = REG_SIZES.indexOf(size) >= 0 ? size : regState.size;
+    return t[REG_SIZES.indexOf(z) >= 0 ? z : 'm'];
+}
 function regPageSize() { return regPageSizeForWidth(typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : 1280); }
 
 function _regNet(spec) {   // built once per net, on demand
@@ -260,6 +284,7 @@ function _regBuildControls() {
         ['reg-row-order', REG_ORDERS.map(o => ({ text: String(o), key: 'order', val: o }))],
         ['reg-row-lage', REG_LAGEN.map(l => ({ text: String(l), key: 'lage', val: l }))],
         ['reg-row-group', [{ text: 'Main group', key: 'group', val: 'main' }, { text: 'Rotation only', key: 'group', val: 'rotation' }]],
+        ['reg-row-size', REG_SIZES.map(z => ({ text: REG_SIZE_WORDS[z], key: 'size', val: z }))],
     ];
     for (const r of rows) {
         const host = _regEl(r[0]);
@@ -288,7 +313,20 @@ function regToggleLength(l) {
     regRender(); regAnnounceCount();
 }
 
+// task 313a: the tile size. Read: a text over 64 characters is not parsed; anything but exactly { v: 1, size: 's' | 'm' | 'l' } gives 'm'.
+function regSizeLoad() {
+    try {
+        const raw = localStorage.getItem(REG_SIZE_KEY);
+        if (typeof raw !== 'string' || raw.length > REG_SIZE_RAW_MAX) return 'm';   // REG_SIZE_RAW
+        const o = JSON.parse(raw);
+        if (o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).sort().join() === 'size,v' && o.v === 1 && REG_SIZES.indexOf(o.size) >= 0) return o.size;
+    } catch (e) { /* no storage or damaged: medium */ }
+    return 'm';
+}
+function regSizeSave(size) { try { localStorage.setItem(REG_SIZE_KEY, JSON.stringify({ v: 1, size: size })); } catch (e) { /* memory only */ } }
+
 function regSetState(key, val) {
+    if (key === 'size') { if (REG_SIZES.indexOf(val) < 0) val = 'm'; regSizeSave(val); }   // the page keeps its family (_regAnchor), only the page length changes
     if (key === 'shape' || key === 'order' || key === 'lage' || key === 'group' || key === 'mirrorEqual') { regState.page = 0; _regAnchor = null; }
     if (key === 'order') val = +val;
     if (key === 'lage') val = +val === 2 ? 2 : 1;
@@ -372,6 +410,8 @@ function regRender() {
         list.appendChild(sec);
     }
     list.className = 'reg-list';
+    const host = _regEl('register-view');
+    if (host) host.setAttribute('data-size', regState.size);
     const label = _regEl('reg-net-label');
     if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
     const count = _regEl('reg-count');
@@ -704,6 +744,7 @@ function initRegister() {
         e.addEventListener('keydown', ev => { if (ev.key === 'Enter') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regCommitPage(e.value); } });
     }
     // the filters fold away on a phone (< 768 px): open on a wider screen, closed on a phone at the start and when the width crosses the line
+    regState.size = regSizeLoad();   // before the first render
     const det = _regEl('reg-filters');
     const phone = () => typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth < 768;
     if (det) { if (phone()) det.removeAttribute('open'); else det.setAttribute('open', ''); }
