@@ -129,7 +129,7 @@ function applyCatalogPattern(pattern) {
 // existing removeLayer() - a clean, base-only fallback, not a dangling
 // empty layer.
 function applyCatalogPatternToNewLayer(pattern) {
-    addLayer({ autoFill: false });   // task 184: catalog patterns stay as they were (no background)
+    addLayer();   // task 317: the layer inherits the auto-fill flag like a hand-made one (task 184 kept catalog patterns off)
     const layerIndex = activeLayer;
     try {
         updateActiveLayerGrid({ shape: pattern.shape, nodeCount: pattern.order });
@@ -2328,8 +2328,8 @@ function setup() {
         window.location.assign(window.location.pathname);
     };
 
-    // task 184: a NEW blank sheet (no catalog link; "Neu anfangen" ends here too) has the background as area on. A restored session sets the flag itself (apply writes it, absent = off), a catalog link leaves it off.
-    if (!catalogUrlPattern) baseAutoFill = true;
+    // task 184 / 317: a NEW sheet (blank, "Neu anfangen", or a catalog / ?form= link) has the background as area on. A restored session sets the flag itself (apply writes it, absent = off).
+    baseAutoFill = true;
     rebuildGrid(currentShape);
     // Draw a random connection on start - unless a valid catalog URL
     // pattern is already resolved (see catalogUrlPattern/applyCatalogPattern()
@@ -2817,7 +2817,7 @@ function addLayer(opts) {
     layer.nodes = grid.nodes;
     layer.centroid = grid.centroid;
     layer.outerCorners = grid.outerCorners;
-    // task 184: a NEW layer takes the auto-fill flag of its predecessor (the last ordinary layer, else the base); written only when on. A catalog / paste pattern layer stays off (opts.autoFill === false).
+    // task 184: a NEW layer takes the auto-fill flag of its predecessor (the last ordinary layer, else the base); written only when on. Task 317: a catalog / paste pattern layer inherits too (no caller passes opts.autoFill === false any more).
     if (!(opts && opts.autoFill === false)) {
         const prev = additionalLayers.filter(l => !l.isTimelinePlayback).pop();
         if (prev ? prev.autoFill === true : baseAutoFill === true) layer.autoFill = true;
