@@ -41,11 +41,11 @@ function pageSvg(anchor) {
 }
 const STUDIO = { triangle: 'data-shape="triangle"', square: 'data-shape="square"', hex: 'data-shape="hex"', order: 'id="nav-node-stepper"', chevronUp: 'title="Ordnung höher"', chevronDown: 'title="Ordnung niedriger"',
     symRotation: 'id="btn-sym-rotation"', symMirror: 'id="btn-sym-mirror"', size: 'id="nav-size-stepper"', net: 'id="net-art-stepper"' };
-const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh'];
+const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close'];
 
 T('names', () => {
     const want = Object.keys(STUDIO).concat(NEW), have = Object.keys(UI_ICONS);
-    check('UI_ICONS has exactly the sixteen icons (ten of the studio, six new), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
+    check('UI_ICONS has exactly the seventeen icons (ten of the studio, seven new; task 319f: close), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
     check('every icon is ONE <svg class="ico" ...> element with aria-hidden="true", no <title>, no id, no script', have.every(n => { const s = UI_ICONS[n]; return typeof s === 'string' && /^<svg class="ico( stepper-icon)?" /.test(s) && /<\/svg>$/.test(s) && (s.match(/<svg/g) || []).length === 1 && /aria-hidden="true"/.test(s) && !/<title|\sid=|<script/.test(s); }));
 });
 

@@ -375,6 +375,15 @@ function regAnnounceCountLater() {
     _regAnnTimer = setTimeout(() => { _regAnnTimer = null; if (_regHolding > 0) { _regAnnPending = true; return; } regAnnounceCount(); }, REG_ANN_REST_MS);
 }
 function _regHoldEnd() { if (_regHolding > 0) _regHolding--; if (_regHolding === 0 && _regAnnPending) { _regAnnPending = false; regAnnounceCountLater(); } }
+// task 319f: a page change brings the start of the tile list back under the fixed block. Done where the count is spoken: after the release of a held chevron / 250 ms of rest, once the page is drawn.
+let _regScrollOnCount = false;
+function _regScrollToList() {
+    const list = _regEl('reg-list');
+    if (!list || typeof list.getBoundingClientRect !== 'function' || typeof list.scrollIntoView !== 'function') return;
+    const st = document.documentElement && document.documentElement.style, topH = st && typeof st.getPropertyValue === 'function' ? parseFloat(st.getPropertyValue('--reg-top-h')) || 0 : 0;
+    const r = list.getBoundingClientRect();
+    if (r && r.top < topH + 8 - 0.5) list.scrollIntoView({ block: 'start' });   // only when the list start is above the fixed block (scroll-margin-top keeps the first tile free)
+}
 let _regAnnOnDraw = false, _regAnnSkip = false, _regRendering = false;   // task 319d: the count is spoken when the page that was asked for is drawn (with the worker that is later than the click)
 function regAnnounceCount() {   // after a filter click or a page change only (not at the start, not after a search)
     if (_regAnnTimer !== null) { clearTimeout(_regAnnTimer); _regAnnTimer = null; }
@@ -384,6 +393,7 @@ function regAnnounceCount() {   // after a filter click or a page change only (n
     _regAnnOnDraw = false;
     const v = _regShown;
     if (!v) return;
+    if (_regScrollOnCount) { _regScrollOnCount = false; _regScrollToList(); }
     regAnnounce(v.total + (v.total === 1 ? ' form' : ' forms') + ', page ' + (v.pageCount ? v.page + 1 : 0) + ' of ' + v.pageCount);
 }
 function _regPressed(btn, on) {   // aria-pressed, and the class .active of the studio's .icon-btn (task 319c: the filter toggles are filled when pressed, as the studio's toggles)
@@ -412,9 +422,10 @@ function _regNavButton(cls, icon, name) {
     b.type = 'button'; b.className = cls; b.innerHTML = _regIcon(icon); _regName(b, name);
     return b;
 }
-// a message that is shown as a notice and, from there, read out by #reg-live (see _regWatchNotices); without ui.js it is announced directly
+// a message that is shown as a notice and, from there, read out by #reg-live (see _regWatchNotices); without ui.js it is announced directly.
+// task 319f: NO key by default (the 319b default 'reg-note' showed a second note of the same kind never again and updated a showing one in place, which adds no node: that note was silent).
 function _regNotify(text, opts) {
-    if (typeof UI === 'object' && UI && typeof UI.notify === 'function' && _regEl('ui-notices')) UI.notify(text, opts || { key: 'reg-note' });
+    if (typeof UI === 'object' && UI && typeof UI.notify === 'function' && _regEl('ui-notices')) UI.notify(text, opts || {});
     else regAnnounce(text);
 }
 // ONE live region (task 311): the notices of ui.js (stepper limits, the rotation note) have no aria-live of their own; each new notice is spoken through #reg-live.
@@ -605,18 +616,18 @@ function regCommitPage(raw, later) {   // later: the step of a chevron (held or 
     const n = _regPageCount;   // task 319d: the pages of the page that is shown (regViewPage)
     const t = String(raw === undefined || raw === null ? '' : raw).trim(), v = t === '' ? NaN : Math.floor(Number(t));
     const target = Number.isFinite(v) && n > 0 ? Math.min(n, Math.max(1, v)) - 1 : regState.page;
-    if (target === regState.page) { for (const id of ['reg-page-input', 'reg-page-input-bottom']) { const e = _regEl(id); if (e) e.value = String(n ? regState.page + 1 : 0); } return; }
-    regState.page = target; _regAnchor = null; regRender();
+    if (target === regState.page) { for (const id of ['reg-page-input']) { const e = _regEl(id); if (e) e.value = String(n ? regState.page + 1 : 0); } return; }
+    regState.page = target; _regAnchor = null; _regScrollOnCount = true; regRender();
     if (later) regAnnounceCountLater(); else regAnnounceCount();
 }
-function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; regRender(); regAnnounceCount(); }
+function regGoPage(delta) { regState.page = Math.max(0, regState.page + delta); _regAnchor = null; _regScrollOnCount = true; regRender(); regAnnounceCount(); }
 
 // task 319c: the page stepper (top and bottom): the .stepper of the studio with a number field of four digits, "of N" as text and two chevrons (up = next page, down = previous, as the arrows of the
 // studio's steppers). UI.stepper drives the chevrons and the hold; without ui.js (the test DOM) a click goes one page. The field commits itself (regCommitPage), the stepper only writes into it.
 let _regPageCount = 1;
 const _regPagers = [];   // { up, down, input, api }
 function _regBuildPager() {
-    for (const sfx of ['', '-bottom']) {
+    for (const sfx of ['']) {   // task 319f: one page stepper (the lower one is gone: the upper one stays in view)
         const root = _regEl('reg-pager' + sfx), up = _regEl('reg-next' + sfx), down = _regEl('reg-prev' + sfx), input = _regEl('reg-page-input' + sfx);
         if (!root || !up || !down || !input) continue;
         up.innerHTML = _regIcon('chevronUp'); down.innerHTML = _regIcon('chevronDown');
@@ -648,6 +659,7 @@ function _regSyncPager(n) {
     _regPageCount = n;
     for (const p of _regPagers) {
         p.input.value = String(n ? regState.page + 1 : 0); p.input.setAttribute('max', String(Math.max(1, n)));
+        p.input.setAttribute('aria-label', 'Page ' + (n ? regState.page + 1 : 0) + ' of ' + n);   // task 319f: the name of the field says the whole position, the visible suffix is only "/N"
         p.input.readOnly = n <= 1; if (n <= 1) p.input.setAttribute('aria-disabled', 'true'); else p.input.removeAttribute('aria-disabled');
         _regBlock(p.down, regState.page <= 0 ? 'This is the first page.' : null); _regBlock(p.up, regState.page >= n - 1 ? 'This is the last page.' : null);
         if (p.api) p.api.refresh();
@@ -873,12 +885,12 @@ function _regDraw(v, id, opts, t0) {
     _regShown = v;
     const host = _regEl('register-view');
     if (host) host.setAttribute('data-size', regState.size);
-    const label = _regEl('reg-net-label');
-    if (label) label.textContent = regNetLabel(spec) + ' (' + regNetCode(spec) + ')';
+    const netGroup = _regEl('reg-ctl-net');   // task 319f: the line "Hexagon · order 9 · …" is gone; the net is the name of the net group and its title (data-net: the code, for the tests)
+    if (netGroup) { const nm = 'Net: ' + regShapeWord(spec.shape) + ', order ' + spec.ordnung + ', position ' + spec.lage; netGroup.setAttribute('aria-label', nm); netGroup.setAttribute('title', nm); netGroup.setAttribute('data-net', regNetCode(spec)); }
     const count = _regEl('reg-count');
     if (count) count.textContent = v.total + (v.total === 1 ? ' form' : ' forms');
-    // task 315 / 319c: the page number is a field in a stepper (both), "of N" stays plain text; a single page (or none) makes the field read-only (aria-disabled), the chevrons are blocked with a reason
-    for (const pid of ['reg-page-info', 'reg-page-info-bottom']) { const e = _regEl(pid); if (e) e.textContent = 'of ' + v.pageCount; }
+    // task 315 / 319c / 319f: the page number is a field in a stepper (one, in the fixed control row), "/N" stays plain text; a single page (or none) makes the field read-only (aria-disabled), the chevrons are blocked with a reason
+    { const e = _regEl('reg-page-info'); if (e) e.textContent = '/' + v.pageCount; }   // task 319f: "/N" (no word), the field is named "Page x of N" (_regSyncPager)
     _regSyncPager(v.pageCount);
     _regSyncControls();
     regSelRefresh(false);
@@ -958,12 +970,28 @@ function regOrbitFiles(form) {
     return out;
 }
 
-function regSetMessage(text, action) {
-    const m = _regEl('reg-msg'), a = _regEl('reg-msg-action');
-    if (m) m.textContent = text || '';
-    if (text) regAnnounce(text);
-    if (a) { if (action) { a.textContent = action.label; a.hidden = false; _regAltFile = action.file; } else { a.hidden = true; _regAltFile = null; } }
+// task 319f: the messages of the SEARCH (found, not a form, order too large, the other reading) are a floating field under the search field (#reg-search-msg), with the action button inside.
+// It stays until the next search, the next input, Escape or its close button (no timer). Said once through #reg-live. A short confirmation without an action goes through regConfirm (a notice).
+function regMsgClear() {
+    const box = _regEl('reg-search-msg'), m = _regEl('reg-msg'), a = _regEl('reg-msg-action'), inp = _regEl('reg-search-input');
+    if (box) { box.hidden = true; box.classList.remove('is-error'); }
+    if (m) m.textContent = '';
+    if (a) { a.hidden = true; a.textContent = ''; }
+    _regAltFile = null;
+    if (inp) { inp.setAttribute('aria-describedby', 'reg-search-hint'); inp.removeAttribute('aria-invalid'); }
 }
+function regSetMessage(text, action, isError) {
+    regMsgClear();
+    if (!text) return;
+    const box = _regEl('reg-search-msg'), m = _regEl('reg-msg'), a = _regEl('reg-msg-action'), inp = _regEl('reg-search-input');
+    if (m) m.textContent = text;
+    if (box) { box.hidden = false; box.classList.toggle('is-error', !!isError); }
+    if (a && action) { a.textContent = action.label; a.hidden = false; _regAltFile = action.file; }
+    if (inp) { inp.setAttribute('aria-describedby', 'reg-search-hint reg-msg'); if (isError) inp.setAttribute('aria-invalid', 'true'); }
+    regAnnounce(text);
+}
+// a short confirmation without an action (Recently viewed cleared, Copied …): a notice (UI.notify, the studio's pattern); #reg-live says it once through the observer (_regWatchNotices)
+function regConfirm(text, kind) { _regNotify(text, kind ? { kind: kind } : {}); }
 
 // show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset: regViewPage). form and files: plain data (regFindPlain)
 function regOpenForm(form, files) {
@@ -989,11 +1017,12 @@ function regHighlight(file) {
 // task 319d: the full check runs where the tables are (the worker); the answer comes as plain data. Returns the result when it is answered at once (without a worker), else null.
 function regSearch(raw, alt) {
     let out = null;
+    regMsgClear();   // task 319f: the message of the last search goes with the next one
     _regCall('find', [raw], 'find', r => {
         out = r;
-        if (!r) { regSetMessage(REG_MSG.notForm); return; }
+        if (!r) { regSetMessage(REG_MSG.notForm, null, true); return; }
         if (r.tooBig) { _regNotify(REG_MSG_WORKER); return; }
-        if (!r.ok) { regSetMessage(r.msg); return; }
+        if (!r.ok) { regSetMessage(r.msg, null, true); return; }
         const o = regOpenForm(r.form, r.files);
         regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), !alt && r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
         regRecentAdd(r.form.file, r.form.display);
@@ -1004,7 +1033,7 @@ function regOpenHash() {
     if (typeof location === 'undefined') return;
     let h = String(location.hash || '').replace(/^#/, '');
     if (!h) return;
-    try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }
+    try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm, null, true); return; }
     const input = _regEl('reg-search-input');
     if (input) input.value = h;
     regSearch(h);
@@ -1035,7 +1064,7 @@ function regRecentAdd(file, display) {   // the callers hand in a form that has 
     for (const k of [..._regRecentDisplay.keys()]) if (_regRecent.indexOf(k) < 0) _regRecentDisplay.delete(k);   // REG_DISPLAY_TRIM
     regRecentSave(); regRecentRender();
 }
-function regRecentClear() { _regRecent = []; try { localStorage.removeItem(REG_RECENT_KEY); } catch (e) { /* memory only */ } regRecentRender(); regSetMessage('Recently viewed cleared'); }
+function regRecentClear() { _regRecent = []; try { localStorage.removeItem(REG_RECENT_KEY); } catch (e) { /* memory only */ } regRecentRender(); regConfirm('Recently viewed cleared'); }
 // task 319c: recently viewed as the suggestions of the search field: an editable combobox (role=combobox on the input, role=listbox / option below). The list opens while the field has focus
 // and is empty; Escape closes only the list (never clears the field or the selection); Down opens it again; the last option "Clear list" runs regRecentClear and leaves the focus in the field.
 let _regSuggestActive = -1;
@@ -1071,7 +1100,12 @@ function regSuggestChoose(opt) {
 function _regSuggestKey(e) {
     const opts = _regSuggestOptions(), open = regSuggestIsOpen(), inp = _regEl('reg-search-input');
     const stop = () => { if (typeof e.preventDefault === 'function') e.preventDefault(); };
-    if (e.key === 'Escape') { if (open) { stop(); if (typeof e.stopPropagation === 'function') e.stopPropagation(); regSuggestClose(); } return; }
+    if (e.key === 'Escape') {
+        if (open) { stop(); if (typeof e.stopPropagation === 'function') e.stopPropagation(); regSuggestClose(); return; }
+        const box = _regEl('reg-search-msg');
+        if (box && !box.hidden) { stop(); if (typeof e.stopPropagation === 'function') e.stopPropagation(); regMsgClear(); }   // task 319f: Escape closes the message field; the focus stays in the search field
+        return;
+    }
     if (e.key === 'ArrowDown') {
         if (!open) { if (inp && inp.value === '' && _regRecent.length) { stop(); regSuggestOpen(); } return; }
         stop(); _regSuggestSet((_regSuggestActive + 1) % opts.length); return;
@@ -1085,7 +1119,7 @@ function _regBuildSuggest() {
     inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-haspopup', 'listbox'); inp.setAttribute('aria-controls', 'reg-suggest'); inp.setAttribute('aria-expanded', 'false'); inp.setAttribute('aria-autocomplete', 'none');
     inp.addEventListener('focus', regSuggestOpen);
     inp.addEventListener('blur', regSuggestClose);
-    inp.addEventListener('input', () => { if (inp.value === '') regSuggestOpen(); else regSuggestClose(); });
+    inp.addEventListener('input', () => { regMsgClear(); if (inp.value === '') regSuggestOpen(); else regSuggestClose(); });   // task 319f: typing ends the message of the last search
     inp.addEventListener('keydown', _regSuggestKey);
 }
 function regRecentRender() {
@@ -1152,7 +1186,7 @@ function _regCopyField(text) {   // last resort: the name in a read-only field, 
 }
 async function regCopy(text, what) {
     try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') { await navigator.clipboard.writeText(text); regSetMessage('Copied ' + what); return true; }
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') { await navigator.clipboard.writeText(text); regConfirm('Copied ' + what); return true; }
     } catch (e) { /* denied: the fallback */ }
     try {
         const ta = document.createElement('textarea');
@@ -1161,10 +1195,10 @@ async function regCopy(text, what) {
         if (typeof ta.select === 'function') ta.select();
         const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;
         if (typeof ta.remove === 'function') ta.remove();
-        if (ok) { regSetMessage('Copied ' + what); return true; }
+        if (ok) { regConfirm('Copied ' + what); return true; }
     } catch (e) { /* no copy at all */ }
     _regCopyField(text);
-    regSetMessage('Copy failed. The ' + what + ' is selected: press Ctrl/Cmd+C');
+    regConfirm('Copy failed. The ' + what + ' is selected: press Ctrl/Cmd+C', 'error');
     return false;
 }
 // The link of the Studio for a form: the v2 link of the catalog for a main-group form; ?form=<file name> for a rotation form (task 306; the studio reads it through the gate of ui-open-file.js)
@@ -1182,7 +1216,7 @@ function regShareLink(form) {
 // (select, deselect, page or filter change, close) removes it. regSetMessage is NOT used, so the message line above stays as it was and nothing is announced twice.
 function regBarNote(text) {
     const list = _regEl('reg-list'), bar = list && list.querySelector ? list.querySelector('div.reg-bar') : null, note = bar && bar.querySelector ? bar.querySelector('p.reg-bar-note') : null;
-    if (!note) { regSetMessage(text); return; }
+    if (!note) { regConfirm(text); return; }
     note.textContent = text; note.hidden = false;
     if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });   // the bar can lie above or below the tile that was clicked: scroll only if the note is out of view
     regAnnounce(text);
@@ -1243,7 +1277,7 @@ function regSelRefresh(opened, after) {
         const l = _regEl('reg-list');
         if (!l) return;
         const o2 = l.querySelector('div.reg-bar'); if (o2 && typeof o2.remove === 'function') o2.remove();
-        if (!form || form.tooBig) { if (_regSel.length) regSetMessage('Could not build a name'); return; }
+        if (!form || form.tooBig) { if (_regSel.length) regConfirm('Could not build a name', 'warn'); return; }
         _regPlaceBar(regBuildBar(form));
         if (opened && n === 1) regRecentAdd(form.file, form.display);
         if (after) after(form);
@@ -1252,6 +1286,21 @@ function regSelRefresh(opened, after) {
 
 function _regOnKey(e) {
     if (e.key === 'Escape' && _regSel.length) { if (typeof e.preventDefault === 'function') e.preventDefault(); regSelClear(true); }
+}
+
+// task 319f: the height of what stays fixed on top (the header and the control row; on the phone the header and the page bar) goes to --reg-top-h: scroll-padding-top / scroll-margin-top (gallery.html) keep a focused tile and the start of the list free of it
+function _regSyncTopHeight() {
+    const top = _regEl('reg-top'), hd = top && top.querySelector ? top.querySelector('.app-header') : null, pb = _regEl('reg-pagebar');
+    if (!top || !hd || !pb || typeof top.getBoundingClientRect !== 'function') return;
+    const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+    const h = phone ? hd.getBoundingClientRect().height + pb.getBoundingClientRect().height : top.getBoundingClientRect().height;
+    document.documentElement.style.setProperty('--reg-top-h', h + 'px');
+}
+function _regWatchTopHeight() {
+    if (typeof document === 'undefined' || !document.documentElement || !document.documentElement.style || typeof document.documentElement.style.setProperty !== 'function') return;
+    _regSyncTopHeight();
+    if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(_regSyncTopHeight); for (const id of ['reg-top', 'reg-pagebar']) { const e = _regEl(id); if (e) ro.observe(e); } }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', _regSyncTopHeight);
 }
 
 function initRegister() {
@@ -1271,6 +1320,10 @@ function initRegister() {
     if (lst) lst.addEventListener('keydown', _regOnKey);
     const sf = _regEl('reg-search');
     if (sf) sf.addEventListener('submit', ev => { ev.preventDefault(); const inp = _regEl('reg-search-input'); regSearch(inp ? inp.value : ''); });
+    const box = _regEl('reg-search-msg'), cls = _regEl('reg-msg-close');
+    if (cls) { cls.innerHTML = _regIcon('close'); cls.addEventListener('click', () => { regMsgClear(); const i2 = _regEl('reg-search-input'); if (i2 && typeof i2.focus === 'function') i2.focus(); }); }
+    if (box) box.addEventListener('keydown', ev => { if (ev.key === 'Escape') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regMsgClear(); const i2 = _regEl('reg-search-input'); if (i2 && typeof i2.focus === 'function') i2.focus(); } });
+    _regWatchTopHeight();
     const act = _regEl('reg-msg-action');
     if (act) act.addEventListener('click', () => { if (_regAltFile) regSearch(_regAltFile, true); });   // the rotation reading of the display form: found as itself, no second action
     _regRecent = regRecentLoad(); regRecentRender();

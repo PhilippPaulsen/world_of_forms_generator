@@ -55,7 +55,7 @@ function makeDom() {
         for (const a of m[0].matchAll(/\s(aria-[a-z]+|tabindex)="([^"]*)"/g)) el.attrs[a[1]] = a[2];
     }
     const reg = document.getElementById('register-view');
-    for (const id of ['reg-row-shape', 'reg-row-group', 'reg-row-size', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next', 'reg-prev-bottom', 'reg-next-bottom']) reg.appendChild(document.getElementById(id));
+    for (const id of ['reg-row-shape', 'reg-row-group', 'reg-row-size', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next']) reg.appendChild(document.getElementById(id));
     return { document, byId, El };
 }
 
@@ -94,11 +94,11 @@ function suite(files, log) {
 
     // 1. markup and ARIA -------------------------------------------------------------------------------------------------------------------------
     T('markup', () => {
-        check('markup (task 319b): <title> "Form organ", <header class="app-header"> with the h1 title link (the studio\'s .app-tabs pattern), <main>', /<title>Form organ<\/title>/.test(html) && /<header class="app-header">\s*<h1 class="app-tabs"><a id="reg-title" href="gallery\.html" aria-current="page">Form organ<\/a><\/h1>/.test(html) && /<main>/.test(html) && /<\/main>/.test(html) && !/Formorgel|site-sub/.test(html.replace(/<!--[\s\S]*?-->/g, '')));
+        check('markup (task 319b): <title> "Form organ", <header class="app-header"> with the h1 title link (the studio\'s .app-tabs pattern), <main>', /<title>Form organ<\/title>/.test(html) && /<header class="app-header">\s*<div class="reg-titlebar">\s*<h1 class="app-tabs"><a id="reg-title" href="gallery\.html" aria-current="page">Form organ<\/a><\/h1>\s*<span class="reg-count" id="reg-count"><\/span>/.test(html) && /<main>/.test(html) && /<\/main>/.test(html) && !/Formorgel|site-sub/.test(html.replace(/<!--[\s\S]*?-->/g, '')));
         check('markup (task 319b): the net row holds the shape group, the order stepper group and the symmetry group (role=group, English names), the search is in the header', /id="reg-row-shape"[^>]*role="group" aria-label="Shape"/.test(html) && /id="reg-order-stepper" class="stepper" role="group" aria-label="Order"/.test(html) && /id="reg-row-group"[^>]*role="group" aria-label="Symmetry"/.test(html) && /<header class="app-header">[\s\S]*<form id="reg-search"[\s\S]*<\/header>/.test(html));
         check('markup (task 319e): no tablist, no tabs, no catalog panel, no detail dialog; the register view is a plain container (no tabpanel role) that is not hidden', !/role="tablist"|role="tab"|role="tabpanel"|id="tab-|view-tab|catalog-view|detail-overlay|id="manifest-status"/.test(html) && /<div id="register-view" class="reg-view">/.test(html));
         check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
-        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span class="stepper-suffix" id="reg-page-info"><\/span>/.test(html) && /<input type="number" class="stepper-input-wide" id="reg-page-input" min="1"[^>]*inputmode="numeric" aria-label="Page"/.test(html) && /id="reg-page-input-bottom"/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
+        check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span class="reg-count" id="reg-count"><\/span>/.test(html) && /<span class="stepper-suffix" id="reg-page-info"><\/span>/.test(html) && /<input type="number" class="stepper-input-wide" id="reg-page-input" min="1"[^>]*inputmode="numeric" aria-label="Page 1 of 1"/.test(html) && !/reg-page-input-bottom|reg-pager-bottom/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
         check('markup: the note about several spellings', /Some forms have more than one spelling\./.test(html));
         check('markup: no data-i18n on the page (English only)', !/data-i18n/.test(html));
         const tags = SCRIPTS.filter(s => s !== undefined), i = f => tags.indexOf(f);
@@ -117,7 +117,7 @@ function suite(files, log) {
         check('start state: group main, mesh edge OFF, mirror-equal off, no length', P.R('regState.group') === 'main' && P.R('regState.mesh') === false && P.R('regState.mirrorEqual') === false && P.R('regState.lengths.length') === 0);
         const mesh = d.getElementById('reg-mesh-toggle');
         check('start: aria-pressed of the mesh edge is "false" and no tile draws a mesh edge', mesh.getAttribute('aria-pressed') === 'false' && !P.R('document.getElementById("reg-list")').children.some(f => JSON.stringify(f.children.map(c => c.children.map(b => b.children && b.innerHTML))).includes('reg-mesh')) && !JSON.stringify(P.R('document.getElementById("reg-list").children.map(f => f.children.map(b => (b.children || []).map(t => (t.children || []).map(x => x.innerHTML))))')).includes('reg-mesh'));
-        check('the start net label and count', d.getElementById('reg-net-label').textContent === 'Square · order 4 · position 1 (4q1)' && d.getElementById('reg-count').textContent === '49 forms', d.getElementById('reg-net-label').textContent + ' / ' + d.getElementById('reg-count').textContent);
+        check('the start net (319f: the name and data-net of the net group, no text line) and count', d.getElementById('reg-ctl-net').getAttribute('data-net') === '4q1' && d.getElementById('reg-ctl-net').getAttribute('aria-label') === 'Net: Square, order 4, position 1' && d.getElementById('reg-count').textContent === '49 forms', d.getElementById('reg-ctl-net').getAttribute('aria-label') + ' / ' + d.getElementById('reg-count').textContent);
         const tiles = [];
         P.R('document.getElementById("reg-list")').walk(n => { if (n.className === 'reg-tile') tiles.push(n); });
         check('the tiles are buttons with aria-label = the display form, 49 on the start net (4q1 fits one page of 48? no: whole families, at most 48)', tiles.length > 0 && tiles.length <= 48 && tiles.every(b => b.tagName === 'button' && b.getAttribute('aria-label') && b.innerHTML.includes('<svg') && b.innerHTML.includes('>' + b.getAttribute('aria-label') + '</span>')), tiles.length);
@@ -202,17 +202,17 @@ function suite(files, log) {
         check('4q2 main group pages (48): families : forms = 19:48 15:47 10:30', P.R('regPaginate(regViewFamilies({shape:"square",ordnung:4,lage:2}, {group:"main",mirrorEqual:false,lengths:[]}), 48).map(p => p.length + ":" + p.reduce((n, f) => n + regFamilySize(f), 0)).join(" ")') === '19:48 15:47 10:30');
         const d = P.dom.document;
         P.R('regSetNet("square", 4, 2)');
-        const info = () => d.getElementById('reg-page-input').value + ' ' + d.getElementById('reg-page-info').textContent, infoBottom = () => d.getElementById('reg-page-input-bottom').value + ' ' + d.getElementById('reg-page-info-bottom').textContent, tiles = () => { let n = 0; d.getElementById('reg-list').walk(x => { if (x.className === 'reg-tile') n++; }); return n; };
-        check('paging: field 1 and "of 3" (task 315: was the text "Page 1 of 3"), previous aria-disabled (task 319c: was disabled), at most 48 tiles', info() === '1 of 3' && d.getElementById('reg-prev').getAttribute('aria-disabled') === 'true' && d.getElementById('reg-next').getAttribute('aria-disabled') !== 'true' && tiles() <= 48, info() + ' ' + tiles());
+        const info = () => d.getElementById('reg-page-input').value + ' ' + d.getElementById('reg-page-info').textContent, tiles = () => { let n = 0; d.getElementById('reg-list').walk(x => { if (x.className === 'reg-tile') n++; }); return n; };
+        check('paging: field 1 and "/3" (task 319f; task 315: was the text "Page 1 of 3"), previous aria-disabled (task 319c: was disabled), at most 48 tiles', info() === '1 /3' && d.getElementById('reg-prev').getAttribute('aria-disabled') === 'true' && d.getElementById('reg-next').getAttribute('aria-disabled') !== 'true' && tiles() <= 48, info() + ' ' + tiles());
         const go = (id, n) => { const e = d.getElementById(id); e.value = String(n); e.fire('change'); };   // the chevrons need a real DOM (UI.stepper): the field is what they write into
         go('reg-page-input', 2);
-        check('paging: the field goes to 2 / "of 3" in both pagers (was "Page 2 of 3")', info() === '2 of 3' && infoBottom() === '2 of 3', info());
-        go('reg-page-input-bottom', 3);
-        check('paging: the last page disables next', info() === '3 of 3' && infoBottom() === '3 of 3' && d.getElementById('reg-next').getAttribute('aria-disabled') === 'true', info());
-        go('reg-page-input-bottom', 2);
-        check('paging: previous goes back', info() === '2 of 3', info());
+        check('paging: the field goes to 2 / "/3" (the one pager, task 319f; was "Page 2 of 3"), named "Page 2 of 3"', info() === '2 /3' && d.getElementById('reg-page-input').getAttribute('aria-label') === 'Page 2 of 3', info());
+        go('reg-page-input', 3);
+        check('paging: the last page disables next', info() === '3 /3' && d.getElementById('reg-next').getAttribute('aria-disabled') === 'true', info());
+        go('reg-page-input', 2);
+        check('paging: previous goes back', info() === '2 /3', info());
         P.R('regSetState("group", "rotation")');
-        check('a group change goes back to page 1', /^1 of /.test(info()), info());
+        check('a group change goes back to page 1', /^1 \//.test(info()), info());
         P.R('regSetState("group", "main")');
     });
 

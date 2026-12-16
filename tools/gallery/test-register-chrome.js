@@ -78,8 +78,8 @@ async function main() {
             await ev(`document.getElementById('reg-page-input').focus(); document.getElementById('reg-page-input').select()`);
             await send('Input.insertText', { text: '40' }); await key('Enter'); await sleep(120);
             l = await log();
-            R.typedEnter = l.length === 1 && /, page 40 of \d+$/.test(l[0]) && (await field('reg-page-input-bottom')) === '40';
-            check('pager: typing 40 and Enter: page 40 at once, spoken once, at once (within 120 ms), the bottom field follows', R.typedEnter, l.join(' | '));
+            R.typedEnter = l.length === 1 && /, page 40 of \d+$/.test(l[0]) && (await field('reg-page-input')) === '40';
+            check('pager: typing 40 and Enter: page 40 at once, spoken once, at once (within 120 ms)', R.typedEnter, l.join(' | '));
             // ---- the combobox
             await ev(`regSetNet('square', 4, 1)`); await sleep(300); await clear();
             await ev(`document.getElementById('reg-search-input').value = ''; document.getElementById('reg-search-input').focus()`); await sleep(150);
@@ -129,8 +129,8 @@ async function main() {
             ['the hold does not keep the count unspoken', mutate("if (_regHolding > 0) { _regAnnPending = true; return; }", ''), ['holdOnce']],
             ['a click is not announced', mutate('if (later) regAnnounceCountLater(); else regAnnounceCount();', 'if (later) { /* silent */ } else regAnnounceCount();'), ['clickOnce', 'holdOnce']],
             ['Enter in the page field speaks late', mutate("if (ev.key === 'Enter') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regCommitPage(input.value, false); }", "if (ev.key === 'Enter') { if (typeof ev.preventDefault === 'function') ev.preventDefault(); regCommitPage(input.value, true); }"), ['typedEnter']],
-            ['Escape with the list closed clears the field', mutate('regSuggestClose(); } return; }', "regSuggestClose(); } else if (inp) inp.value = ''; return; }"), ['keepsText']],
-            ['Escape clears the selection', mutate('regSuggestClose(); } return; }', 'regSuggestClose(); regSelClear(true); } return; }'), ['escList']],
+            ['Escape with the list closed clears the field', mutate('regSuggestClose(); return; }', "regSuggestClose(); return; }\n        if (inp) inp.value = '';"), ['keepsText']],
+            ['Escape clears the selection', mutate('regSuggestClose(); return; }', 'regSuggestClose(); regSelClear(true); return; }'), ['escList']],
             ['Down does not reopen the list', mutate("if (inp && inp.value === '' && _regRecent.length) { stop(); regSuggestOpen(); } return; }", 'return; }'), ['downReopens']],
             ['"Clear list" takes the focus out of the field', mutate("if (opt.getAttribute('data-clear') !== null) { regRecentClear(); return; }", "if (opt.getAttribute('data-clear') !== null) { regRecentClear(); const i0 = _regEl('reg-search-input'); if (i0) i0.blur(); return; }"), ['clearList']],
             ['the list does not open with focus', mutate("inp.addEventListener('focus', regSuggestOpen);", ''), ['opens']],

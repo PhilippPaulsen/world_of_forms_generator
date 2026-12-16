@@ -66,10 +66,12 @@ check('A3 the hit mark #b36b00 is the one fixed colour of the block', /\.reg-til
 const mutate = (text, from, to) => { if (!text.includes(from)) throw new Error('sabotage anchor missing: ' + from); return text.replace(from, to); };
 const SAB = [
     ['a fixed font size in .reg-btn', () => scanHtml(mutate(HTML, '.reg-btn { min-height: 44px;', '.reg-btn { font-size: 14px; min-height: 44px;'))],
-    ['a fixed weight in .reg-status', () => scanHtml(mutate(HTML, '.reg-status { font-size', '.reg-status { font-weight: 600; font-size'))],
+    ['a fixed weight in .reg-count (319f)', () => scanHtml(mutate(HTML, '.reg-count { font-size', '.reg-count { font-weight: 600; font-size'))],
+    ['a fixed line height in the search message field (319f)', () => scanHtml(mutate(HTML, 'font-size: var(--size-base); line-height: var(--lh-caption); }\n    .reg-search-msg.is-error', 'font-size: var(--size-base); line-height: 1.25; }\n    .reg-search-msg.is-error'))],
+    ['a fixed colour on the search message field border (319f)', () => scanHtml(mutate(HTML, '.reg-search-msg.is-error { border-left-color: var(--danger); }', '.reg-search-msg.is-error { border-left-color: #c00; }'))],
     ['a fixed size in the suggestion list (319c)', () => scanHtml(mutate(HTML, '.reg-suggest [role="option"] { box-sizing: border-box;', '.reg-suggest [role="option"] { font-size: 15px; box-sizing: border-box;'))],
     ['a fixed colour in the suggestion list border (319c)', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-text); border-radius: var(--radius); }\n    .reg-suggest[hidden]', 'border: 1px solid #333; border-radius: var(--radius); }\n    .reg-suggest[hidden]'))],
-    ['a fixed colour on the filter row (319c)', () => scanHtml(mutate(HTML, '<div id="reg-filters" class="nav-row reg-nav"', '<div style="background: #eee" id="reg-filters" class="nav-row reg-nav"'))],
+    ['a fixed colour on the filter row (319c)', () => scanHtml(mutate(HTML, '<div id="reg-filters" class="reg-ctl"', '<div style="background: #eee" id="reg-filters" class="reg-ctl"'))],
     ['a fixed line height in .reg-note (319c)', () => scanHtml(mutate(HTML, 'line-height: var(--lh-caption); color: var(--color-secondary); margin: 0; }', 'line-height: 15px; color: var(--color-secondary); margin: 0; }'))],
     ['a fixed font family on body', () => scanHtml(mutate(HTML, '    body {\n      margin: 0;', '    body {\n      font-family: Arial, sans-serif;\n      margin: 0;'))],
     ['a fixed colour in .reg-note', () => scanHtml(mutate(HTML, '.reg-note { font-size', '.reg-note { color: #333; font-size'))],
@@ -111,7 +113,7 @@ async function partB() {
         const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + ((r.exceptionDetails.exception || {}).description || '')); return r.result.value; };
         await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
         const load = async p => { const w = new Promise(ok => waiting.push({ m: 'Page.loadEventFired', ok })); await send('Page.navigate', { url: `http://127.0.0.1:${port}/${p}` }); await w; await sleep(900); };
-        const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height', 'textAlign', 'fontVariantNumeric', 'letterSpacing', 'textTransform'];
+        const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height', 'textAlign', 'fontVariantNumeric', 'letterSpacing', 'textTransform', 'borderLeftColor'];
         const grab = sel => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect(); const o = {}; for (const p of ${JSON.stringify(PROPS)}) o[p] = c[p]; o.x = Math.round(r.left * 10) / 10; o.y = Math.round(r.top * 10) / 10; return o; })()`);
         await ev('try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}');
         await load('index.html'); await ev('try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}'); await load('index.html');
@@ -123,7 +125,7 @@ async function partB() {
         };
         await load('gallery.html'); await ev('try { localStorage.clear(); } catch (e) {}'); await load('gallery.html');
         const R = {
-            title: await grab('#reg-title'), header: await grab('.app-header'), label: await grab('.reg-status'), number: await grab('#reg-order-input'),
+            title: await grab('#reg-title'), header: await grab('.app-header'), label: await grab('.reg-count'), number: await grab('#reg-order-input'),
             shapeOff: await grab('#reg-row-shape [data-shape="hex"]'), first: await grab('#reg-row-shape button'), shapeOn: await grab('#reg-row-shape .active'), sym: await grab('#btn-sym-rotation'),
             stepper: await grab('#reg-order-stepper'), row: await grab('#reg-nav'),
         };
@@ -131,18 +133,17 @@ async function partB() {
         const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color'];
         cmp('title (#reg-title / #tab-form)', R.title, S.title, FONT.concat(['height', 'x', 'y']));
         cmp('header (the bar: height, border colour and width)', R.header, S.header, ['height', 'borderTopColor', 'fontFamily']);
-        cmp('caption (.reg-status / .lt-name-label), line height 15 px from --lh-caption', R.label, S.label, ['fontFamily', 'fontSize', 'fontWeight', 'color', 'lineHeight']);
+        cmp('caption (.reg-count, task 319f: was .reg-status / .lt-name-label), line height 15 px from --lh-caption', R.label, S.label, ['fontFamily', 'fontSize', 'fontWeight', 'color', 'lineHeight']);
         cmp('stepper number (#reg-order-input / #node-count-input)', R.number, S.number, FONT.concat(['textAlign', 'fontVariantNumeric', 'width', 'height']));
         cmp('stepper frame (#reg-order-stepper / #nav-node-stepper)', R.stepper, S.stepper, ['height', 'borderRadius', 'backgroundColor', 'color']);
         cmp('shape button, not pressed (hex)', R.shapeOff, S.shapeOff, ['fontFamily', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height']);
         cmp('shape button, pressed', R.shapeOn, S.shapeOn, ['color', 'backgroundColor', 'borderTopColor', 'borderRadius', 'width', 'height']);
         cmp('symmetry button (#btn-sym-rotation, pressed)', R.sym, S.sym, ['color', 'backgroundColor', 'borderTopColor', 'borderRadius', 'width', 'height']);
-        cmp('net row (#reg-nav / #nav-form): height, border colour, x of the first button', R.row, S.row, ['height', 'borderTopColor']);
         check('B the register is on the same place as the studio for the first shape button (x and y)', R.shapeOff && S.shapeOff && Math.abs(R.first.x - S.first.x) < 0.6 && Math.abs(R.first.y - S.first.y) < 0.6, [R.first.x + ',' + R.first.y, S.first.x + ',' + S.first.y].join(' / '));
         // task 319c: filters, page stepper, suggestion list, tile border, tablet columns
         const R2 = {
             mirrorOff: await grab('#reg-mirror-toggle'), lenOff: await grab('#reg-row-length button'), sizeStepper: await grab('#reg-size-stepper'), display: await grab('#reg-size-value'),
-            pager: await grab('#reg-pager'), pageInput: await grab('#reg-page-input'), chevron: await grab('#reg-next'), tile: await grab('.reg-tile'), status: await grab('.reg-status'),
+            pager: await grab('#reg-pager'), pageInput: await grab('#reg-page-input'), chevron: await grab('#reg-next'), tile: await grab('.reg-tile'),
         };
         cmp('filter toggle, not pressed (#reg-mirror-toggle / studio shape button)', R2.mirrorOff, S.shapeOff, ['fontFamily', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'width', 'height']);
         cmp('length toggle, not pressed (first of three / studio shape button)', R2.lenOff, S.shapeOff, ['color', 'backgroundColor', 'borderTopColor', 'borderRadius', 'width', 'height']);
@@ -156,7 +157,7 @@ async function partB() {
         cmp('page number (#reg-page-input / #node-count-input): font; the width is the class stepper-input-wide, wider than the studio field', R2.pageInput, S.number, FONT.concat(['textAlign', 'fontVariantNumeric', 'height']));
         check('B page number: four digits fit (width 4.4ch = 4.4 x the digit width, wider than the studio field)', !!R2.pageInput && !!S.number && parseFloat(R2.pageInput.width) > parseFloat(S.number.width), R2.pageInput && S.number && R2.pageInput.width + ' / ' + S.number.width);
         cmp('page chevron (#reg-next / studio stepper chevron): size and colour', R2.chevron, S.chevron, ['width', 'height', 'color', 'backgroundColor']);
-        const tok = await ev(`(() => { const v = getComputedStyle(document.documentElement).getPropertyValue('--color-border-ui').trim(), t = document.querySelector('.reg-tile'); return { v, border: getComputedStyle(t).borderTopColor, st: getComputedStyle(document.querySelector('.reg-status')).lineHeight }; })()`);
+        const tok = await ev(`(() => { const v = getComputedStyle(document.documentElement).getPropertyValue('--color-border-ui').trim(), t = document.querySelector('.reg-tile'); return { v, border: getComputedStyle(t).borderTopColor, st: getComputedStyle(document.querySelector('.reg-count')).lineHeight }; })()`);
         check('B tile border: the token --color-border-ui is #8a8a8a and the tile border is that colour (rgb 138 138 138)', tok.v.toLowerCase() === '#8a8a8a' && tok.border === 'rgb(138, 138, 138)', JSON.stringify(tok));
         // the suggestion list: a stored recently list, focus in the empty field
         await ev(`localStorage.setItem('wof-register-recent', JSON.stringify({ v: 1, forms: ['4q2_4s_21a'] }))`); await load('gallery.html');
@@ -166,6 +167,17 @@ async function partB() {
         cmp('suggestion option (font of the studio stepper number: 16 px, Book, black)', sug, S.number, ['fontFamily', 'fontSize', 'fontWeight', 'color']);
         cmp('suggestion list (box: white, black 1 px border, radius of the studio buttons)', box, S.shapeOff, ['backgroundColor', 'borderTopWidth', 'borderRadius']);
         check('B suggestion list: below the field and not over it (top of the list >= bottom of the field), black border', !!box && !!field && box.y >= field.y + parseFloat(field.height) - 0.5 && box.borderTopColor === 'rgb(0, 0, 0)', box && field && box.y + ' / ' + (field.y + parseFloat(field.height)));
+        // task 319f: the count beside the title, the suffix, the notice window and the search message field
+        const R3 = { count: await grab('.reg-count'), suffix: await grab('.stepper-suffix'), title: R.title };
+        cmp('count (.reg-count) and the page suffix (.stepper-suffix) are both the caption: 12 px, Book, secondary grey', R3.count, R3.suffix, ['fontFamily', 'fontSize', 'fontWeight', 'color']);
+        await ev(`UI.notify('Recently viewed cleared', {})`); await sleep(200);
+        const note = await grab('#ui-notices .notice'), note2 = await grab('#ui-notices .notice .notice-text');
+        cmp('notice window (UI.notify, the studio pattern): 16 px, Book, black text in the studio font', note, S.number, ['fontFamily', 'fontSize', 'fontWeight', 'color']);
+        check('B notice window: white, black 1 px border, radius of the studio buttons (the one of the studio notices)', !!note && note.backgroundColor === 'rgb(255, 255, 255)' && note.borderTopWidth === '1px' && note.borderTopColor === 'rgb(0, 0, 0)' && note.borderRadius === S.shapeOff.borderRadius, JSON.stringify(note && [note.backgroundColor, note.borderTopWidth, note.borderRadius]));
+        await ev(`document.getElementById('reg-search-input').value = 'zz'; regSearch('zz')`); await sleep(500);
+        const msg = await grab('#reg-search-msg'), fld = await grab('#reg-search-input');
+        cmp('search message field: white, black 1 px border, radius of the studio buttons', msg, S.shapeOff, ['backgroundColor', 'borderTopWidth', 'borderRadius']);
+        check('B search message field: visible, below the search field (top >= bottom of the field), error edge is --danger', !!msg && !!fld && msg.display !== 'none' && msg.y >= fld.y + parseFloat(fld.height) - 0.5 && msg.borderLeftColor === await ev(`(() => { const x = document.createElement('i'); x.style.color = 'var(--danger)'; document.body.appendChild(x); const c = getComputedStyle(x).color; x.remove(); return c; })()`), msg && fld && msg.y + ' / ' + (fld.y + parseFloat(fld.height)));
         // tablet: "large" shows three columns
         await ev(`localStorage.setItem('wof-register-size', JSON.stringify({ v: 1, size: 'l' }))`);
         await send('Emulation.setDeviceMetricsOverride', { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false }); await load('gallery.html');

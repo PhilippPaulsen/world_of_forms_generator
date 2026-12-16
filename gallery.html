@@ -29,19 +29,51 @@
     /* 319b-register-begin */
     /* Task 319b: the register in the look of the studio. Fonts, sizes, weights, colours and borders come from the tokens and classes of style.css (var(...)); the one fixed colour is the
        hit mark #b36b00 (task 311, contrast). Layout values (widths, gaps, grids) are this page's own. */
-    main { align-self: stretch; display: flex; flex-direction: column; align-items: center; }
-    .reg-nav { height: auto; min-height: var(--bar-h); align-self: stretch; flex-wrap: wrap; row-gap: var(--gap); padding-top: 12px; padding-bottom: 11px; }
-    .reg-search { position: relative; margin: 0 0 0 auto; display: flex; align-items: center; gap: 0; min-width: 0; flex: 0 1 340px; }
     .reg-search .reg-input { flex: 1 1 auto; height: var(--target); min-height: var(--target); }
     .reg-ico-wrap { display: contents; }
     #reg-title { white-space: nowrap; }
-    @media (max-width: 767px) { .reg-nav .nav-divider { display: none; } }
-    .reg-view { width: 100%; max-width: 1100px; box-sizing: border-box; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
     .reg-btn { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; font-size: var(--size-base); font-weight: var(--weight-strong); cursor: pointer; }
     .reg-btn[aria-pressed="true"] { background: var(--text); color: var(--background); }
     .reg-input { flex: 1 1 260px; min-width: 0; min-height: 44px; padding: 0 10px; font: inherit; font-size: var(--size-base); background: var(--background); color: var(--text); border: 1px solid var(--text); border-radius: 4px; }
+    /* Task 319f: ONE fixed block (.reg-top: header + control row) that the tiles run under. Layout values are this page's own; fonts, colours and borders are tokens of style.css. */
+    main { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; }
+    .reg-top { position: sticky; top: 0; z-index: 30; align-self: stretch; background: var(--color-bg); }   /* the header and the row keep their own hairlines (style.css), as in the studio */
+    /* the title and the count share ONE baseline (flex, align-items: baseline; the wrapped line is centred in the bar), never a fixed offset */
+    .reg-titlebar { flex: none; align-self: stretch; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; column-gap: var(--gap); min-width: 0; }
+    .reg-titlebar .app-tabs { align-self: auto; }
+    #reg-title { white-space: nowrap; min-height: calc(var(--bar-h) - 1px); }   /* the click area of the studio's tab (59px); the text stays centred in it */
+    .reg-count { font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); white-space: nowrap; }
+    .reg-search { position: relative; margin: 0 0 0 auto; display: flex; align-items: center; gap: 0; min-width: 0; flex: 0 1 340px; }
+    .reg-search .reg-input { flex: 1 1 auto; height: var(--target); min-height: var(--target); }
+    .reg-ico-wrap { display: contents; }
+    .reg-nav { height: auto; min-height: var(--bar-h); flex-wrap: wrap; row-gap: var(--gap); column-gap: var(--gap); padding-top: 12px; padding-bottom: 11px; }
+    .reg-rows { display: contents; }
+    .reg-ctl { display: flex; align-items: center; gap: var(--gap); flex: none; }
+    .reg-pagebar { display: flex; align-items: center; flex: none; }
+    .reg-sep { display: none; }
+    @media (min-width: 1000px) { .reg-sep { display: block; } }
+    @media (pointer: coarse) and (max-width: 1099px) { .reg-sep { display: none; } }
+    /* the content column: its left edge is the axis of the title box (24px, 16px on the phone), the right margin is as it was (the column was 1100px wide, centred, 20px inside) */
+    .reg-view { box-sizing: border-box; width: 100%; padding: 16px max(20px, calc((100% - 1100px) / 2 + 20px)) 28px 24px; display: flex; flex-direction: column; gap: 14px; }
+    html { scroll-padding-top: calc(var(--reg-top-h, 0px) + var(--gap)); }
+    .reg-tile, #reg-list { scroll-margin-top: calc(var(--reg-top-h, 0px) + var(--gap)); }
+    @media (max-width: 767px) {
+      .reg-view { padding-left: var(--gutter); padding-right: 12px; }
+      .reg-nav .nav-divider { display: none; }   /* the dividers of the studio do not exist on the phone */
+      /* phone: the header and the page bar stay fixed (the rows with the net and the filters scroll away) */
+      .reg-top, #reg-nav { display: contents; }
+      .reg-top .app-header { position: sticky; top: 0; z-index: 30; align-self: stretch; background: var(--color-bg); }
+      .reg-rows { display: flex; flex-wrap: wrap; gap: var(--gap); align-self: stretch; box-sizing: border-box; padding: 12px var(--gutter) 11px; }
+      .reg-pagebar { position: sticky; top: calc(var(--bar-h) - 1px); z-index: 29; align-self: stretch; box-sizing: border-box; height: var(--bar-h); padding: 0 var(--gutter); background: var(--color-bg); border-bottom: 1px solid var(--color-hairline); }
+    }
+    @media (min-width: 768px) { .reg-nav { padding-left: 24px; padding-right: 24px; } }
+    /* the search messages (found / not a form / order too large): a floating field under the search field, like the suggestion list; it never covers the field itself */
+    .reg-search-msg { position: absolute; top: 100%; left: 0; right: 0; z-index: 11; box-sizing: border-box; margin: 4px 0 0; padding: 8px 8px 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-text); border-left-width: 3px; border-radius: var(--radius); font-size: var(--size-base); line-height: var(--lh-caption); }
+    .reg-search-msg.is-error { border-left-color: var(--danger); }
+    .reg-search-msg[hidden], .reg-search-msg [hidden] { display: none; }
+    #reg-msg { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .reg-msg-close { margin-left: auto; }
     .reg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-    .reg-msgline { margin: 4px 0; min-height: 22px; font-size: var(--size-base); }
     .reg-tile.reg-hit { box-shadow: inset 0 0 0 3px #b36b00; }
     .reg-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; background: var(--background); color: var(--text); border: 2px solid var(--text); border-radius: var(--radius); }
     .reg-bar-tile { width: 150px; flex: 0 0 150px; } .reg-bar-tile .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: var(--color-bg); }
@@ -52,8 +84,6 @@
     .reg-bar-copy[hidden] { display: none; } .reg-bar-copy { flex: 1 1 100%; }
     .reg-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--text); }
     .reg-btn:disabled { opacity: 0.4; cursor: default; }
-    .reg-status { font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
-    .reg-pager { align-self: flex-start; }   /* task 319c: the page stepper (.stepper of style.css) keeps its own size inside the column */
     .reg-bar-note { flex: 1 1 100%; margin: 0; font-size: var(--size-base); font-weight: var(--weight-strong); } .reg-bar-note[hidden] { display: none; }
     .reg-note { font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); margin: 0; }
     .reg-family { content-visibility: auto; contain-intrinsic-size: auto 220px; margin-bottom: 14px; }
@@ -70,7 +100,7 @@
       #register-view[data-size="s"] .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 120px)); } #register-view[data-size="l"] .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(176px, 200px)); } }
     @media (min-width: 768px) and (max-width: 1023px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
       #register-view[data-size="s"] .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #register-view[data-size="l"] .reg-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 767px) { .reg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reg-bays-2 { grid-template-columns: 1fr; } .reg-view { padding-left: 12px; padding-right: 12px; }
+    @media (max-width: 767px) { .reg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reg-bays-2 { grid-template-columns: 1fr; }
       #register-view[data-size="s"] .reg-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } #register-view[data-size="l"] .reg-tiles { grid-template-columns: minmax(0, 1fr); } }
     @media (prefers-reduced-motion: reduce) { .reg-view * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
     /* task 319c: the suggestion list of the search field (recently viewed): an editable combobox with a listbox below the field */
@@ -84,51 +114,58 @@
   </style>
 </head>
 <body>
+  <div class="reg-top" id="reg-top">
   <header class="app-header">
-    <h1 class="app-tabs"><a id="reg-title" href="gallery.html" aria-current="page">Form organ</a></h1>
+    <div class="reg-titlebar">
+      <h1 class="app-tabs"><a id="reg-title" href="gallery.html" aria-current="page">Form organ</a></h1>
+      <span class="reg-count" id="reg-count"></span>
+    </div>
     <form id="reg-search" class="reg-search" role="search" autocomplete="off">
       <label for="reg-search-input" class="reg-sr">Find a form</label>
-      <input id="reg-search-input" class="reg-input" type="text" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="4q2_4s_21a or 4q2/4* 21a">
+      <input id="reg-search-input" class="reg-input" type="text" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="4q2_4s_21a" title="4q2_4s_21a or 4q2/4* 21a" aria-describedby="reg-search-hint">
+      <span id="reg-search-hint" class="reg-sr">Also accepted: 4q2/4* 21a</span>
       <button type="submit" class="icon-btn" id="reg-search-go" title="Find" aria-label="Find"></button>
       <ul id="reg-suggest" class="reg-suggest" role="listbox" aria-label="Recently viewed" hidden></ul>
+      <div id="reg-search-msg" class="reg-search-msg" hidden><span id="reg-msg"></span><button type="button" class="reg-btn" id="reg-msg-action" hidden></button><button type="button" class="icon-btn reg-msg-close" id="reg-msg-close" title="Close" aria-label="Close message"></button></div>
     </form>
   </header>
+  <!-- Task 319f: ONE control row: net (shape, order, symmetry) | filters | page. Built by gallery-register.js from UI_ICONS. Wraps by group. -->
+  <div id="reg-nav" class="nav-row reg-nav">
+    <div class="reg-rows">
+      <div id="reg-ctl-net" class="reg-ctl" role="group" aria-label="Net">
+        <div id="reg-row-shape" class="nav-cluster nav-shapes" role="group" aria-label="Shape"></div>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div id="reg-order-stepper" class="stepper" role="group" aria-label="Order"></div>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div id="reg-row-group" class="nav-cluster nav-symmetry" role="group" aria-label="Symmetry"></div>
+      </div>
+      <span class="nav-divider reg-sep" aria-hidden="true"></span>
+      <div id="reg-filters" class="reg-ctl" role="group" aria-label="Filters">
+        <div class="nav-cluster"><button type="button" class="icon-btn" id="reg-mirror-toggle" aria-pressed="false"></button></div>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div id="reg-row-length" class="nav-cluster" role="group" aria-label="Length"></div>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div id="reg-size-stepper" class="stepper" role="group" aria-label="Tile size"></div>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div class="nav-cluster"><button type="button" class="icon-btn" id="reg-mesh-toggle" aria-pressed="false"></button></div>
+      </div>
+    </div>
+    <span class="nav-divider reg-sep" aria-hidden="true"></span>
+    <div class="reg-pagebar" id="reg-pagebar">
+      <div class="stepper reg-pager" id="reg-pager" role="group" aria-label="Page">
+        <input type="number" class="stepper-input-wide" id="reg-page-input" min="1" max="1" step="1" inputmode="numeric" aria-label="Page 1 of 1" value="1"><span class="stepper-suffix" id="reg-page-info"></span>
+        <div class="stepper-chevrons"><button type="button" class="stepper-btn" id="reg-next" data-dir="1" title="Next page" aria-label="Next page"></button><button type="button" class="stepper-btn" id="reg-prev" data-dir="-1" title="Previous page" aria-label="Previous page"></button></div>
+      </div>
+    </div>
+  </div>
+</div>
 
   <main>
-  <!-- Task 319b: the net choice in the studio's form row: shape buttons, order stepper, symmetry pair. Built by gallery-register.js (_regBuildNav) from UI_ICONS (ui-icons.js). -->
-  <div id="reg-nav" class="nav-row reg-nav">
-    <div id="reg-row-shape" class="nav-cluster nav-shapes" role="group" aria-label="Shape"></div>
-    <span class="nav-divider" aria-hidden="true"></span>
-    <div id="reg-order-stepper" class="stepper" role="group" aria-label="Order"></div>
-    <span class="nav-divider" aria-hidden="true"></span>
-    <div id="reg-row-group" class="nav-cluster nav-symmetry" role="group" aria-label="Symmetry"></div>
-  </div>
-  <!-- Task 319c: the filters in the studio's look (icon buttons, a stepper with a display). Built by gallery-register.js (_regBuildControls) from UI_ICONS. -->
-  <div id="reg-filters" class="nav-row reg-nav" role="group" aria-label="Filters">
-    <div class="nav-cluster"><button type="button" class="icon-btn" id="reg-mirror-toggle" aria-pressed="false"></button></div>
-    <span class="nav-divider" aria-hidden="true"></span>
-    <div id="reg-row-length" class="nav-cluster" role="group" aria-label="Length"></div>
-    <span class="nav-divider" aria-hidden="true"></span>
-    <div id="reg-size-stepper" class="stepper" role="group" aria-label="Tile size"></div>
-    <span class="nav-divider" aria-hidden="true"></span>
-    <div class="nav-cluster"><button type="button" class="icon-btn" id="reg-mesh-toggle" aria-pressed="false"></button></div>
-  </div>
-
   <!-- Task 304 (P6a): the register view, the standard view. English only, no translation keys. Built by gallery-register.js (initRegister). -->
   <div id="register-view" class="reg-view">
-    <p class="reg-msgline"><span id="reg-msg"></span> <button type="button" class="reg-btn" id="reg-msg-action" hidden></button></p>
     <div id="reg-live" class="reg-sr" role="status" aria-live="polite" aria-atomic="true"></div>
     <h2 class="reg-sr">Forms</h2>
-    <div class="reg-status"><span id="reg-net-label"></span> · <span id="reg-count"></span></div>
-    <div class="stepper reg-pager" id="reg-pager" role="group" aria-label="Page">
-      <input type="number" class="stepper-input-wide" id="reg-page-input" min="1" max="1" step="1" inputmode="numeric" aria-label="Page" value="1"><span class="stepper-suffix" id="reg-page-info"></span>
-      <div class="stepper-chevrons"><button type="button" class="stepper-btn" id="reg-next" data-dir="1" title="Next page" aria-label="Next page"></button><button type="button" class="stepper-btn" id="reg-prev" data-dir="-1" title="Previous page" aria-label="Previous page"></button></div>
-    </div>
     <div id="reg-list" class="reg-list"></div>
-    <div class="stepper reg-pager" id="reg-pager-bottom" role="group" aria-label="Page">
-      <input type="number" class="stepper-input-wide" id="reg-page-input-bottom" min="1" max="1" step="1" inputmode="numeric" aria-label="Page" value="1"><span class="stepper-suffix" id="reg-page-info-bottom"></span>
-      <div class="stepper-chevrons"><button type="button" class="stepper-btn" id="reg-next-bottom" data-dir="1" title="Next page" aria-label="Next page"></button><button type="button" class="stepper-btn" id="reg-prev-bottom" data-dir="-1" title="Previous page" aria-label="Previous page"></button></div>
-    </div>
     <p class="reg-note">Some forms have more than one spelling.</p>
   </div>
 

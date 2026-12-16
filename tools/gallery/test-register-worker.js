@@ -59,7 +59,7 @@ async function main() {
         const ready = async () => { for (let i = 0; i < 1200; i++) { if (await ev(`(() => { const l = document.getElementById('reg-list'); return !!l && l.getAttribute('aria-busy') === 'false' && !!l.querySelector('.reg-tile'); })()`)) return true; await sleep(25); } return false; };
         const load = async () => { const w = new Promise(ok => waiting.push({ m: 'Page.loadEventFired', ok })); await send('Page.navigate', { url: `http://127.0.0.1:${port}/gallery.html` }); await w; await ready(); };
         const watch = () => ev(`(() => { window.__log = []; window.__labels = []; const live = document.getElementById('reg-live'); new MutationObserver(() => { const t = live.textContent; if (t) window.__log.push(t); }).observe(live, { childList: true, characterData: true, subtree: true });
-            const lab = document.getElementById('reg-net-label'); new MutationObserver(() => window.__labels.push(lab.textContent)).observe(lab, { childList: true, characterData: true, subtree: true });
+            const lab = document.getElementById('reg-ctl-net'); new MutationObserver(() => window.__labels.push('(' + lab.getAttribute('data-net') + ') ' + lab.getAttribute('aria-label'))).observe(lab, { attributes: true, attributeFilter: ['aria-label'] });   // task 319f: the net code is data-net of the net group (the text line is gone)
             window.__lt = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lt.push(Math.round(e.duration)); }).observe({ type: 'longtask' }); return true; })()`);
         const tileHash = () => ev(`[...document.querySelectorAll('#reg-list button.reg-tile')].map(b => b.innerHTML).join('|')`).then(H16);
         const setNet = async (s, o, l) => { await ev(`regSetNet(${JSON.stringify(s)}, ${o}, ${l})`); await sleep(30); return ready(); };
@@ -84,7 +84,7 @@ async function main() {
             await setNet('square', 4, 1); await ev('window.__labels.length = 0');
             await ev(`regSetNet('hex', 9, 2); regSetNet('square', 4, 1)`); await sleep(50); await ready(); await sleep(1200);
             const labels = await ev('window.__labels.slice()'), st2 = await stats();
-            R.stale = !labels.some(t => t.indexOf('(9*2)') >= 0) && (await ev(`document.getElementById('reg-net-label').textContent`)).indexOf('(4q1)') >= 0 && st2.lru.indexOf('hex|9|2') < 0 && st2.lk <= 4 && st2.sigRot <= 4;
+            R.stale = !labels.some(t => t.indexOf('(9*2)') >= 0) && (await ev(`'(' + document.getElementById('reg-ctl-net').getAttribute('data-net') + ')'`)).indexOf('(4q1)') >= 0 && st2.lru.indexOf('hex|9|2') < 0 && st2.lk <= 4 && st2.sigRot <= 4;
             check('stale: 9*2 asked for and at once 4q1: 9*2 is never drawn, 4q1 is shown; the dropped build is not in the cache, its core tables neither', R.stale, JSON.stringify(labels) + ' ' + JSON.stringify(st2));
             crash('after the stale check');   // REG_CHROME_CRASH=1: the sabotage of the cleanup
             // 3. the cache
@@ -124,12 +124,12 @@ async function main() {
             await ev('clearInterval(window.__poll)');
             const final = Number(await ev('document.getElementById("reg-order-input").value')), labels6 = await ev('window.__labels.slice()'), log6 = await ev('window.__log.slice()');
             const distinct = [...new Set(steps.map(Number))];
-            R.hold = final >= 7 && mid.length === 0 && distinct.length >= 4 && labels6.length === 1 && labels6[0].indexOf('order ' + final + ' ') >= 0 && log6.filter(t => /forms?, page/.test(t)).length === 1;
+            R.hold = final >= 7 && mid.length === 0 && distinct.length >= 4 && labels6.length === 1 && labels6[0].indexOf('order ' + final + ',') >= 0 && log6.filter(t => /forms?, page/.test(t)).length === 1;
             check('stepper: holding the chevron (1.3 s) shows every step in the field (' + distinct.join(',') + '), builds nothing while held, ONE net after the release (order ' + final + ') and one count', R.hold, JSON.stringify({ mid, labels6, log6 }));
             await setNet('square', 4, 1); await ev('window.__labels.length = 0');
             await mouse('mouseMoved', up); await mouse('mousePressed', up); await mouse('mouseReleased', up); await ready(); await sleep(400);
             const labelsC = await ev('window.__labels.slice()');
-            R.click = labelsC.length === 1 && labelsC[0].indexOf('order 5 ') >= 0;
+            R.click = labelsC.length === 1 && labelsC[0].indexOf('order 5,') >= 0;
             check('stepper: one click builds once (order 5)', R.click, JSON.stringify(labelsC));
             R.errors = errors.length === 0;
             check('no error on the page', R.errors, errors.join(' | '));
@@ -142,7 +142,7 @@ async function main() {
             const mode = await ev('_regBk.mode'), h = await tileHash();
             await ev('window.__log.length = 0; window.__lt.length = 0');
             await ev(`regSetNet('hex', 9, 2)`); await sleep(400);
-            const lab = await ev(`document.getElementById('reg-net-label').textContent`), log = await ev('window.__log.slice()'), cache = await ev('JSON.stringify(regCacheStats())').then(JSON.parse), longest = Math.max(0, ...(await ev('window.__lt.slice()')));
+            const lab = await ev(`'(' + document.getElementById('reg-ctl-net').getAttribute('data-net') + ')'`), log = await ev('window.__log.slice()'), cache = await ev('JSON.stringify(regCacheStats())').then(JSON.parse), longest = Math.max(0, ...(await ev('window.__lt.slice()')));
             R.refuse = mode === 'local' && h === TILES['4q1'] && lab.indexOf('(4q1)') >= 0 && log.indexOf('Large nets need a browser with web workers.') >= 0 && cache.lk <= 1 && longest < 50 && (await ev('regState.order')) === 4;
             check('no worker (broken URL): 4q1 is built on the main thread as before (same tiles); 9*2 is never built here: the notice "Large nets need a browser with web workers." is announced, the register stays on 4q1', R.refuse, JSON.stringify({ mode, h, lab, log, cache, longest }));
             await setNet('hex', 6, 2);

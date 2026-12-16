@@ -43,5 +43,7 @@ var UI_ICONS = {
     length3: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 H21"/></svg>',
     // mesh edge (Netzrand): new in task 319c; the square with a cross of the net icon, as a plain .ico (no stepper-icon class) for a button
     mesh: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/></svg>',
+    // close (task 319f): the cross of a notice (ui.js NOTICE_X), for the close button of the search message field
+    close: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>',
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;

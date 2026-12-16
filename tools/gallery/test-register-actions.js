@@ -98,6 +98,7 @@ function bootPage(files, opts) {
         el: id => dom.document.getElementById(id),
         search(text) { this.el('reg-search-input').value = text; this.el('reg-search').fire('submit'); },
         msg() { return this.el('reg-msg').textContent; },
+        live() { return this.el('reg-live').textContent; },   // task 319f: a confirmation is a notice (UI.notify); this test page has no ui.js, so it is announced directly
         hit() { return this.el('reg-list').querySelectorAll('button.reg-hit').map(b => b.getAttribute('data-file')); },
         focusedFile() { const a = dom.document.activeElement; return a && a.getAttribute ? a.getAttribute('data-file') : null; },
         tiles() { return this.el('reg-list').querySelectorAll('button.reg-tile'); },
@@ -437,19 +438,19 @@ async function suite(files, log) {
         const Q = bootPage(files, { clipboard: 'ok' }); Q.ctx.location.href = 'http://localhost/gallery.html#old'; Q.tiles()[2].click();
         const qf = Q.el('reg-list').querySelector('code.reg-bar-file').textContent;
         await copy(Q, 'Copy name');
-        check('copy name: the file form goes to the clipboard, message "Copied name"', Q.clip.text === qf && Q.msg() === 'Copied name', Q.clip.text);
+        check('copy name: the file form goes to the clipboard, message "Copied name" (319f: a notice, announced once through #reg-live)', Q.clip.text === qf && Q.live() === 'Copied name', Q.clip.text);
         await copy(Q, 'Copy link');
-        check('copy link: <page without hash>#<file form>, message "Copied link"', Q.clip.text === 'http://localhost/gallery.html#' + qf && Q.msg() === 'Copied link', Q.clip.text);
+        check('copy link: <page without hash>#<file form>, message "Copied link" (319f: a notice, announced once through #reg-live)', Q.clip.text === 'http://localhost/gallery.html#' + qf && Q.live() === 'Copied link', Q.clip.text);
         const L = new URL(Q.clip.text), Lp = bootPage(files, { hash: L.hash });
         check('copy link: the link opens the same form (the hash takes the way of the search)', Lp.msg() === 'Found ' + P.R(`sigParseFile(${JSON.stringify(qf)}).form.display`) && Lp.hit()[0] === Lp.R(`regOrbitFiles(sigParseFile(${JSON.stringify(qf)}).form)[0]`));
         // clipboard refused: fallback, then the selected field
         const F = bootPage(files, { clipboard: 'reject', exec: true }); F.tiles()[2].click(); await copy(F, 'Copy name');
-        check('copy: the clipboard refuses, the fallback (execCommand) copies, message "Copied name"', F.msg() === 'Copied name');
+        check('copy: the clipboard refuses, the fallback (execCommand) copies, message "Copied name" (319f: a notice, announced once through #reg-live)', F.live() === 'Copied name');
         const N = bootPage(files, { clipboard: 'absent', exec: true }); N.tiles()[2].click(); await copy(N, 'Copy name');
-        check('copy: no clipboard object at all, the fallback copies', N.msg() === 'Copied name');
+        check('copy: no clipboard object at all, the fallback copies', N.live() === 'Copied name');
         const X = bootPage(files, { clipboard: 'reject', exec: false }); X.tiles()[2].click(); await copy(X, 'Copy name');
         const field = X.el('reg-list').querySelector('input.reg-bar-copy');
-        check('copy: nothing copies: the name stands selected in a read-only field and the message says so', field.hidden === false && field.value === X.el('reg-list').querySelector('code.reg-bar-file').textContent && /^Copy failed/.test(X.msg()), X.msg());
+        check('copy: nothing copies: the name stands selected in a read-only field and the message says so', field.hidden === false && field.value === X.el('reg-list').querySelector('code.reg-bar-file').textContent && /^Copy failed/.test(X.live()), X.msg());
         check('copy: Copy name and Copy link record the form in recently', Q.R('_regRecent[0]') === qf);
     });
     await T('targets', async () => {
@@ -576,7 +577,7 @@ async function suite(files, log) {
         const tick = () => new Promise(r => setTimeout(r, 5));
         check('announce: exactly one aria-live in gallery.html, on #reg-live (visually hidden), none on reg-msg / reg-count / reg-page-info', (html.match(/aria-live=/g) || []).length === 1 && /<div id="reg-live" class="reg-sr" role="status" aria-live="polite"/.test(html) && /\.reg-sr \{[^}]*clip: rect\(0 0 0 0\)/.test(html));
         const spy = Q => { const live = Q.el('reg-live'), log = []; let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } }); return log; };
-        const visible = Q => Q.el('reg-count').textContent + ', page ' + Q.el('reg-page-input').value + ' ' + Q.el('reg-page-info').textContent;   // task 315: field value and "of N" (was the text "Page x of y" of reg-page-info)
+        const visible = Q => Q.el('reg-count').textContent + ', page ' + Q.el('reg-page-input').value + ' of ' + Q.el('reg-page-info').textContent.slice(1);   // task 319f: field value and "/N" (the spoken text keeps "of")
         const P = bootPage(files), log = spy(P);
         await tick(); log.length = 0;   // the start announces nothing
         const click = (Q, id, label) => Q.el(id).querySelectorAll('button').find(b => b.textContent === label).click();
@@ -584,7 +585,7 @@ async function suite(files, log) {
         check('announce: a filter click says count and page once, the text of the visible count and page ("N forms, page X of Y")', log.length === 1 && log[0] === visible(P) && /^\d+ forms?, page \d+ of \d+$/.test(log[0]), log.join(' | '));
         log.length = 0;
         P.R("regSetState('order', 4)"); P.R("regSetState('shape', 'square')"); await tick(); log.length = 0;
-        const pages = +/of (\d+)$/.exec(P.el('reg-page-info').textContent)[1];   // reg-page-info is now "of N"
+        const pages = +/\/(\d+)$/.exec(P.el('reg-page-info').textContent)[1];   // task 319f: reg-page-info is "/N"
         if (pages > 1) { P.el('reg-next').click(); await tick(); check('announce: a page change says count and page once ("page 2 of N")', log.length === 1 && log[0] === visible(P) && /, page 2 of /.test(log[0]), log.join(' | ')); }
         else check('announce: the net has more than one page (precondition)', false, 'pages=' + pages);
         log.length = 0;
@@ -649,36 +650,36 @@ async function suite(files, log) {
         const spy = Q => { const live = Q.el('reg-live'), log = []; let cur = ''; Object.defineProperty(live, 'textContent', { get() { return cur; }, set(v) { cur = String(v); if (cur) log.push(cur); } }); return log; };
         const Q = bootPage(files), log = spy(Q);
         Q.R('regSetNet("square", 4, 2)'); await tick(); log.length = 0;
-        const top = Q.el('reg-page-input'), bot = Q.el('reg-page-input-bottom'), vals = () => top.value + '/' + bot.value + ' ' + Q.el('reg-page-info').textContent + '/' + Q.el('reg-page-info-bottom').textContent;
-        const visible = () => Q.el('reg-count').textContent + ', page ' + top.value + ' ' + Q.el('reg-page-info').textContent;
-        check('315: the field shows 1, "of 3", max 3, in both pagers, not aria-disabled', vals() === '1/1 of 3/of 3' && top.getAttribute('max') === '3' && bot.getAttribute('max') === '3' && top.getAttribute('aria-disabled') !== 'true' && bot.getAttribute('aria-disabled') !== 'true', vals());
+        const top = Q.el('reg-page-input'), vals = () => top.value + ' ' + Q.el('reg-page-info').textContent;   // task 319f: ONE pager (the lower one is gone: the upper one stays in view, the control row is fixed)
+        const visible = () => Q.el('reg-count').textContent + ', page ' + top.value + ' of ' + Q.el('reg-page-info').textContent.slice(1);
+        check('315 / 319f: the field shows 1, "/3", max 3, named "Page 1 of 3", not aria-disabled', vals() === '1 /3' && top.getAttribute('max') === '3' && top.getAttribute('aria-label') === 'Page 1 of 3' && top.getAttribute('aria-disabled') !== 'true', vals());
         const jump = async (el, v, how) => { log.length = 0; el.value = v; if (how === 'enter') { el.fire('keydown', { key: 'Enter' }); el.fire('change'); } else el.fire('change'); await tick(); };
         top.focus(); await jump(top, '3', 'enter');
-        check('315: typing 3 and Enter jumps to page 3, both pagers in step, announced once (Enter and change together)', vals() === '3/3 of 3/of 3' && log.length === 1 && log[0] === visible() && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
+        check('315: typing 3 and Enter jumps to page 3, announced once (Enter and change together)', vals() === '3 /3' && log.length === 1 && log[0] === visible() && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
         check('315: the focus stays in the field after the jump (Enter)', Q.dom.document.activeElement === top, String(Q.dom.document.activeElement && Q.dom.document.activeElement.id));
         check('315: on the last page next is disabled, previous is not', Q.el('reg-next').getAttribute('aria-disabled') === 'true' && Q.el('reg-prev').getAttribute('aria-disabled') !== 'true');
-        bot.focus(); await jump(bot, '1');
-        check('315: leaving the bottom field (change) with 1 jumps back, both fields 1', vals() === '1/1 of 3/of 3' && log.length === 1 && Q.dom.document.activeElement === bot, vals() + ' | ' + log.join(' | '));
+        top.focus(); await jump(top, '1');
+        check('315: leaving the field (change) with 1 jumps back to page 1', vals() === '1 /3' && log.length === 1 && Q.dom.document.activeElement === top, vals() + ' | ' + log.join(' | '));
         await jump(top, '0');
-        check('315: 0 is held to page 1 (no change, no announcement)', vals() === '1/1 of 3/of 3' && log.length === 0, vals() + ' | ' + log.join(' | '));
+        check('315: 0 is held to page 1 (no change, no announcement)', vals() === '1 /3' && log.length === 0, vals() + ' | ' + log.join(' | '));
         await jump(top, '999');
-        check('315: 999 is held to the last page 3, announced once', vals() === '3/3 of 3/of 3' && log.length === 1 && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
+        check('315: 999 is held to the last page 3, announced once', vals() === '3 /3' && log.length === 1 && /, page 3 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
         await jump(top, 'abc');
-        check('315: "abc" goes back to the current page (3), nothing announced', vals() === '3/3 of 3/of 3' && log.length === 0, vals() + ' | ' + log.join(' | '));
+        check('315: "abc" goes back to the current page (3), nothing announced', vals() === '3 /3' && log.length === 0, vals() + ' | ' + log.join(' | '));
         await jump(top, '');
-        check('315: an empty field goes back to the current page (3), nothing announced', vals() === '3/3 of 3/of 3' && log.length === 0, vals() + ' | ' + log.join(' | '));
+        check('315: an empty field goes back to the current page (3), nothing announced', vals() === '3 /3' && log.length === 0, vals() + ' | ' + log.join(' | '));
         await jump(top, '2.7');
-        check('315: 2.7 is rounded DOWN to page 2, announced once', vals() === '2/2 of 3/of 3' && log.length === 1 && /, page 2 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
-        await jump(bot, '-4');
-        check('315: a negative number is held to page 1', vals() === '1/1 of 3/of 3', vals());
+        check('315: 2.7 is rounded DOWN to page 2, announced once', vals() === '2 /3' && log.length === 1 && /, page 2 of 3$/.test(log[0]), vals() + ' | ' + log.join(' | '));
+        await jump(top, '-4');
+        check('315: a negative number is held to page 1', vals() === '1 /3', vals());
         log.length = 0; Q.el('reg-next').click(); await tick();
-        check('315: Next still works and announces once; the fields follow (page 2)', vals() === '2/2 of 3/of 3' && log.length === 1 && log[0] === visible(), vals() + ' | ' + log.join(' | '));
+        check('315: Next still works and announces once; the fields follow (page 2)', vals() === '2 /3' && log.length === 1 && log[0] === visible(), vals() + ' | ' + log.join(' | '));
         Q.R('regSetNet("square", 2, 1)'); await tick();
-        const single = +/of (\d+)$/.exec(Q.el('reg-page-info').textContent)[1];
-        check('315: a net with one page: the field shows 1 "of 1" and is aria-disabled (task 319c: was disabled) in both pagers, the chevrons Previous and Next are aria-disabled', single === 1 && top.getAttribute('aria-disabled') === 'true' && bot.getAttribute('aria-disabled') === 'true' && top.value === '1' && Q.el('reg-prev').getAttribute('aria-disabled') === 'true' && Q.el('reg-next').getAttribute('aria-disabled') === 'true', vals());
+        const single = +/\/(\d+)$/.exec(Q.el('reg-page-info').textContent)[1];
+        check('315: a net with one page: the field shows 1 "/1" and is aria-disabled (task 319c: was disabled), the chevrons Previous and Next are aria-disabled', single === 1 && top.getAttribute('aria-disabled') === 'true' && top.value === '1' && Q.el('reg-prev').getAttribute('aria-disabled') === 'true' && Q.el('reg-next').getAttribute('aria-disabled') === 'true', vals());
         log.length = 0; top.fire('keydown', { key: 'Enter' }); await tick();
         check('315: Enter in a disabled single-page field does nothing (no announcement)', log.length === 0);
-        check('315: markup: both fields are number inputs with min 1, inputmode numeric, aria-label "Page"; the visible "Page x of y" text is gone', /<input type="number"[^>]*id="reg-page-input"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page"/.test(html) && /<input type="number"[^>]*id="reg-page-input-bottom"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page"/.test(html) && !/>Page \d/.test(html));
+        check('315 / 319f: markup: ONE number input with min 1, inputmode numeric, aria-label "Page 1 of 1" (kept current by the register); no lower pager; the visible "Page x of y" text is gone', /<input type="number"[^>]*id="reg-page-input"[^>]*min="1"[^>]*inputmode="numeric"[^>]*aria-label="Page 1 of 1"/.test(html) && !/reg-page-input-bottom|reg-pager-bottom/.test(html) && !/>Page \d/.test(html));
         const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
         check('315 / 319c: the page stepper is the studio .stepper; the four-digit width of the field is a class of style.css (4.4ch), the page has no width of its own for it (no .reg-page-input rule, no style attribute)', /class="stepper reg-pager" id="reg-pager"/.test(html) && /\.stepper input\[type="number"\]\.stepper-input-wide \{ width: 4\.4ch; \}/.test(css) && !/reg-page-input \{/.test(html) && !/id="reg-page-input[^>]*style=/.test(html));
     });
@@ -727,7 +728,7 @@ const SAB = [
     ['recently keeps 13', [['gallery-register.js', 'REG_RECENT_MAX = 12', 'REG_RECENT_MAX = 13']], /recently: at most 12/],
     ['recently stores the typed text', [['gallery-register.js', "regRecentAdd(r.form.file, r.form.display);\n    });", "regRecentAdd(String(raw), r.form.display);\n    });"]], /recently: only the file name|search: with \.png/],
     ['recently: no try/catch around the storage', [['gallery-register.js', "function regRecentSave() { try { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); } catch (e) { /* memory only */ } }", 'function regRecentSave() { localStorage.setItem(REG_RECENT_KEY, JSON.stringify({ v: 1, forms: _regRecent })); }']], /recently( without storage|: the page boots| \()/],
-    ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm); return; }", '']], /hash:/],
+    ['hash: a hash is not decoded', [['gallery-register.js', "try { h = decodeURIComponent(h); } catch (e) { regSetMessage(REG_MSG.notForm, null, true); return; }", '']], /hash:/],
     ['bar placed by the last selected tile only (not found on this page: top of the list)', [['gallery-register.js', "for (let i = _regSel.length - 1; i >= 0 && !tile; i--) tile = _regTileOf(_regSel[i].file);", "tile = _regSel.length ? _regTileOf(_regSel[_regSel.length - 1].file) : null;"]], /combine: back on the first page/],
     ['Combine allows 5', [['gallery-register.js', 'const REG_SEL_MAX = 4;', 'const REG_SEL_MAX = 5;']], /combine: a 5th tile/],
     ['Combine ignores the hand (h always +1)', [['gallery-register.js', "_regSel.push({ file: file, key: Object.assign({}, e.key), h: e.h });", "_regSel.push({ file: file, key: Object.assign({}, e.key), h: 1 });"]], /combine \(rotation only\)/],
@@ -743,7 +744,7 @@ const SAB = [
     ['no fallback when the clipboard refuses', [['gallery-register.js', "const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true;", "const ok = false;"]], /copy: the clipboard refuses|copy: no clipboard/],
     ['bar picture ids collide with the list', [['gallery-register.js', "form.kind === 'rotation', undefined, 'rb');", "form.kind === 'rotation', undefined);"]], /bar: the symbol ids/],
     ['selection survives a change of net', [['gallery-register.js', "if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }", "_regSelNet = regSelNetKey();"]], /selection: a change of net/],
-    ['a second aria-live area again', [['gallery.html', '<span id="reg-count"></span>', '<span id="reg-count" aria-live="polite"></span>']], /announce: exactly one aria-live/],
+    ['a second aria-live area again', [['gallery.html', '<span class="reg-count" id="reg-count"></span>', '<span class="reg-count" id="reg-count" aria-live="polite"></span>']], /announce: exactly one aria-live/],
     ['no message when the bar opens', [['gallery-register.js', "const opening = wasEmpty && _regSel.length;", "const opening = false;"]], /announce: opening the bar/],
     ['old hit mark colour back', [['gallery.html', 'box-shadow: inset 0 0 0 3px #b36b00;', 'box-shadow: inset 0 0 0 3px #f5a800;']], /contrast: the hit mark on its background/],
     ['the search also announces the count', [['gallery-register.js', "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);", "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null); regAnnounceCount();"]], /announce: a search says exactly/],
