@@ -1,6 +1,6 @@
 // tools/gallery/test-register-layout.js - task 319f: what only a real browser can show about the fixed block of the register (header + control row), its axis, the messages and the page jump.
 //   node tools/gallery/test-register-layout.js
-// (a) the left axis: the title box, the first control, the first tile and the family heading start at the same x (24 px, 16 px on the phone), 1280 / 768 / 375, +-0.5 px
+// (a) the left axis: the title box, the first control, the first tile and the family mark start at the same x (24 px, 16 px on the phone), 1280 / 768 / 375, +-0.5 px
 // (b) the control row: ONE line at desktop widths, wrapped BY GROUP (never inside a group) at 768 and 375; the tab order is title, search, net, filters, page, tiles
 // (c) the fixed block stays on top while scrolling (phone: the header and the page bar, at most a quarter of the window); a focused tile is never behind it; a page change brings the start of the
 //     list back under the block, after the release of a held chevron only
@@ -66,7 +66,7 @@ async function main() {
             for (const [w, h, axis] of [[1280, 800, 24], [768, 1024, 24], [375, 667, 16]]) {
                 await load(w, h); await ev('localStorage.clear()'); await load(w, h);
                 const x = await ev(`(() => { const L = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().left : null; };
-                    return { title: L('#reg-title'), btn: L('#reg-row-shape button'), tile: L('.reg-tile'), head: L('.reg-family-head'), note: L('.reg-note'), view: L('.reg-view') }; })()`);
+                    return { title: L('#reg-title'), btn: L('#reg-row-shape button'), tile: L('.reg-tile'), head: L('.reg-mark'), note: L('.reg-note'), view: L('.reg-view') }; })()`);
                 R['axis' + w] = [x.title, x.btn, x.tile, x.head, x.note].every(v => near(v, axis, 0.5));
                 check(`(a) axis at ${w} px: the title box, the first control, the first tile, the family heading and the note start at x = ${axis} (+-0.5)`, R['axis' + w], JSON.stringify(x));
             }

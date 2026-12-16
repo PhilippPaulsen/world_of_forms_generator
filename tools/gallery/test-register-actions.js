@@ -279,11 +279,11 @@ async function suite(files, log) {
         const P = bootPage(files, {});
         check('size: no storage entry at the start, medium, data-size m, the stepper display shows M (Medium)', !P.storage.mem.has(KEY) && P.R('regState.size') === 'm' && P.el('register-view').getAttribute('data-size') === 'm' && P.R('_regSizeRefs').display.textContent === 'M' && P.R('_regSizeRefs').display.getAttribute('aria-valuetext') === 'Medium', P.R('regState.size'));
         P.el('reg-next').click();
-        const before = P.R('_regAnchor'), idsBefore = () => P.el('reg-list').querySelectorAll('section.reg-family').map(x => x.getAttribute('aria-labelledby'));
+        const before = P.R('_regAnchor'), idsBefore = () => P.el('reg-list').querySelectorAll('div.reg-family').map(x => x.getAttribute('aria-label'));
         btn(P, 'l').click();
         check('size: a click writes exactly { "v": 1, "size": "l" } under wof-register-size and nothing else', P.storage.mem.get(KEY) === '{"v":1,"size":"l"}' && [...P.storage.mem.keys()].filter(k => k !== 'wof-register-recent').join() === KEY, [...P.storage.mem.entries()].join(' | '));
         check('size: large = data-size l, at most 35 tiles on a desktop page (before 48)', P.el('register-view').getAttribute('data-size') === 'l' && P.tiles().length <= 35 && P.tiles().length > 0, P.tiles().length);
-        check('size: the page keeps the family it showed first (the anchor)', before && idsBefore().indexOf('reg-fam-' + before.z1 + '-' + before.z2) >= 0, JSON.stringify(before) + ' in ' + idsBefore().join());
+        check('size: the page keeps the family it showed first (the anchor)', before && idsBefore().some(l => l.indexOf('Family ' + P.R('lkFamilyName(' + before.z1 + ',' + before.z2 + ')') + ',') === 0), JSON.stringify(before) + ' in ' + idsBefore().join());
         btn(P, 's').click();
         check('size: small: at most 63 tiles, written as s', P.storage.mem.get(KEY) === '{"v":1,"size":"s"}' && P.tiles().length <= 63 && P.R('regPageSize()') === 63, P.tiles().length);
         check('size: nothing is sent: the page never calls fetch for it (no network use in the size code)', !/fetch|XMLHttpRequest|sendBeacon/.test(P.R('[regSizeLoad, regSizeSave].map(String).join()')));
@@ -386,8 +386,8 @@ async function suite(files, log) {
         check('bar: its picture is the picture of the tile (same drawing)', stripId(bar.querySelector('div.reg-bar-tile').innerHTML) === stripId(t0.innerHTML.replace(/<span.*$/, '')), '');
         check('bar: the symbol ids of the bar do not collide with those of the list', !/id="rm/.test(bar.querySelector('div.reg-bar-tile').innerHTML) && /id="rb/.test(bar.querySelector('div.reg-bar-tile').innerHTML));
         check('recently: opening the bar records the form', P.R('_regRecent[0]') === file);
-        // the bar sits in the grid of the tile: inside the row container, after the row of the tile, over the full width (CSS grid-column 1 / -1)
-        check('bar: it sits in the tile container of the tile (a grid item, not outside the list) and the CSS spans the whole row', bar.parent === t0.parent && /\.reg-bar \{ grid-column: 1 \/ -1;/.test(html));
+        // task 319g: the bar sits in the DOM right behind the cell of the tile (in its family group, a grid item), over the full width (CSS grid-column 1 / -1)
+        check('bar: it sits in the tile container of the tile (a grid item, not outside the list) and the CSS spans the whole row', bar.parent === t0.parent.parent && bar.parent.children.indexOf(bar) === bar.parent.children.indexOf(t0.parent) + 1 && /\.reg-bar \{ grid-column: 1 \/ -1;/.test(html));
         // a second tile joins the selection (Combine)
         const t5 = P.tiles()[5]; t5.click();
         check('selection: a second tile joins the first; still one bar, now "2 orbits"', t0.getAttribute('aria-pressed') === 'true' && t5.getAttribute('aria-pressed') === 'true' && P.el('reg-list').querySelectorAll('div.reg-bar').length === 1 && P.el('reg-list').querySelector('div.reg-bar-count').textContent === '2 orbits');
@@ -479,10 +479,10 @@ async function suite(files, log) {
         const pressedHere = P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true').length;
         check('combine: the selection stays over a change of page; the bar stays (above the list when no selected tile is on the page)', P.R('_regSel.length') === 3 && pressedHere === 0 && !!barOf() && barOf().parent === P.el('reg-list'));
         P.tiles()[0].click();
-        check('combine: a tile of the next page joins (4 orbits) and the name reads back', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 4 && barOf().parent === P.tiles()[0].parent);
+        check('combine: a tile of the next page joins (4 orbits) and the name reads back', sig(barOf().querySelector('code.reg-bar-file').textContent).n === 4 && barOf().parent === P.tiles()[0].parent.parent);
         P.R('regGoPage(-1)');
         const pr = P.tiles().filter(b => b.getAttribute('aria-pressed') === 'true');
-        check('combine: back on the first page (the last selected tile is on the other page) the bar sits in the row of the last selected tile that IS on this page', pr.length === 3 && !!barOf() && barOf().parent !== P.el('reg-list') && barOf().parent === pr[pr.length - 1].parent);
+        check('combine: back on the first page (the last selected tile is on the other page) the bar sits in the row of the last selected tile that IS on this page', pr.length === 3 && !!barOf() && barOf().parent !== P.el('reg-list') && barOf().parent === pr[pr.length - 1].parent.parent);
         // the rotation view: mixed hands are allowed and name uniquely
         P.R("regSetState('group', 'rotation')");
         P.R(`regSetNet('square', 4, 2)`); P.R("regSetState('group', 'rotation')");
@@ -622,20 +622,20 @@ async function suite(files, log) {
         const Q = bootPage(files), log = spy(Q), tl = Q.tiles(), barOf = () => Q.el('reg-list').querySelector('div.reg-bar'), noteOf = () => barOf() && barOf().querySelector('p.reg-bar-note');
         Q.R("regSetMessage('earlier text')"); await tick();
         [0, 3, 8, 12].forEach(i => tl[i].click()); await tick();
-        check('315: the bar has a note line, hidden while nothing is refused', !!noteOf() && noteOf().hidden === true && noteOf().textContent === '');
+        check('315 / 319g: the bar has a note line (a fixed place), empty and aria-hidden while nothing is refused', !!noteOf() && noteOf().getAttribute('aria-hidden') === 'true' && noteOf().textContent === '');
         Q.R("globalThis.__sm = 0; (function () { const o = regSetMessage; regSetMessage = function () { __sm++; return o.apply(this, arguments); }; })()");
         const siv = [], oldSiv = El.prototype.scrollIntoView; El.prototype.scrollIntoView = function (o) { siv.push(this.className + ':' + JSON.stringify(o)); };
         log.length = 0; tl[15].click(); await tick(); El.prototype.scrollIntoView = oldSiv;
-        check('315: a 5th tile: the text "At most 4 orbits" is visible in the bar note', !!noteOf() && noteOf().hidden === false && noteOf().textContent === 'At most 4 orbits', noteOf() && noteOf().textContent);
+        check('315: a 5th tile: the text "At most 4 orbits" is visible in the bar note', !!noteOf() && noteOf().getAttribute('aria-hidden') === null && noteOf().textContent === 'At most 4 orbits', noteOf() && noteOf().textContent);
         check('315: the note is scrolled into view (block nearest) when it is shown', siv.length === 1 && siv[0] === 'reg-bar-note:{"block":"nearest"}', siv.join(' | '));
         check('315: a 5th tile is announced exactly once (#reg-live), regSetMessage is not called, the message line above keeps its earlier text', log.length === 1 && log[0] === 'At most 4 orbits' && Q.R('__sm') === 0 && Q.msg() === 'earlier text', log.join(' | ') + ' sm=' + Q.R('__sm') + ' msg=' + Q.msg());
         check('315: the selection is unchanged (4, the 5th tile not pressed)', Q.R('_regSel.length') === 4 && tl[15].getAttribute('aria-pressed') === 'false');
         tl[3].click(); await tick();
-        check('315: the note is gone at the next action (deselect)', !noteOf() || (noteOf().hidden === true && noteOf().textContent === ''));
+        check('315: the note is gone at the next action (deselect)', !noteOf() || (noteOf().getAttribute('aria-hidden') === 'true' && noteOf().textContent === ''));
         tl[3].click(); tl[15].click(); await tick();
-        check('315: refused again (4 selected, 5th refused): the note shows again', noteOf() && noteOf().hidden === false);
+        check('315: refused again (4 selected, 5th refused): the note shows again', noteOf() && noteOf().getAttribute('aria-hidden') === null);
         Q.R('regSetState("group", "rotation")'); Q.R('regSetState("group", "main")');
-        check('315: the note is gone after a filter / page change (the bar is built anew)', !noteOf() || noteOf().hidden === true);
+        check('315: the note is gone after a filter / page change (the bar is built anew)', !noteOf() || noteOf().getAttribute('aria-hidden') === 'true');
         const Q2 = bootPage(files), t2 = Q2.tiles(), bar2 = () => Q2.el('reg-list').querySelector('div.reg-bar');
         [0, 3, 8, 12].forEach(i => t2[i].click()); t2[15].click();
         bar2().querySelectorAll('button').find(b => b.textContent === 'Close').click();
@@ -643,7 +643,7 @@ async function suite(files, log) {
         const Q3 = bootPage(files), t3 = Q3.tiles();
         [0, 3, 8, 12].forEach(i => t3[i].click()); t3[15].click(); Q3.R('regGoPage(0)');
         const n3 = Q3.el('reg-list').querySelector('div.reg-bar') && Q3.el('reg-list').querySelector('div.reg-bar').querySelector('p.reg-bar-note');
-        check('315: a page change (regGoPage) removes the note', !n3 || n3.hidden === true);
+        check('315: a page change (regGoPage) removes the note', !n3 || n3.getAttribute('aria-hidden') === 'true');
     });
     await T('t315-pager', async () => {
         const tick = () => new Promise(r => setTimeout(r, 5));
@@ -748,7 +748,7 @@ const SAB = [
     ['no message when the bar opens', [['gallery-register.js', "const opening = wasEmpty && _regSel.length;", "const opening = false;"]], /announce: opening the bar/],
     ['old hit mark colour back', [['gallery.html', 'box-shadow: inset 0 0 0 3px #b36b00;', 'box-shadow: inset 0 0 0 3px #f5a800;']], /contrast: the hit mark on its background/],
     ['the search also announces the count', [['gallery-register.js', "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);", "r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null); regAnnounceCount();"]], /announce: a search says exactly/],
-    ['315: the bar note text removed', [['gallery-register.js', "note.textContent = text; note.hidden = false;", "note.hidden = false;"]], /315: a 5th tile: the text/],
+    ['315: the bar note text removed', [['gallery-register.js', "note.textContent = text; note.removeAttribute('aria-hidden');", "note.removeAttribute('aria-hidden');"]], /315: a 5th tile: the text/],
     ['315: the 5th tile goes to the message line again (double announcement)', [['gallery-register.js', "{ regBarNote('At most ' + REG_SEL_MAX + ' orbits'); return; }", "{ regBarNote('At most ' + REG_SEL_MAX + ' orbits'); regSetMessage('At most ' + REG_SEL_MAX + ' orbits'); return; }"]], /315: a 5th tile is announced exactly once/],
     ['315: the note is not scrolled into view', [['gallery-register.js', "if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });", '']], /315: the note is scrolled into view/],
     ['315: link without target=_blank', [['gallery-register.js', "a.setAttribute('target', '_blank'); ", ""]], /studio: a main-group form has the link/],

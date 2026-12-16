@@ -62,6 +62,7 @@ const fa = scanHtml(HTML), fj = scanJs(JS);
 check('A1 gallery.html: the register block, the body and h1 rules and the style attributes hold no fixed font, size, weight, line height, colour or border colour (only #b36b00)', fa.length === 0, fa.slice(0, 4).join(' | '));
 check('A2 gallery-register.js: no style assignment with a fixed font or colour', fj.length === 0, fj.slice(0, 4).join(' | '));
 check('A3 the hit mark #b36b00 is the one fixed colour of the block', /\.reg-tile\.reg-hit \{ box-shadow: inset 0 0 0 3px #b36b00;/.test(HTML) && (HTML.match(/\/\* 319b-register-begin \*\/[\s\S]*?\/\* 319b-register-end \*\//) || [''])[0].match(/#[0-9a-f]{3,8}\b/gi).every(h => h.toLowerCase() === ALLOWED_COLOUR));
+check('A4 (319g) the family mark and the mirror icon use tokens only: .reg-mark has --size-secondary, --color-secondary, --lh-caption; .reg-mirror has --color-bg and --color-text', /\.reg-mark \{[^}]*font-size: var\(--size-secondary\)[^}]*line-height: var\(--lh-caption\)[^}]*color: var\(--color-secondary\)/.test(HTML) && /\.reg-mirror \{[^}]*background: var\(--color-bg\)[^}]*color: var\(--color-text\)/.test(HTML));
 // the scan proves itself on mutated copies: each kind of fixed value must be found, the allowed colour must not
 const mutate = (text, from, to) => { if (!text.includes(from)) throw new Error('sabotage anchor missing: ' + from); return text.replace(from, to); };
 const SAB = [
@@ -73,6 +74,9 @@ const SAB = [
     ['a fixed colour in the suggestion list border (319c)', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-text); border-radius: var(--radius); }\n    .reg-suggest[hidden]', 'border: 1px solid #333; border-radius: var(--radius); }\n    .reg-suggest[hidden]'))],
     ['a fixed colour on the filter row (319c)', () => scanHtml(mutate(HTML, '<div id="reg-filters" class="reg-ctl"', '<div style="background: #eee" id="reg-filters" class="reg-ctl"'))],
     ['a fixed line height in .reg-note (319c)', () => scanHtml(mutate(HTML, 'line-height: var(--lh-caption); color: var(--color-secondary); margin: 0; }', 'line-height: 15px; color: var(--color-secondary); margin: 0; }'))],
+    ['a fixed font size in the family mark (319g)', () => scanHtml(mutate(HTML, 'padding-bottom: 2px; font-weight: var(--weight-regular); font-size: var(--size-secondary);', 'padding-bottom: 2px; font-weight: var(--weight-regular); font-size: 12px;'))],
+    ['a fixed colour in the family mark (319g)', () => scanHtml(mutate(HTML, 'color: var(--color-secondary); }\n    /* without subgrid', 'color: #757575; }\n    /* without subgrid'))],
+    ['a fixed colour on the mirror icon (319g)', () => scanHtml(mutate(HTML, 'background: var(--color-bg); border-radius: 3px; color: var(--color-text); pointer-events: none; }', 'background: #fff; border-radius: 3px; color: var(--color-text); pointer-events: none; }'))],
     ['a fixed font family on body', () => scanHtml(mutate(HTML, '    body {\n      margin: 0;', '    body {\n      font-family: Arial, sans-serif;\n      margin: 0;'))],
     ['a fixed colour in .reg-note', () => scanHtml(mutate(HTML, '.reg-note { font-size', '.reg-note { color: #333; font-size'))],
     ['a fixed border colour in .reg-tile', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-border-ui); border-radius: 4px; cursor: pointer; font: inherit; }', 'border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font: inherit; }'))],
@@ -178,10 +182,17 @@ async function partB() {
         const msg = await grab('#reg-search-msg'), fld = await grab('#reg-search-input');
         cmp('search message field: white, black 1 px border, radius of the studio buttons', msg, S.shapeOff, ['backgroundColor', 'borderTopWidth', 'borderRadius']);
         check('B search message field: visible, below the search field (top >= bottom of the field), error edge is --danger', !!msg && !!fld && msg.display !== 'none' && msg.y >= fld.y + parseFloat(fld.height) - 0.5 && msg.borderLeftColor === await ev(`(() => { const x = document.createElement('i'); x.style.color = 'var(--danger)'; document.body.appendChild(x); const c = getComputedStyle(x).color; x.remove(); return c; })()`), msg && fld && msg.y + ' / ' + (fld.y + parseFloat(fld.height)));
+        // task 319g: the family mark is the caption (12 px, Book, secondary grey, line 15 px) and the mirror icon is the studio's symMirror in the text colour
+        { const mark = await grab('.reg-mark'); cmp('family mark (.reg-mark) is the caption like the count: 12 px, Book, secondary grey', mark, R3.count, ['fontFamily', 'fontSize', 'fontWeight', 'color']);
+          check('B family mark: line height 15 px (--lh-caption), not bold', !!mark && mark.lineHeight === '15px' && R3.count.fontWeight === mark.fontWeight, mark && mark.lineHeight); }
+        await ev(`regSetState('group', 'rotation'); regSetNet('hex', 9, 2)`); await sleep(800);
+        { const mi = await ev(`(() => { const e = document.querySelector('.reg-mirror'), s = e && e.querySelector('svg'); if (!s) return null; const c = getComputedStyle(e), r = s.getBoundingClientRect(); return { color: c.color, bg: c.backgroundColor, w: r.width, h: r.height, stroke: getComputedStyle(s.querySelector('path')).stroke }; })()`);
+          check('B mirror icon (.reg-mirror): the symMirror of the studio, 18 px, black on white, stroke in the text colour', !!mi && mi.w === 18 && mi.h === 18 && mi.color === 'rgb(0, 0, 0)' && mi.bg === 'rgb(255, 255, 255)' && mi.stroke === 'rgb(0, 0, 0)', JSON.stringify(mi)); }
+        await ev(`regSetState('group', 'main'); regSetNet('square', 4, 1)`); await sleep(500);
         // tablet: "large" shows three columns
         await ev(`localStorage.setItem('wof-register-size', JSON.stringify({ v: 1, size: 'l' }))`);
         await send('Emulation.setDeviceMetricsOverride', { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false }); await load('gallery.html');
-        const cols = await ev(`getComputedStyle(document.querySelector('.reg-tiles')).gridTemplateColumns.trim().split(/\\s+/).length`);
+        const cols = await ev(`getComputedStyle(document.querySelector('.reg-list')).gridTemplateColumns.trim().split(/\\s+/).length`);
         check('B tablet (768 px), tile size large: three columns (was four)', cols === 3, String(cols));
         await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
         await done(); return true;
@@ -192,5 +203,12 @@ async function partB() {
     console.log(`\n${checks - failures}/${checks} checks passed`);
     if (failures) { console.log('FAIL'); process.exit(1); }
     if (!ran) { console.log('part B SKIPPED: not a green result'); process.exit(3); }
+    if (!process.env.REG_HTML) {   // B-sabotage (319g): a copy whose mark has the wrong size (a token, so part A stays green) must turn part B red
+        const cp = require('child_process'), tmp = path.join(require('os').tmpdir(), 'reg-typo-sab-' + process.pid + '.html');
+        fs.writeFileSync(tmp, mutate(HTML, 'padding-bottom: 2px; font-weight: var(--weight-regular); font-size: var(--size-secondary);', 'padding-bottom: 2px; font-weight: var(--weight-regular); font-size: var(--size-base);'));
+        const r = cp.spawnSync(process.execPath, [__filename], { env: Object.assign({}, process.env, { REG_HTML: tmp }), encoding: 'utf8', timeout: 120000 }); fs.unlinkSync(tmp);
+        const red = r.status === 1 && /FAIL\s+B family mark/.test(r.stdout);
+        console.log((red ? 'PASS' : 'FAIL') + '  B-sabotage: a mark of 16 px (a token, part A green) turns part B red'); if (!red) process.exit(1);
+    }
     console.log('PASS');
 })();

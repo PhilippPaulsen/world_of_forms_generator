@@ -168,9 +168,8 @@ function suite(files, log) {
         d.getElementById('reg-mirror-toggle').click();
         check('4q2 rotation only, mirror-equal: 44 forms', count() === '44 forms', count());
         d.getElementById('reg-mirror-toggle').click();
-        const bays = []; d.getElementById('reg-list').walk(n => { if (n.className === 'reg-bay') bays.push(n); });
-        const fams = d.getElementById('reg-list').children.length;
-        check('rotation view: two bays per family (rotational | mirror form)', fams > 0 && bays.length === 2 * fams, bays.length + '/' + fams);
+        const mirrors = [], groups = []; d.getElementById('reg-list').walk(n => { if (/(^| )reg-tile-mirror( |$)/.test(n.className || '')) mirrors.push(n); if (n.className === 'reg-family') groups.push(n); });
+        check('rotation view (319g): no bays any more, the groups run on in one grid; the mirror forms are tiles marked reg-tile-mirror ("mirror form" in the name), behind their rotation form', groups.length > 0 && mirrors.length > 0 && mirrors.every(n => /, mirror form$/.test(n.getAttribute('aria-label'))), mirrors.length + ' mirror tiles in ' + groups.length + ' groups');
         const shown = []; d.getElementById('reg-list').walk(n => { if (n.className === 'reg-tile') shown.push(n); });
         check('rotation tiles read their pairs with sigParseFile: one call per shown tile', shown.length > 0 && shown.length <= 48 && (function () { const got = new Set(P.R('__spy.args').slice(parse0)), want = new Set(shown.map(n => n.getAttribute('data-file'))); return [...want].every(f => got.has(f)); })(), shown.length + ' tiles');
         mir().click();
@@ -187,7 +186,7 @@ function suite(files, log) {
             const s0 = st(); setSize(2); const s1 = st(), a1 = P.dom.document.getElementById('register-view').getAttribute('data-size'); setSize(1);
             check('size stepper: M / Medium at the start, L / Large after the step (data-size l), M again', s0 === 'M/Medium/1' && s1 === 'L/Large/2' && a1 === 'l' && st() === 'M/Medium/1', s0 + ' ' + s1 + ' ' + a1);
         }
-        check('the register view carries data-size m at the start, and CSS rules for s and l in all three width ranges (no overflow rule needed: the grid columns are minmax)', P.dom.document.getElementById('register-view').getAttribute('data-size') === 'm' && (html.match(/#register-view\[data-size="[sl]"\] \.reg-tiles/g) || []).length === 6, (html.match(/#register-view\[data-size="[sl]"\] \.reg-tiles/g) || []).length);
+        check('the register view carries data-size m at the start, and CSS rules for s and l in all three width ranges (no overflow rule needed: the grid columns are minmax)', P.dom.document.getElementById('register-view').getAttribute('data-size') === 'm' && (html.match(/#register-view\[data-size="[sl]"\] \.reg-list/g) || []).length === 6, (html.match(/#register-view\[data-size="[sl]"\] \.reg-list/g) || []).length);
         const specs = P.R('regNetSpecs()');
         let worst = 0, whole = true, gaps = false;
         for (const s of specs) for (const g of ['main', 'rotation']) for (const size of [48, 36, 24]) {
@@ -293,7 +292,7 @@ const SAB = [
     ['tile vector: the square takes c2 instead of c3 for v2', 'gallery-register.js', 'v2 = { x: oc[3].x - oc[0].x, y: oc[3].y - oc[0].y };\n        for (let i = -1', 'v2 = { x: oc[2].x - oc[0].x, y: oc[2].y - oc[0].y };\n        for (let i = -1', /vectors \(square\)/],
     ['triangle rows not centred (start without the row shift)', 'gallery-register.js', '(3 - rowLen[j]) / 2 - j / 2', '(3 - rowLen[j]) / 2', /tile shape \(triangle\)/],
     ['aria-pressed not written', 'gallery-register.js', "    btn.setAttribute('aria-pressed', on ? 'true' : 'false');\n", '\n', /4q2 main group, mirror-equal|length short|rotation only: 206/],
-    ['tile without aria-label', 'gallery-register.js', "b.setAttribute('aria-label', entry.display);", "", /aria-label/],
+    ['tile without aria-label', 'gallery-register.js', "b.setAttribute('aria-label', mirror ? entry.display + ', mirror form' : entry.display);", "", /aria-label/],
     ['mesh edge on at the start', 'gallery-register.js', 'lengths: [], page: 0, mesh: false, size', 'lengths: [], page: 0, mesh: true, size', /start state|start: aria-pressed/],
     ['eager: all 36 nets built at the start', 'gallery-register.js', 'regRender();   // the start net only', 'regNetSpecs().forEach(s => regFamilies(s)); regRender();   // the start net only', /lazy start/],
     ['starter: gallery.js does not call initRegister', 'gallery.js', "  initRegister();\n", "", /starter/],

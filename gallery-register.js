@@ -174,6 +174,8 @@ const REG_SIZE_KEY = 'wof-register-size', REG_SIZE_RAW_MAX = 64;   // localStora
 const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false, size: 'm' };   // start net 4q1; the mesh edge is OFF at the start (it is drawn only while on)
 const _REG_NETS = new Map();          // net key -> { spec, grid (buildGrid result), table }
 let _regTileSeq = 0;                  // unique ids of the <symbol>s of one page
+// task 319g: the family mark stands above the first tile in a narrow track of its own (subgrid) or, without subgrid, as a chip in the tile; the CSS follows the class reg-nosub of the list only (tests force it)
+let _regNoSub = !(typeof CSS === 'object' && CSS && typeof CSS.supports === 'function' && CSS.supports('grid-template-rows', 'subgrid'));
 let _regAnchor = null;                // { z1, z2 } of the first family of the shown page (kept when the page size changes)
 
 function regNetSpec(shape, order, lage) { return { shape: shape, ordnung: order, lage: lage === 2 ? 2 : 1 }; }
@@ -677,23 +679,31 @@ function _regSyncControls() {
 
 function _regTileButton(net, entry, rotation) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'reg-tile';
-    b.setAttribute('aria-label', entry.display);
+    const mirror = !!rotation && entry.h < 0;   // task 319g: the mirror form of a rotation form (h < 0)
+    b.type = 'button'; b.className = 'reg-tile' + (mirror ? ' reg-tile-mirror' : '');
+    b.setAttribute('aria-label', mirror ? entry.display + ', mirror form' : entry.display);
     b.setAttribute('data-file', entry.file);
     b.setAttribute('aria-pressed', 'false');
-    b.innerHTML = regTileSVG(net, entry, rotation) + '<span class="reg-name">' + entry.display + '</span>';
+    b.innerHTML = regTileSVG(net, entry, rotation) + (mirror ? '<span class="reg-mirror" aria-hidden="true">' + _regIcon('symMirror') + '</span>' : '') + '<span class="reg-name">' + entry.display + '</span>';
     b.addEventListener('click', () => regSelToggle(entry.file));
     return b;
 }
-function _regBay(title, entries, net, rotation) {
-    const bay = document.createElement('div');
-    bay.className = 'reg-bay';
-    if (title) { const h = document.createElement('div'); h.className = 'reg-bay-title'; h.textContent = title; bay.appendChild(h); }
-    const tiles = document.createElement('div');
-    tiles.className = 'reg-tiles';
-    for (const e of entries) tiles.appendChild(_regTileButton(net, e, rotation));
-    bay.appendChild(tiles);
-    return bay;
+// task 319g: a tile stands in a cell (.reg-cell); the first tile of a family carries the family mark ("75.54 (4)", visible only, aria-hidden: the group has the name) in the same cell, above the tile
+// (subgrid: its own narrow track) or as a chip in the tile (class reg-nosub, no subgrid). A mirror form carries the mirror icon and the word "mirror form" in its name.
+function _regCell(net, entry, rotation, mark) {
+    const cell = document.createElement('div');
+    cell.className = 'reg-cell';
+    if (mark) { const m = document.createElement('span'); m.className = 'reg-mark'; m.setAttribute('aria-hidden', 'true'); m.textContent = mark; cell.appendChild(m); }
+    cell.appendChild(_regTileButton(net, entry, rotation));
+    return cell;
+}
+// the order of a rotation family: every mirror form right behind its rotation form, a mirror form without its rotation form (a filter, a page edge) at the end. The pair is the one of
+// _regBuildSteps: the same orbit key, h = +1 and h = -1 (entry.partner is not carried by the page of the worker)
+function _regRotationOrder(f) {
+    const kk = e => JSON.stringify(e.key), mirror = new Map(f.spiegel.map(e => [kk(e), e])), out = [], placed = new Set();
+    for (const d of f.dreh) { out.push(d); const m = d.h > 0 ? mirror.get(kk(d)) : null; if (m && !placed.has(m.file)) { placed.add(m.file); out.push(m); } }
+    for (const m of f.spiegel) if (!placed.has(m.file)) out.push(m);
+    return out;
 }
 
 // ---- task 319d: the backend. The view asks for plain data (regViewPage, regFindPlain, regSelPlain); a web worker (gallery-register-worker.js, the same functions) answers, so no
@@ -868,20 +878,15 @@ function _regDraw(v, id, opts, t0) {
     const rotation = v.group === 'rotation';
     for (const f of v.families) {
         for (const e of (f.main || f.dreh.concat(f.spiegel))) _regPageEntries.set(e.file, e);
-        const sec = document.createElement('section');
+        const n = regFamilySize(f), name = lkFamilyName(f.z1, f.z2);
+        const sec = document.createElement('div');   // task 319g: a group without a box of its own (display: contents), its tiles run on in the one grid of the list
         sec.className = 'reg-family';
-        sec.setAttribute('role', 'group'); sec.setAttribute('aria-labelledby', 'reg-fam-' + f.z1 + '-' + f.z2);   // task 319c: a group named by its heading
-        const h = document.createElement('h3');
-        h.id = 'reg-fam-' + f.z1 + '-' + f.z2; h.className = 'reg-family-head'; h.textContent = regFamilyLabel(f) + ' · ' + regFamilySize(f) + (regFamilySize(f) === 1 ? ' form' : ' forms');
-        sec.appendChild(h);
-        const body = document.createElement('div');
-        body.className = rotation ? 'reg-bays reg-bays-2' : 'reg-bays';
-        if (rotation) { body.appendChild(_regBay('Rotational form', f.dreh, net, true)); body.appendChild(_regBay('Mirror form', f.spiegel, net, true)); }
-        else body.appendChild(_regBay('', f.main, net, false));
-        sec.appendChild(body);
+        sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', regFamilyLabel(f) + ', ' + n + (n === 1 ? ' form' : ' forms'));   // the name carries the visible mark (label in name)
+        const mark = name + ' (' + n + ')', es = rotation ? _regRotationOrder(f) : f.main;
+        es.forEach((e, i) => sec.appendChild(_regCell(net, e, rotation, i === 0 ? mark : '')));
         list.appendChild(sec);
     }
-    list.className = 'reg-list';
+    list.className = 'reg-list' + (_regNoSub ? ' reg-nosub' : '');
     _regShown = v;
     const host = _regEl('register-view');
     if (host) host.setAttribute('data-size', regState.size);
@@ -1217,7 +1222,7 @@ function regShareLink(form) {
 function regBarNote(text) {
     const list = _regEl('reg-list'), bar = list && list.querySelector ? list.querySelector('div.reg-bar') : null, note = bar && bar.querySelector ? bar.querySelector('p.reg-bar-note') : null;
     if (!note) { regConfirm(text); return; }
-    note.textContent = text; note.hidden = false;
+    note.textContent = text; note.removeAttribute('aria-hidden');
     if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });   // the bar can lie above or below the tile that was clicked: scroll only if the note is out of view
     regAnnounce(text);
 }
@@ -1246,39 +1251,56 @@ function regBuildBar(form) {
     acts.appendChild(_regBarButton('Copy name', () => { regRecentAdd(form.file, form.display); regCopy(form.file, 'name'); }));
     acts.appendChild(_regBarButton('Copy link', () => { regRecentAdd(form.file, form.display); regCopy(regShareLink(form), 'link'); }));
     acts.appendChild(_regBarButton('Close', () => regSelClear(true)));
-    const note = document.createElement('p'); note.className = 'reg-bar-note'; note.hidden = true;
+    const note = document.createElement('p'); note.className = 'reg-bar-note'; note.setAttribute('aria-hidden', 'true');   // task 319g: always there (a fixed place, no jumping height); aria-hidden until it has a text (said through #reg-live)
     bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts); bar.appendChild(note);
     const cf = document.createElement('input'); cf.id = 'reg-bar-copy'; cf.className = 'reg-input reg-bar-copy'; cf.setAttribute('readonly', ''); cf.setAttribute('aria-label', 'Name to copy'); cf.hidden = true;
     bar.appendChild(cf);
     return bar;
 }
-// the bar sits in the grid of the last selected tile, right after the end of its row (the whole width)
+// task 319g: the bar stands in the DOM right behind the cell of the last selected tile (Tab goes from the tile to the bar); in the grid it fills a whole row (grid-column: 1 / -1) and, with
+// grid-auto-flow: dense, the rest of the row of that tile fills up above it. The tile that was operated stays where it is: the scroll position is corrected by the shift of that tile (_regKeepTile)
 function _regPlaceBar(bar) {
     const list = _regEl('reg-list');
     let tile = null;   // the last selected tile that is on this page (a selection can reach over pages)
     for (let i = _regSel.length - 1; i >= 0 && !tile; i--) tile = _regTileOf(_regSel[i].file);
-    if (!tile || !tile.parentNode) { list.insertBefore(bar, list.firstChild || null); return; }
-    const row = tile.parentNode, kids = Array.from(row.children).filter(c => c !== bar), ix = kids.indexOf(tile);
-    let cols = kids.length;
-    try { const t = getComputedStyle(row).gridTemplateColumns; if (t && t !== 'none') cols = Math.max(1, t.split(/\s+/).length); } catch (e) { /* no layout: the bar goes to the end of the bay */ }
-    const end = Math.min(kids.length - 1, (Math.floor(ix / cols) + 1) * cols - 1);
-    row.insertBefore(bar, kids[end + 1] || null);
+    const cell = tile && tile.parentNode;
+    if (!cell || !cell.parentNode) { list.insertBefore(bar, list.firstChild || null); return; }
+    cell.parentNode.insertBefore(bar, cell.nextSibling || null);
+}
+// the tile the page keeps still: the one last operated (or the last selected one)
+function _regAnchorTile() {
+    const t = _regLastTile ? _regTileOf(_regLastTile) : null;
+    if (t) return t;
+    for (let i = _regSel.length - 1; i >= 0; i--) { const x = _regTileOf(_regSel[i].file); if (x) return x; }
+    return null;
+}
+// runs fn (which removes / inserts the bar) and corrects the scroll position by the shift of the anchor tile: only the DIFFERENCE is corrected, so a browser that anchors by itself (overflow-anchor is
+// off on the list, but a browser may anchor anyway) leaves nothing to do, and the correction is made once, never back and forth
+function _regKeepTile(fn) {
+    const t = _regAnchorTile(), top = x => x.getBoundingClientRect().top;
+    const y0 = t && typeof t.getBoundingClientRect === 'function' ? top(t) : null;
+    fn();
+    if (y0 === null) return;
+    const d = top(t) - y0;
+    if (Math.abs(d) >= 0.5 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(window.scrollX || 0, window.scrollY + d);   // scrollTo, not scrollBy: ui-layers.js is the one script with scrollBy (test-timeline-strip)
 }
 // task 319d: the form of the selection comes from regSelPlain (the worker, or here without it); after(form) runs when the bar stands
 function regSelRefresh(opened, after) {
     const list = _regEl('reg-list');
     if (!list) return;
-    const old = list.querySelector('div.reg-bar'); if (old && typeof old.remove === 'function') old.remove();
+    const dropBar = () => { const old = list.querySelector('div.reg-bar'); if (old && typeof old.remove === 'function') old.remove(); };
     const sel = new Set(_regSel.map(o => o.file));
     for (const b of list.querySelectorAll('button.reg-tile')) _regPressed(b, sel.has(b.getAttribute('data-file')));
-    if (!_regSel.length) { _regCall('sel', [null, null, []], 'sel', () => {}); return; }   // an empty selection outdates a pending bar
+    if (!_regSel.length) { _regKeepTile(dropBar); _regCall('sel', [null, null, []], 'sel', () => {}); return; }   // an empty selection outdates a pending bar
+    // task 319g: the old bar stays until the new one is there (one change of the page, not two); the tile last operated keeps its place
     const spec = regNetSpec(regState.shape, regState.order, regState.lage), n = _regSel.length;
     _regCall('sel', [spec, regState.group, _regSel.map(o => ({ key: o.key, h: o.h }))], 'sel', form => {
         const l = _regEl('reg-list');
         if (!l) return;
-        const o2 = l.querySelector('div.reg-bar'); if (o2 && typeof o2.remove === 'function') o2.remove();
-        if (!form || form.tooBig) { if (_regSel.length) regConfirm('Could not build a name', 'warn'); return; }
-        _regPlaceBar(regBuildBar(form));
+        if (!form || form.tooBig) { _regKeepTile(dropBar); if (_regSel.length) regConfirm('Could not build a name', 'warn'); return; }
+        const bar = regBuildBar(form);
+        _regKeepTile(() => { dropBar(); _regPlaceBar(bar); });
+        if (typeof bar.scrollIntoView === 'function') bar.scrollIntoView({ block: 'nearest' });   // only when the bar is not completely in view (the last row of a page): scroll-margin keeps it clear of the fixed block
         if (opened && n === 1) regRecentAdd(form.file, form.display);
         if (after) after(form);
     });

@@ -54,7 +54,7 @@
     @media (min-width: 1000px) { .reg-sep { display: block; } }
     @media (pointer: coarse) and (max-width: 1099px) { .reg-sep { display: none; } }
     /* the content column: its left edge is the axis of the title box (24px, 16px on the phone), the right margin is as it was (the column was 1100px wide, centred, 20px inside) */
-    .reg-view { box-sizing: border-box; width: 100%; padding: 16px max(20px, calc((100% - 1100px) / 2 + 20px)) 28px 24px; display: flex; flex-direction: column; gap: 14px; }
+    .reg-view { overflow-anchor: none; box-sizing: border-box; width: 100%; padding: 16px max(20px, calc((100% - 1100px) / 2 + 20px)) 28px 24px; display: flex; flex-direction: column; gap: 14px; }
     html { scroll-padding-top: calc(var(--reg-top-h, 0px) + var(--gap)); }
     .reg-tile, #reg-list { scroll-margin-top: calc(var(--reg-top-h, 0px) + var(--gap)); }
     @media (max-width: 767px) {
@@ -75,7 +75,7 @@
     .reg-msg-close { margin-left: auto; }
     .reg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     .reg-tile.reg-hit { box-shadow: inset 0 0 0 3px #b36b00; }
-    .reg-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; background: var(--background); color: var(--text); border: 2px solid var(--text); border-radius: var(--radius); }
+    .reg-bar { grid-column: 1 / -1; margin-bottom: 8px; overflow-anchor: none; scroll-margin-top: calc(var(--reg-top-h, 0px) + var(--gap)); scroll-margin-bottom: var(--gap); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; background: var(--background); color: var(--text); border: 2px solid var(--text); border-radius: var(--radius); }
     .reg-bar-tile { width: 150px; flex: 0 0 150px; } .reg-bar-tile .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: var(--color-bg); }
     .reg-bar-info { flex: 1 1 200px; min-width: 0; font-size: var(--size-base); } .reg-bar-display { font-weight: var(--weight-strong); } .reg-bar-file { display: block; overflow-wrap: anywhere; font-family: inherit; font-size: var(--size-secondary); margin: 2px 0; }
     .reg-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
@@ -84,24 +84,30 @@
     .reg-bar-copy[hidden] { display: none; } .reg-bar-copy { flex: 1 1 100%; }
     .reg-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--text); }
     .reg-btn:disabled { opacity: 0.4; cursor: default; }
-    .reg-bar-note { flex: 1 1 100%; margin: 0; font-size: var(--size-base); font-weight: var(--weight-strong); } .reg-bar-note[hidden] { display: none; }
+    .reg-bar-note { flex: 1 1 100%; margin: 0; min-height: calc(var(--size-base) * var(--lh-caption)); font-size: var(--size-base); line-height: var(--lh-caption); font-weight: var(--weight-strong); }   /* a fixed place: the height does not jump when the note appears */
     .reg-note { font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); margin: 0; }
-    .reg-family { content-visibility: auto; contain-intrinsic-size: auto 220px; margin-bottom: 14px; }
-    .reg-family-head { font-size: var(--size-base); font-weight: var(--weight-regular); margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--color-hairline); }
-    .reg-bays { display: block; }
-    .reg-bays-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .reg-bay { min-width: 0; }
-    .reg-bay-title { font-size: var(--size-secondary); font-weight: var(--weight-strong); color: var(--color-secondary); text-transform: uppercase; margin-bottom: 4px; }
-    .reg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
-    .reg-tile { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 4px; background: var(--background); color: var(--text); border: 1px solid var(--color-border-ui); border-radius: 4px; cursor: pointer; font: inherit; }
+    /* task 319g: ONE grid for the whole page; a family is a group without a box (display: contents); a tile stands in a cell (.reg-cell) */
+    .reg-list { display: grid; grid-auto-flow: row dense; column-gap: 8px; row-gap: 0; overflow-anchor: none; }
+    .reg-family { display: contents; }
+    .reg-cell { min-width: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid; margin-bottom: 8px; }   /* two tracks: the mark (zero high where no family begins) and the tile */
+    .reg-cell > .reg-tile { grid-row: 2; }
+    .reg-mark { grid-row: 1; align-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 2px; font-weight: var(--weight-regular); font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
+    /* without subgrid (the list carries reg-nosub, set by gallery-register.js): the mark is a chip in the first tile, the rows keep one gap */
+    .reg-nosub { row-gap: 8px; }
+    .reg-nosub .reg-cell { display: flex; flex-direction: column; position: relative; grid-row: auto; margin-bottom: 0; }
+    .reg-nosub .reg-bar { margin-bottom: 0; }
+    .reg-nosub .reg-cell > .reg-tile { flex: 1 1 auto; }
+    .reg-nosub .reg-mark { position: absolute; left: 6px; top: 6px; z-index: 1; padding: 0 3px; background: var(--color-bg); border: 1px solid var(--color-hairline); border-radius: 2px; pointer-events: none; max-width: calc(100% - 12px); }
+    .reg-mirror { position: absolute; top: 6px; right: 6px; display: flex; padding: 1px; background: var(--color-bg); border-radius: 3px; color: var(--color-text); pointer-events: none; }
+    .reg-tile { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 4px; background: var(--background); color: var(--text); border: 1px solid var(--color-border-ui); border-radius: 4px; cursor: pointer; font: inherit; }
     .reg-tile-svg { width: 100%; aspect-ratio: 1 / 1; display: block; background: var(--color-bg); }
     .reg-name { font-size: var(--size-secondary); font-family: inherit; overflow-wrap: anywhere; text-align: center; }
-    @media (min-width: 1024px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(144px, 160px)); }
-      #register-view[data-size="s"] .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 120px)); } #register-view[data-size="l"] .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(176px, 200px)); } }
-    @media (min-width: 768px) and (max-width: 1023px) { .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-      #register-view[data-size="s"] .reg-tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #register-view[data-size="l"] .reg-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 767px) { .reg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reg-bays-2 { grid-template-columns: 1fr; }
-      #register-view[data-size="s"] .reg-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } #register-view[data-size="l"] .reg-tiles { grid-template-columns: minmax(0, 1fr); } }
+    @media (min-width: 1024px) { .reg-list { grid-template-columns: repeat(auto-fill, minmax(144px, 160px)); }
+      #register-view[data-size="s"] .reg-list { grid-template-columns: repeat(auto-fill, minmax(104px, 120px)); } #register-view[data-size="l"] .reg-list { grid-template-columns: repeat(auto-fill, minmax(176px, 200px)); } }
+    @media (min-width: 768px) and (max-width: 1023px) { .reg-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+      #register-view[data-size="s"] .reg-list { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #register-view[data-size="l"] .reg-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 767px) { .reg-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #register-view[data-size="s"] .reg-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } #register-view[data-size="l"] .reg-list { grid-template-columns: minmax(0, 1fr); } }
     @media (prefers-reduced-motion: reduce) { .reg-view * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
     /* task 319c: the suggestion list of the search field (recently viewed): an editable combobox with a listbox below the field */
     .reg-suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin: 4px 0 0; padding: 0; list-style: none; max-height: calc(var(--target) * 5.5); overflow-y: auto; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-text); border-radius: var(--radius); }
