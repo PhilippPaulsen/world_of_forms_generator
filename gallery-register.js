@@ -98,7 +98,88 @@ function* _regBuildSteps(grid) {
     for (const m of main) fam(m.family.z1, m.family.z2).main.push(m);
     for (const r of rot) fam(r.family.z1, r.family.z2)[r.h >= 0 ? 'drehlinge' : 'spiegelinge'].push(r);
     const families = [...fams.values()].sort((a, b) => a.z1 - b.z1 || a.z2 - b.z2).filter(regFamKeep);
-    return { main, rot, families };
+    const dup = yield* _regDupSteps(grid, table, families);   // REG_DUP_LAST: the classes are the last step (task 320a)
+    return { main, rot, families, dup };
+}
+
+// ---- task 320a: the classes of the same picture in one net (P6b). Data only: nothing in the view reads them yet (320b, 320c), the page DTO carries them as `dup`.
+// Two entries of the SAME net and group are one class when their lines draw the same picture (the same elementary segments, core/signature.js sigFingerprint). sigFingerprint cuts the whole orbit
+// at every node (9*2: 19 s in Node), so the key here cuts only ONE pair of the entry (the representative) and names the orbits of its pieces; the picture of an orbit is the union of the pictures
+// of the orbits of its pieces, so this gives the same classes (tools/gallery/test-register-dup.js compares all 36 nets up to order 6 with sigFingerprint; tools/dev/measure-dubletten-320-fast.js 7..12).
+// A class lists its members in the order of the register (families by z1, z2; in the rotation group Drehlinge, then Spiegelinge); classes never mix the main and the rotation group.
+const REG_DUP_ANCHOR = 'shortest';   // the rule that names the anchor of a class: a placeholder, decided by the owner later; it lives only in regDupAnchor
+const REG_DUP_CHUNK = 400;           // entries per step of the class step (the worker gives the browser back between them)
+// the anchor of a class: members in the order of the register, lenOf(e) the length of the line. 'shortest' = the one shortest line (unique in every class up to order 6, measured), the first on a tie
+function regDupAnchor(members, lenOf) {
+    if (REG_DUP_ANCHOR !== 'shortest') throw new Error('register: unknown anchor rule ' + REG_DUP_ANCHOR);
+    let best = members[0], bl = lenOf(best);
+    for (const m of members) { const l = lenOf(m); if (l < bl - 1e-9) { best = m; bl = l; } }   // REG_DUP_SHORTEST
+    return best;
+}
+// the pieces of the segment a-b: the ids of the nodes strictly between its ends, in order. = _sigBetween of core/signature.js (the same tolerances 1e-9 along, 1e-6 across), on ids
+function _regDupBetween(nodes, P, a, b) {
+    const A = P.get(a), B = P.get(b), dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy, len = Math.sqrt(l2), out = [];
+    for (const [id, p] of nodes) {
+        const t = ((p.x - A.x) * dx + (p.y - A.y) * dy) / l2;
+        if (t <= 1e-9 || t >= 1 - 1e-9) continue;
+        if (Math.abs((p.x - A.x) * dy - (p.y - A.y) * dx) / len < 1e-6) out.push({ t, id });
+    }
+    return out.sort((u, v) => u.t - v.t).map(x => x.id);
+}
+// the underscore fields of the table the key reads: _pts (Map id -> {x, y}, as _regLengths) and _zahl (Map id -> number, for the handedness). A change of the core shows here and in the test.
+function _regDupCtx(grid, table) {
+    const P = table._pts, Z = table._zahl;   // REG_PTS
+    if (!(P instanceof Map) || P.size === 0) throw new Error('register: getLineKeyTable()._pts is missing or no longer a non-empty Map (the classes depend on it)');
+    if (!(Z instanceof Map) || Z.size === 0) throw new Error('register: getLineKeyTable()._zahl is missing or no longer a non-empty Map (the classes depend on the handedness)');   // REG_ZAHL
+    return { shape: grid.shape, table, P, Z, nodes: [...P.entries()] };
+}
+// the key of an entry: the sorted set of the orbits (token + hand) of the pieces of its representative pair
+function _regDupKey(c, e, rotation) {
+    const tok = formatLineKey(e.key), te = c.table.byToken.get(tok);
+    let pr;
+    if (!rotation || e.h === 0) pr = te.pairs[0];
+    else pr = te.pairs.find(p => rotationHandedness(c.shape, c.P.get(p[0]), c.P.get(p[1]), c.Z.get(p[0]), c.Z.get(p[1])) === e.h);   // REG_DUP_HAND_PAIR: the representative of the right hand
+    if (!pr) throw new Error('register: no pair of the hand ' + e.h + ' for ' + tok);
+    const chain = [pr[0]].concat(_regDupBetween(c.nodes, c.P, pr[0], pr[1]), [pr[1]]), toks = new Set();   // REG_DUP_CUT
+    for (let i = 0; i + 1 < chain.length; i++) {
+        const u = chain[i], v = chain[i + 1], t = formatLineKey(lineKeyForPair(c.table, u, v));
+        let h = 0;
+        if (rotation && !c.table.byToken.get(t).spiegelgleich) h = rotationHandedness(c.shape, c.P.get(u), c.P.get(v), c.Z.get(u), c.Z.get(v));   // REG_DUP_HAND
+        toks.add(t + '|' + h);
+    }
+    return [...toks].sort().join('+');
+}
+function _regDupLen(c, e) { const [a, b] = c.table.byToken.get(formatLineKey(e.key)).pairs[0], A = c.P.get(a), B = c.P.get(b); return Math.hypot(A.x - B.x, A.y - B.y); }
+// the classes of one list of entries in register order -> Map file -> class { n, anchor (file), members (entries, register order) } for the entries of a class of two or more; the same object for all its members
+function* _regDupClasses(c, list, rotation) {
+    const by = new Map();
+    let n = 0;
+    for (const e of list) {
+        const k = _regDupKey(c, e, rotation);
+        const a = by.get(k);
+        if (a) a.push(e); else by.set(k, [e]);
+        if (++n % REG_DUP_CHUNK === 0) yield 'dup';
+    }
+    const out = new Map(), len = new Map(), lenOf = e => { let l = len.get(e.file); if (l === undefined) { l = _regDupLen(c, e); len.set(e.file, l); } return l; };
+    for (const ms of by.values()) {
+        if (ms.length < 2) continue;
+        const cls = { n: ms.length, anchor: regDupAnchor(ms, lenOf).file, members: ms };
+        for (const m of ms) out.set(m.file, cls);
+    }
+    return out;
+}
+function* _regDupSteps(grid, table, families) {
+    const c = _regDupCtx(grid, table), main = [], rot = [];
+    for (const f of families) { for (const e of f.main) main.push(e); }
+    for (const f of families) { for (const e of f.drehlinge) rot.push(e); }
+    for (const f of families) { for (const e of f.spiegelinge) rot.push(e); }
+    const m = yield* _regDupClasses(c, main, false), r = yield* _regDupClasses(c, rot, true);
+    return { main: m, rot: r };
+}
+// the class of an entry of the group as the page carries it: { n, anchor, others (file names, the register order, without the entry itself) }, or undefined
+function _regDupOf(res, e, rotation) {
+    const cls = (rotation ? res.dup.rot : res.dup.main).get(e.file);
+    return cls ? { n: cls.n, anchor: cls.anchor, others: cls.members.filter(m => m.file !== e.file).map(m => m.file) } : undefined;
 }
 function _regBuildStore(ck, res) { _REG_CACHE.set(ck, res); _regCacheTouch(ck); return res; }
 function _regBuild(grid) {
@@ -310,7 +391,12 @@ function regPaginate(fams, size) {
 // regViewPage(req) -> one page: { key, spec, group, total, pageCount, page, anchor, reset, families: [{ z1, z2, main | dreh + spiegel: [entry + conns] }] }
 //   req = { spec, group, mirrorEqual, lengths, size (tiles per page), page, anchor, focus (file names of a found form: the filters that hide one are reset, the page of the first) }
 function _regHas(fams, f) { return fams.some(x => (x.main || x.dreh.concat(x.spiegel)).some(e => e.file === f)); }
-function _regEntryDto(spec, e, rotation) { return { file: e.file, display: e.display, key: Object.assign({}, e.key), h: e.h, achiral: e.achiral, length: e.length, conns: _regConns(spec, e, rotation) }; }
+function _regEntryDto(spec, e, rotation) {
+    const d = { file: e.file, display: e.display, key: Object.assign({}, e.key), h: e.h, achiral: e.achiral, length: e.length, conns: _regConns(spec, e, rotation) };
+    const dup = _regDupOf(_regBuild(spec), e, rotation);   // task 320a: only for the member of a class of the same picture; nothing in the view reads it yet
+    if (dup) d.dup = dup;
+    return d;
+}
 function regViewPage(req) {
     const spec = regNetSpec(req.spec.shape, req.spec.ordnung, req.spec.lage);
     const st = { group: req.group === 'rotation' ? 'rotation' : 'main', mirrorEqual: !!req.mirrorEqual, lengths: Array.isArray(req.lengths) ? req.lengths.slice() : [] };

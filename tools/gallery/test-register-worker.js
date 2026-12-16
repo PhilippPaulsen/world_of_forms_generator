@@ -8,6 +8,7 @@
 //  3. the cache: at most 4 nets in the worker (_REG_CACHE and the core caches _LK_CACHE, _GN_CACHE, _SIG_ROT) and on the main thread
 //  4. "Loading …": announced once (through #reg-live) while a cold large net is built, gone when it is drawn; a cached net says nothing of it
 //  5. the order stepper: a held chevron shows every step in the field and builds ONE net, after the release; a click builds once
+//  5b. (task 320a) the classes of the same picture: the page of a cold 9*2 carries dup; the class step is part of the build measured in 5; the longtask observer sees the main thread only, so that the step gives the worker back (a yield every REG_DUP_CHUNK entries) is pinned by tools/gallery/test-register-dup.js (6, sabotage 7)
 //  6. no worker (Auflage a): a broken worker URL; nets up to order 6 are built on the main thread as before, order 7..12 never: the notice "Large nets need a browser with web workers.",
 //     announced through #reg-live, the register stays on its net
 // Sabotage: each rule is broken in a copy of gallery-register.js (served in its place) and the run must turn red. Without Chrome: "SKIPPED", exit 3 (never a green result).
@@ -114,6 +115,11 @@ async function main() {
             }
             R.longtask = lt[lt.length - 1] < 200;
             check('main thread: with the CPU throttled 4x the build of a cold 9*2 blocks no task for 200 ms or more (longest task, runs: ' + lt.join(' / ') + ' ms)', R.longtask, lt.join(' / '));
+            // 5b. task 320a: the classes of the same picture come with the page of the worker (data only); the net is cached from the run above (9*2)
+            const dupPage = await ev(`new Promise(r => _regCall('view', [{ spec: regNetSpec('hex', 9, 2), group: 'main', size: 3000, page: 0 }], null, r))`);
+            const dupEntries = dupPage && dupPage.families ? dupPage.families.flatMap(f => f.main) : [], withDup = dupEntries.filter(e => e.dup);
+            R.dup = withDup.length > 0 && withDup.every(e => e.dup.n >= 2 && e.dup.others.length === e.dup.n - 1 && typeof e.dup.anchor === 'string') && dupEntries.every(e => 'conns' in e);
+            check('classes (task 320a): a page of 9*2 from the worker carries dup { n, anchor, others } for the members of a class (' + withDup.length + ' of ' + dupEntries.length + ' tiles on the page)', R.dup, JSON.stringify(dupEntries.slice(0, 1)).slice(0, 120));
             // 6. the order stepper: hold and click (real mouse)
             await load(); await watch(); await setNet('square', 4, 1);
             await ev('window.__labels.length = 0; window.__log.length = 0; window.__steps = []; const i = document.getElementById("reg-order-input"); new MutationObserver(() => {}).observe(i, { attributes: true }); window.__poll = setInterval(() => window.__steps.push(i.value), 40)');
