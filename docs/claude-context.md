@@ -89,10 +89,10 @@ d=$(mktemp -d) && git archive HEAD | tar -x -C "$d" && cd "$d" && python3 -m htt
 ```
 
 1. `index.html`: no console error; a pattern draws; a click on a node selects it.
-2. **`gallery.html`: "N entries loaded", then open one catalog pattern (click a tile) - the dialog shows the tessellation and no "Failed to render full tessellation" text; pick a shape, an order and a group - the orbit tiles draw and none says "render failed"; "Open in generator" opens the generator with that pattern.** The gallery loads only part of `core/` and not `core/state.js`; `gallery-render.js` stands in for it, and a global it lacks breaks the detail view without any error at load time (this happened from 2026-09-24 until 2026-10-08, see the ROADMAP).
+2. **`gallery.html` (the register): the start net shows its tiles and the count, a click on a tile opens its bar with the Studio link, "Open in Studio" opens the generator with that form.** The gallery loads only part of `core/` and not `core/state.js`; `gallery-render.js` stands in for it, and a global it lacks breaks the register's tiles without any error at load time (this happened to the former detail view from 2026-09-24 until 2026-10-08, see the ROADMAP). The catalog view and its data were removed in task 319e.
 3. `color-harmony/ui/index.html`: the page renders.
 
-The headless counterpart of step 2 runs in the normal suite (`tools/gallery/test-gallery-smoke.js`, `tools/gallery/test-gallery-globals.js`) and takes the export as well: `GALLERY_ROOT="$d" node tools/gallery/test-gallery-smoke.js`.
+The headless counterpart of step 2 runs in the normal suite (`tools/gallery/test-gallery-smoke.js` loads the page scripts and runs the shim, `tools/gallery/test-gallery-globals.js`; the register itself: `tools/gallery/test-register-*.js`) and takes the export as well: `GALLERY_ROOT="$d" node tools/gallery/test-gallery-smoke.js`.
 
 ## Terminology
 

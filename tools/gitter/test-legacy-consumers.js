@@ -25,7 +25,7 @@ check('(1) no tool still contains the removed generator / path names (' + toolsG
 const sk = code('sketch.js');
 const skNoStrings = sk.replace(/'[^'\n]*'/g, "''").replace(/`[^`]*`/g, '``');
 check('(1) sketch.js reads no orbitIds field any more: it is only NAMED inside quoted strings (the refusal of the old format in the v2 parsers), never used as an identifier', !/orbitIds/.test(skNoStrings) && /params\.has\('orbitIds'\)/.test(sk) && /hasOwnProperty\.call\(obj, 'orbitIds'\)/.test(sk));
-check('(1) the old catalog and its tools are gone (gallery/ holds v2 only; no tools/gallery generate.js / catalogPath.js)', fs.readdirSync(path.join(ROOT, 'gallery')).join() === 'v2' && !fs.existsSync(path.join(ROOT, 'tools/gallery/generate.js')) && !fs.existsSync(path.join(ROOT, 'tools/gallery/catalogPath.js')));
+check('(1) the old catalog and its tools are gone (task 319e: gallery/ is gone altogether; no tools/gallery generate.js / generate-v2.js / catalogPath.js)', !fs.existsSync(path.join(ROOT, 'gallery')) && !fs.existsSync(path.join(ROOT, 'tools/gallery/generate-v2.js')) && !fs.existsSync(path.join(ROOT, 'tools/gallery/generate.js')) && !fs.existsSync(path.join(ROOT, 'tools/gallery/catalogPath.js')));
 
 // ---- 2. kept names work ----------------------------------------------------------------------------------------------------------------------------------
 {

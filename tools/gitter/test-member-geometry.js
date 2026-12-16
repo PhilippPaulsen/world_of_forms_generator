@@ -15,7 +15,6 @@ check('(2) GEOMETRY: no orbit has two members that draw different segment sets (
 check('(2) GEOMETRY at tessellation level (drawTessellation): 0 orbits differ in all 9 grids', R.tessellation.every(g => g.geoBad === 0) && R.tessellation.reduce((a, g) => a + g.orbits, 0) > 100);
 check('(3) DIRECTION is the only difference: wherever members differ, the second class is exactly the first with every segment reversed (never a different geometry)', R.grids.every(g => g.dirBad === g.dirOnlyReversed) && S.orbitsWithDifferingDirection > 0, S.orbitsWithDifferingDirection);
 check('(3) oriented by node number (larger number first, what pairForLineKey returns) every orbit with z1 != z2 draws alike; only z1 = z2 orbits keep two directions', S.ofThemDifferentZahl === 0 && S.orbitsWithDifferingDirectionWhenZOriented === S.ofThemEqualZahl, J2(S));
-check('(4) the acceptance catalog (gallery/v2): 0 entries differ in geometry (the previews are straight lines)', R.catalog.entries === 284 && R.catalog.geoAffected === 0, R.catalog.geoAffected);
 function J2(o) { return JSON.stringify({ d: o.orbitsWithDifferingDirectionWhenZOriented, eq: o.ofThemEqualZahl, ne: o.ofThemDifferentZahl }); }
 
 console.log(`\n${pass}/${pass + fail} checks passed`);

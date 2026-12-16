@@ -1,156 +1,145 @@
-// G7a (task 064): the catalog v2 - generator, manifest, codec, Formorgel, backfill.
-//   node tools/gallery/test-catalog-v2.js     BASE = the commit before 064 (default 52c78b05); sabotage runs work on a COPY of the repo tree (this file runs from its own ../..)
-//   1. manifest: every path exists, no duplicates (path, or grid + lines), the catalog is exactly the planned scope, the committed files equal a fresh generation byte for byte
-//   2. per shape x ordnung: the preview file = the page's renderer (gallery-render.js on the live core) = what the entry's generator link resolves to; link and paste round trip
-//   3. names: the catalog name of every entry = formatGridName of its source = the export name of the live generator for the same pattern
-//   4. the codec: one source (core/catalog.js), reversible paths, numeric token order, lage in the path, the viewer refuses old / mismatching records
-//   5. backfill: the four rows are the key paths of the legacy orbits; the old catalog is gone (task 066)
-const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), cp = require('child_process');
+// Catalog codec and the Studio link (core/catalog.js; task 064 G7a, reduced in task 319e when the catalog view, its data and its generator were removed).
+//   node tools/gallery/test-catalog-v2.js
+//   The register (gallery-register.js) links every form to the Studio through catalogLinkV2 and the Studio reads it (?v=2), so this file keeps what core/catalog.js does:
+//   1. links: URL (?v=2, layer=new) and paste of an entry parse back through the Studio's parsers to the entry's own lines and resolve to its pairs; no orbitIds
+//   2. names: catalogNameV2 = formatGridName of the source = the export name of the live generator for the same pattern
+//   3. the codec: one source (core/catalog.js), reversible paths, numeric token order, lage in the path; the page scripts carry no codec of their own; gallery/ is gone (task 319e)
+//   4. sabotage: core/catalog.js is mutated (a COPY of the source text, in memory) and the group of checks that guards that function must turn red
+// The entries are built here from the line-key tables (every shape x ordnung 1..3, lage 1: k = 1 for every line key, k = 2 for the neighbour pairs and first + last), not read from files.
+const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
-const BASE = process.env.BASE || '52c78b05';
 let pass = 0, fail = 0;
 const check = (n, ok, d) => { if (ok) pass++; else { fail++; console.log('FAIL', n, d === undefined ? '' : d); } };
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const J = JSON.stringify;
 process.on('uncaughtException', e => { console.log('FAIL  the test run itself crashed: ' + (e && e.stack)); process.exit(1); });
-const { generateCatalogV2, planGrid, SHAPES, ORDNUNGEN } = require('./generate-v2.js');
 const H = require('../morph/render-harness.js');
+const SHAPES = ['triangle', 'square', 'hex'], ORDNUNGEN = [1, 2, 3];
 
-// the page's core: the scripts of gallery.html that matter for rendering, in its order
+// the page's core: the scripts of gallery.html that matter for rendering, in its order (core/catalog.js replaceable for the sabotage)
 const html = read('gallery.html');
 const scripts = [...html.matchAll(/<script\s+src="([^"]+)"[^>]*><\/script>/g)].map(m => m[1].replace(/\?.*$/, '')).filter(s => !/^(https?:)?\/\//.test(s) && !/combinations|gallery\.js$/.test(s));
-const page = vm.createContext({ console, Math, JSON, URLSearchParams });
-scripts.forEach(f => vm.runInContext(read(f), page, { filename: f }));
-const P = code => vm.runInContext(code, page);
-
-const manifestText = read('gallery/v2/manifest.jsonl');
-const entries = manifestText.split('\n').filter(Boolean).map(l => JSON.parse(l));
-
-// ---- 1. the manifest ---------------------------------------------------------------------------------------------------------------------------------
-{
-    const missing = entries.filter(e => !fs.existsSync(path.join(ROOT, e.path)));
-    check('(1) 0 missing manifest paths (' + entries.length + ' entries)', missing.length === 0 && entries.length > 200, missing.slice(0, 2).map(e => e.path).join(' | '));
-    const byPath = new Set(entries.map(e => e.path)), byKey = new Set(entries.map(e => J([e.grid, e.lines])));
-    check('(1) 0 duplicate paths and 0 duplicate (grid, lines) keys', byPath.size === entries.length && byKey.size === entries.length);
-    const onDisk = []; const walk = d => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).forEach(f => { if (f.isDirectory()) walk(d + '/' + f.name); else if (f.name.endsWith('.svg')) onDisk.push(d + '/' + f.name); });
-    walk('gallery/v2');
-    check('(1) no orphan files: every SVG under gallery/v2 is in the manifest', onDisk.length === entries.length && onDisk.every(p => byPath.has(p)), onDisk.length + ' files');
-    check('(1) every record has the v2 shape (path, grid {shape, ordnung, lage 1}, group, lines, count, rendererVersion) and NO orbitIds / groupToken / symmetryMode (an old record is not smuggled in)',
-        entries.every(e => Object.keys(e).sort().join() === 'count,grid,group,lines,path,rendererVersion' && Object.keys(e.grid).sort().join() === 'lage,ordnung,shape' && e.grid.lage === 1 && e.count === e.lines.length && e.rendererVersion === '2-catalog-v2'));
-    // the scope: every shape x ordnung 1..3, k = 1 complete, k = 2 by the fixed rule
-    let scopeBad = [];
+const sketch = read('sketch.js');
+const fnSrc = name => { const m = sketch.match(new RegExp('\\nfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}\\n')); return m ? m[0] : ''; };
+const constSrc = name => { const m = sketch.match(new RegExp('\\nconst ' + name + ' = [^\\n]*\\n')); return m ? m[0] : ''; };
+const PARSER_SRC = constSrc('CATALOG_URL_SHAPES') + constSrc('CATALOG_URL_MODES') + ['isWellFormedCatalogPattern', 'legacyCatalogReader', 'parseCatalogUrlV2', 'parseCatalogUrlParams', 'parseClipboardCatalogPattern', 'resolveCatalogPatternConnections'].map(fnSrc).join('') + '\nlet catalogTransportRejection = null;\n';
+function contexts(catSrc) {
+    const page = vm.createContext({ console, Math, JSON, URLSearchParams });
+    scripts.forEach(f => vm.runInContext(f === 'core/catalog.js' && catSrc !== null ? catSrc : read(f), page, { filename: f }));
+    const parseCtx = vm.createContext({ URLSearchParams, console: { warn() { } } });
+    ['core/forms.js', 'core/symmetry.js', 'core/orbits.js'].forEach(f => vm.runInContext(read(f), parseCtx));
+    vm.runInContext(catSrc !== null ? catSrc : read('core/catalog.js'), parseCtx);
+    vm.runInContext(PARSER_SRC, parseCtx);
+    return { page, P: code => vm.runInContext(code, page), PC: code => vm.runInContext(code, parseCtx) };
+}
+function entriesOf(P) {
+    const out = [];
     for (const shape of SHAPES) for (const ordnung of ORDNUNGEN) {
-        const spec = { shape, ordnung, lage: 1 }, tb = P(`getLineKeyTable(${J(spec)})`), tokens = tb.entries.map(e => e.token);
-        const mine = entries.filter(e => e.grid.shape === shape && e.grid.ordnung === ordnung);
-        const k1 = mine.filter(e => e.count === 1).map(e => e.lines[0]), k2 = mine.filter(e => e.count === 2).map(e => e.lines.join('+'));
-        const want2 = planGrid(tokens).filter(x => x.k === 2).map(x => x.tokens.join('+'));
-        if (J(k1) !== J(tokens)) scopeBad.push(shape + ordnung + ':k1');
-        if (J(k2) !== J(want2)) scopeBad.push(shape + ordnung + ':k2');
-        if (mine.length !== tokens.length + want2.length) scopeBad.push(shape + ordnung + ':n');
+        const grid = { shape, ordnung, lage: 1 }, tokens = P(`getLineKeyTable(${J(grid)})`).entries.map(e => e.token);
+        const sets = tokens.map(t => [t]);
+        for (let i = 0; i + 1 < tokens.length; i++) sets.push([tokens[i], tokens[i + 1]]);
+        if (tokens.length > 2) sets.push([tokens[0], tokens[tokens.length - 1]]);
+        for (const s of sets) out.push(JSON.parse(J(P(`catalogEntryV2(${J(grid)}, ${J(s)}, '2-catalog-v2')`))));
     }
-    check('(1) scope = 3 shapes x ordnung 1..3 (lage 1): k = 1 complete (every line key of the grid, in table order), k = 2 exactly the fixed rule (neighbour pairs + first/last); nothing else', scopeBad.length === 0, scopeBad.join(' '));
-    // the committed catalog = a fresh generation, byte for byte
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cat-v2-'));
-    generateCatalogV2(tmp);
-    const bad = entries.filter(e => !fs.existsSync(path.join(tmp, e.path)) || fs.readFileSync(path.join(tmp, e.path), 'utf8') !== fs.readFileSync(path.join(ROOT, e.path), 'utf8'));
-    check('(1) the committed SVGs equal a fresh generation byte for byte (' + entries.length + ' files), and so does the manifest', bad.length === 0 && fs.readFileSync(path.join(tmp, 'gallery/v2/manifest.jsonl'), 'utf8') === manifestText, bad.slice(0, 2).map(e => e.path).join(' | '));
-    const bytes = entries.reduce((a, e) => a + fs.statSync(path.join(ROOT, e.path)).size, 0);
-    console.log(`INFO  catalog scope: ${entries.length} SVG files, ${(bytes / 1024).toFixed(1)} KB, manifest ${manifestText.length} bytes`);
+    return out;
 }
 
-// ---- 2. preview = page renderer = link ------------------------------------------------------------------------------------------------------------
-const dOf = svg => [...svg.matchAll(/ d="([^"]*)"/g)].map(m => m[1]);
-{
-    const sketch = read('sketch.js');
-    const fnSrc = name => { const m = sketch.match(new RegExp('\\nfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}\\n')); return m ? m[0] : ''; };
-    const constSrc = name => { const m = sketch.match(new RegExp('\\nconst ' + name + ' = [^\\n]*\\n')); return m ? m[0] : ''; };
-    const parseCtx = vm.createContext({ URLSearchParams, console: { warn() { } } });
-    ['core/forms.js', 'core/symmetry.js', 'core/orbits.js', 'core/catalog.js'].forEach(f => vm.runInContext(read(f), parseCtx));
-    vm.runInContext(constSrc('CATALOG_URL_SHAPES') + constSrc('CATALOG_URL_MODES') + ['isWellFormedCatalogPattern', 'legacyCatalogReader', 'parseCatalogUrlV2', 'parseCatalogUrlParams', 'parseClipboardCatalogPattern', 'resolveCatalogPatternConnections'].map(fnSrc).join('') + '\nlet catalogTransportRejection = null;\n', parseCtx);
-    const PC = code => vm.runInContext(code, parseCtx);
-    let bad = [], n = 0;
-    const states = new Map();
+// ---- the three groups, as functions of the catalog source and a set of entries: each returns the names of the failed checks (the real run reports each as one check) ----------
+function linkGroup(c, entries) {
+    const bad = [];
     for (const e of entries) {
-        n++;
-        const ck = e.grid.shape + e.grid.ordnung;
-        if (!states.has(ck)) states.set(ck, P(`buildOrbitTable(${J(e.grid.shape)}, ${e.grid.ordnung})`));
-        const st = states.get(ck);
-        // (a) the file = the page's renderer on the live core (same paths in the same order)
-        const idx = e.lines.map(t => st.tokens.indexOf(t));
-        page.__st = st; page.__idx = idx;
-        const live = P('renderSingleCellSVG(__st, __idx)');
-        const fileD = dOf(fs.readFileSync(path.join(ROOT, e.path), 'utf8'));
-        if (idx.some(i => i < 0) || J(fileD) !== J(dOf(live)) || fileD.length === 0) { bad.push(e.path + ':file'); continue; }
-        // (b) the entry's links: URL and paste parse back to the entry's own lines, and resolve to the representative pairs the renderer drew
+        const { P, PC } = c;
         const url = PC(`catalogLinkV2(${J(e)}, {})`), urlNew = PC(`catalogLinkV2(${J(e)}, { layer: 'new' })`), paste = PC(`catalogPasteV2(${J(e)})`);
+        if (!/^index\.html\?v=2&/.test(url) || !/[?&]layer=new(&|$)/.test(urlNew) || /layer=/.test(url)) { bad.push(e.path + ':form'); continue; }
         const pu = JSON.parse(J(PC(`parseCatalogUrlParams(${J(url.slice(url.indexOf('?')))})`))), pn = JSON.parse(J(PC(`parseCatalogUrlParams(${J(urlNew.slice(urlNew.indexOf('?')))})`))), pp = JSON.parse(J(PC(`parseClipboardCatalogPattern(${J(paste)})`)));
         if (!pu || !pn || !pp || J(pu.tokens) !== J(e.lines) || J(pp.tokens) !== J(e.lines) || pn.layer !== 'new' || pu.layer !== null || pu.shape !== e.grid.shape || pu.spec.ordnung !== e.grid.ordnung || /orbitIds/.test(url + paste)) { bad.push(e.path + ':link'); continue; }
+        const st = P(`buildOrbitTable(${J(e.grid.shape)}, ${e.grid.ordnung})`);
+        const idx = e.lines.map(t => st.tokens.indexOf(t));
+        c.page.__st = st;
         const conns = JSON.parse(J(PC(`resolveCatalogPatternConnections(parseCatalogUrlParams(${J(url.slice(url.indexOf('?')))}))`)));
         const want = idx.map(i => JSON.parse(J(P(`pairForLineKey(__st.table, __st.table.entries[${i}].key)`))));
-        if (J(conns) !== J(want)) bad.push(e.path + ':pairs');
+        if (idx.some(i => i < 0) || J(conns) !== J(want)) bad.push(e.path + ':pairs');
     }
-    check('(2) for all ' + n + ' entries (every shape and ordnung): the preview file = the page renderer on the live core (same path data), the "Open in generator" / "New layer" / "Copy pattern" links parse back to the entry\'s lines (no orbitIds) and resolve to the pairs the preview drew', bad.length === 0, bad.slice(0, 3).join(' | '));
+    return bad;
+}
+function nameGroup(c, entries) {
+    const bad = [];
+    for (const e of entries) {
+        const keys = e.lines.map(t => c.P(`parseLineKey(${J(t)})`));
+        const want = c.P(`formatGridName(${J(e.grid)}, ${J(keys)}, { symmetryMode: 'rotation_reflection6' })`), got = c.P(`catalogNameV2(${J(e.grid)}, ${J(e.lines)})`);
+        if (!want || want !== got) bad.push(e.path + ' ' + got + ' vs ' + want);
+    }
+    return bad;
+}
+function codecGroup(c, entries) {
+    const { P } = c, bad = [];
+    if (!entries.every(e => { const b = P(`parseCatalogPathV2(${J(e.path)})`); return b && J(JSON.parse(J(b.grid))) === J(e.grid) && J(JSON.parse(J(b.tokens))) === J(e.lines); })) bad.push('reversible');
+    if (!entries.every(e => e.path.startsWith(`gallery/v2/${e.grid.shape}/${e.grid.ordnung}/lage${e.grid.lage}/k${e.count}/${{ triangle: 3, square: 4, hex: 6 }[e.grid.shape]}star/`) && e.path.endsWith('.svg'))) bad.push('layout');
+    const sorted = P("catalogSortedTokensV2(['65a', '12.11a', '21a', '21a'])");
+    if (J(sorted) !== J(['21a', '21a', '65a', '12.11a']) || P("catalogPathV2({ shape: 'hex', ordnung: 3, lage: 1 }, catalogSortedTokensV2(['65a', '12.11a']))") !== 'gallery/v2/hex/3/lage1/k2/6star/65a_12.11a.svg') bad.push('order');
+    const l2 = P("catalogPathV2({ shape: 'square', ordnung: 2, lage: 2 }, ['11e'])");
+    if (l2 === P("catalogPathV2({ shape: 'square', ordnung: 2, lage: 1 }, ['11e'])") || !/\/lage2\//.test(l2)) bad.push('lage');
+    return bad;
 }
 
-// ---- 3. names -------------------------------------------------------------------------------------------------------------------------------------------
+const real = contexts(null);
+const entries = entriesOf(real.P);
+
+// ---- 1. links -----------------------------------------------------------------------------------------------------------------------------------------
+check('scope: ' + entries.length + ' entries built from the line-key tables (3 shapes x ordnung 1..3, k = 1 and k = 2)', entries.length > 200 && new Set(entries.map(e => e.path)).size === entries.length, entries.length);
 {
-    let bad = [], n = 0;
-    for (const e of entries) {
-        const keys = e.lines.map(t => P(`parseLineKey(${J(t)})`));
-        const want = P(`formatGridName(${J(e.grid)}, ${J(keys)}, { symmetryMode: 'rotation_reflection6' })`), got = P(`catalogNameV2(${J(e.grid)}, ${J(e.lines)})`);
-        if (!want || want !== got) bad.push(e.path + ' ' + got + ' vs ' + want);
-        n++;
-    }
-    check('(3) the catalog name of every entry (' + n + ') is formatGridName of its source: "{ordnung}{d|q|*}1/{group} {tokens}"', bad.length === 0 && n === entries.length, bad.slice(0, 2).join(' | '));
-    // and the live generator names the same pattern the same way (export v2 name) - one per shape and ordnung
+    const bad = linkGroup(real, entries);
+    check('(1) for all ' + entries.length + ' entries: the Studio link (index.html?v=2&..., layer=new on request) and the paste parse back through the Studio\'s parsers to the entry\'s lines (no orbitIds) and resolve to the entry\'s own pairs', bad.length === 0, bad.slice(0, 3).join(' | '));
+}
+
+// ---- 2. names -----------------------------------------------------------------------------------------------------------------------------------------
+{
+    const bad = nameGroup(real, entries);
+    check('(2) the catalog name of every entry (' + entries.length + ') is formatGridName of its source: "{ordnung}{d|q|*}1/{group} {tokens}"', bad.length === 0, bad.slice(0, 2).join(' | '));
     let nb = [], nc = 0;
     for (const shape of SHAPES) for (const ordnung of ORDNUNGEN) {
         const e = entries.find(x => x.grid.shape === shape && x.grid.ordnung === ordnung && x.count === 2) || entries.find(x => x.grid.shape === shape && x.grid.ordnung === ordnung && x.count === 1);   // triangle / square ordnung 1 has a single line
         if (!e) continue;
         const c = shape === 'hex' ? ordnung : ordnung + 1;
         const w = H.makeRenderWorld(shape, c, 3, 'rotation_reflection6');
-        const conns = e.lines.map(t => P(`pairForLineKey(getLineKeyTable(${J(e.grid)}), parseLineKey(${J(t)}))`));
+        const conns = e.lines.map(t => real.P(`pairForLineKey(getLineKeyTable(${J(e.grid)}), parseLineKey(${J(t)}))`));
         w.baseConnections(JSON.parse(J(conns)));
         const live = w.get('buildExportData().name');
-        nc++; if (live !== P(`catalogNameV2(${J(e.grid)}, ${J(e.lines)})`)) nb.push(shape + ordnung + ': ' + live);
+        nc++; if (live !== real.P(`catalogNameV2(${J(e.grid)}, ${J(e.lines)})`)) nb.push(shape + ordnung + ': ' + live);
     }
-    check('(3) the live generator\'s export name for the same pattern equals the catalog name (' + nc + ' patterns: every shape x ordnung)', nb.length === 0 && nc === 9, nb.join(' | '));
+    check('(2) the live generator\'s export name for the same pattern equals the catalog name (' + nc + ' patterns: every shape x ordnung)', nb.length === 0 && nc === 9, nb.join(' | '));
 }
 
-// ---- 4. the codec ----------------------------------------------------------------------------------------------------------------------------------------
+// ---- 3. the codec ---------------------------------------------------------------------------------------------------------------------------------------
 {
-    const rt = entries.every(e => { const b = P(`parseCatalogPathV2(${J(e.path)})`); return b && J(JSON.parse(J(b.grid))) === J(e.grid) && J(JSON.parse(J(b.tokens))) === J(e.lines); });
-    check('(4) the codec is reversible for every path: parseCatalogPathV2(path) = the entry\'s grid and lines', rt);
-    check('(4) the path has the layout gallery/v2/{shape}/{ordnung}/lage{lage}/k{count}/{3|4|6}star/{segment}.svg (lage in the path, the bar written "-")', entries.every(e => e.path.startsWith(`gallery/v2/${e.grid.shape}/${e.grid.ordnung}/lage${e.grid.lage}/k${e.count}/${{ triangle: 3, square: 4, hex: 6 }[e.grid.shape]}star/`)) && entries.some(e => e.lines.some(t => t.endsWith('~')) && e.path.includes('-')) && !entries.some(e => /[~+]/.test(e.path)));
-    const sorted = P("catalogSortedTokensV2(['65a', '12.11a', '21a', '21a'])");
-    check('(4) tokens are sorted NUMERICALLY (compareLineKeys), duplicates kept: 21a 21a 65a 12.11a, not the string order 12.11a 21a 21a 65a', J(sorted) === J(['21a', '21a', '65a', '12.11a']) && P("catalogPathV2({ shape: 'hex', ordnung: 3, lage: 1 }, catalogSortedTokensV2(['65a', '12.11a']))") === 'gallery/v2/hex/3/lage1/k2/6star/65a_12.11a.svg');
-    check('(4) a lage-2 grid has its own path (lage in the path: two grids never share a file)', P("catalogPathV2({ shape: 'square', ordnung: 2, lage: 2 }, ['11e'])") !== P("catalogPathV2({ shape: 'square', ordnung: 2, lage: 1 }, ['11e'])") && /\/lage2\//.test(P("catalogPathV2({ shape: 'square', ordnung: 2, lage: 2 }, ['11e'])")));
-    // one source: gallery.js and the tools carry no path template or name builder of their own
-    const g = read('gallery.js'), tools = ['tools/gallery/generate-v2.js'].map(read).join('\n');
-    check('(4) gallery.js has no codec of its own (no gallery/v2 path template, no k${count} segment, no name builder): it calls catalogPathV2 / catalogNameV2 / catalogLinkV2 / catalogPasteV2 from core/catalog.js', !/gallery\/v2\/\$\{|`gallery\/|k\$\{|star['`]/.test(g.replace(/const CATALOG_V2_(MANIFEST|BACKFILL) = [^\n]*\n/g, '')) && !/function (catalogPathV2|catalogNameV2|catalogLinkV2|catalogPasteV2|catalogSortedTokensV2|parseCatalogPathV2)\b/.test(g) && /catalogPathV2\(/.test(g) && /catalogNameV2\(/.test(g) && /catalogLinkV2\(/.test(g) && /catalogPasteV2\(/.test(g));
-    check('(4) the tools use the codec through core/catalog.js only (catalogEntryV2), no own template', /catalogEntryV2/.test(tools) && !/k\$\{|star`|'star'/.test(tools) && /'core\/catalog\.js'/.test(read('tools/gallery/renderSingleCellSVG.js')));
-    // the viewer refuses what is not v2 (extracted normalizeEntryV2 from gallery.js)
-    const fnSrc = name => { const m = g.match(new RegExp('\\nfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}\\n')); return m ? m[0] : ''; };
-    vm.runInContext(fnSrc('normalizeEntryV2'), page);
-    const norm = o => { try { return P(`normalizeEntryV2(${J(o)})`); } catch (e) { return 'refused'; } };
-    const oldRec = { path: 'gallery/triangle/3/k2/D3/0+1.svg', shape: 'triangle', order: 3, symmetryMode: 'rotation_reflection6', groupToken: 'D3', count: 2, orbitIds: [0, 1], isSample: false, rendererVersion: '1.11-catalog-v1' };
-    const good = entries[5], other = Object.assign({}, good, { path: entries[6].path }), bad2 = Object.assign({}, good, { count: 9 }), noGrid = Object.assign({}, good); delete noGrid.grid;
-    check('(4) the viewer accepts a v2 record and refuses an old orbitIds record, a path that does not match its grid and lines, a wrong count and a record without grid',
-        norm(good) !== 'refused' && norm(good).shape === good.grid.shape && norm(good).order === good.grid.ordnung && [oldRec, other, bad2, noGrid, null, 'x'].every(r => norm(r) === 'refused'));
-    check('(4) the viewer reads gallery/v2/manifest.jsonl and gallery/v2/ostwald-backfill.csv, not the old files', /const CATALOG_V2_MANIFEST = 'gallery\/v2\/manifest\.jsonl';/.test(g) && /const CATALOG_V2_BACKFILL = 'gallery\/v2\/ostwald-backfill\.csv';/.test(g) && !/fetch\('gallery\/(manifest|ostwald)/.test(g));
+    const bad = codecGroup(real, entries);
+    check('(3) the codec is reversible for every path: parseCatalogPathV2(path) = the entry\'s grid and lines', !bad.includes('reversible'));
+    check('(3) the path has the layout gallery/v2/{shape}/{ordnung}/lage{lage}/k{count}/{3|4|6}star/{segment}.svg (lage in the path)', !bad.includes('layout') && entries.some(e => e.lines.some(t => t.endsWith('~'))) === entries.some(e => e.path.includes('-')));
+    check('(3) tokens are sorted NUMERICALLY (compareLineKeys), duplicates kept: 21a 21a 65a 12.11a, not the string order 12.11a 21a 21a 65a', !bad.includes('order'));
+    check('(3) a lage-2 grid has its own path (lage in the path: two grids never share a file)', !bad.includes('lage'));
+    // one source: the page scripts carry no path template or name builder of their own
+    const own = ['gallery.js', 'gallery-register.js'].map(read).join('\n');
+    check('(3) gallery.js and gallery-register.js have no codec of their own (no gallery/v2 path template, no k${count} segment, no name builder): they call core/catalog.js', !/gallery\/v2\/\$\{|`gallery\/|k\$\{|star['`]/.test(own) && !/function (catalogPathV2|catalogNameV2|catalogLinkV2|catalogPasteV2|catalogSortedTokensV2|catalogEntryV2)\b/.test(own) && /catalogLinkV2\(/.test(read('gallery-register.js')));
+    check('(3) the catalog is gone (task 319e): no gallery/ folder, no catalog generator or old catalog tools, no catalog view in gallery.html', !fs.existsSync(path.join(ROOT, 'gallery')) && ['generate-v2.js', 'generate.js', 'catalogPath.js', 'convert-backfill.js'].every(f => !fs.existsSync(path.join(ROOT, 'tools/gallery', f))) && !/catalog-view|tab-catalog|detail-overlay/.test(html));
 }
 
-// ---- 5. backfill; the old catalog is gone ---------------------------------------------------------------------------------------------------------------
+// ---- 4. sabotage: a mutated COPY of core/catalog.js must turn the guarding group red; the unmutated copy stays green --------------------------------------------------
 {
-    // task 066 (G7b): the four rows of the old gallery/ostwald-backfill.csv (legacy path = triangle, legacy count 3, group D3, orbit ids 0..3) are mapped to key paths: each committed
-    // row must be the key path of the legacy orbit's representative pair, recomputed here from the legacy orbit table (computeThemeLineOrbits stays) and the line-key table
-    const rows = read('gallery/v2/ostwald-backfill.csv').split('\n').filter(Boolean), header = rows.shift();
-    check('(5) gallery/v2/ostwald-backfill.csv has the old header and the 4 plate rows, each path a catalog entry of the manifest', header === 'catalogPath,label,url' && rows.length === 4 && rows.every(r => entries.some(e => e.path === r.split(',')[0])));
-    const spec = { shape: 'triangle', ordnung: 2, lage: 1 };
-    const want = [0, 1, 2, 3].map(id => P(`(function () { const g = buildGrid(${J(spec)}, { sizeFactor: 1.3, canvasW: 300, canvasH: 300 }), t = computeThemeLineOrbits(g.nodes, g.centroid, 'triangle', 'rotation_reflection6', g.outerCorners), tb = getLineKeyTable(${J(spec)}), p = t.orbits[${id}].pairs[0]; return catalogPathV2(${J(spec)}, [formatLineKey(lineKeyForPair(tb, p[0], p[1]))]); })()`));
-    check('(5) the rows are the key paths of the legacy orbits 0..3 of triangle c = 3 (the conversion recomputed from the legacy table: nothing lost, nothing remapped by hand)', J(rows.map(r => r.split(',')[0])) === J(want), J(want));
-    check('(5) the labels and urls are the plates of the old rows (2. Net x2, 3. Net 2nd, 4. Tri-Hex)', J(rows.map(r => r.split(',')[1])) === J(['2. Net', '2. Net', '3. Net 2nd', '4. Tri-Hex']) && rows.every(r => /^https:\/\/www\.die-welt-der-formen\.de\/world\.html#sh-/.test(r.split(',').slice(2).join(','))));
-    check('(5) the old catalog is gone: gallery/ holds only v2, and the old generator / path / converter tools do not exist', fs.readdirSync(path.join(ROOT, 'gallery')).join() === 'v2' && ['generate.js', 'catalogPath.js', 'convert-backfill.js'].every(f => !fs.existsSync(path.join(ROOT, 'tools/gallery', f))));
+    const src = read('core/catalog.js');
+    const sample = entries.filter((e, i) => i % 11 === 0 || e.grid.ordnung === 1);
+    const mutate = (from, to) => { if (src.split(from).length !== 2) throw new Error('sabotage anchor not unique: ' + from); return src.replace(from, () => to); };
+    const run = (name, catSrc, groupFn, expectRed) => {
+        const c = contexts(catSrc), bad = groupFn(c, sample);
+        check('sabotage: ' + name + (expectRed ? ' -> the group turns red' : ' -> the group stays green'), expectRed ? bad.length > 0 : bad.length === 0, bad.slice(0, 2).join(' | '));
+    };
+    run('unmutated copy of core/catalog.js (control)', src, linkGroup, false);
+    run('catalogLinkV2 drops the opts (layer=new lost)', mutate("formatTransportUrlV2(entry.grid, keys, opts)", "formatTransportUrlV2(entry.grid, keys, {})"), linkGroup, true);
+    run('catalogLinkV2 writes another page ("gallery.html")', mutate("return 'index.html' + formatTransportUrlV2", "return 'gallery.html' + formatTransportUrlV2"), linkGroup, true);
+    run('catalogLinkV2 leaves the second line out', mutate("const keys = entry.lines.map(t => parseLineKey(t));\n    return 'index.html'", "const keys = entry.lines.slice(0, 1).map(t => parseLineKey(t));\n    return 'index.html'"), linkGroup, true);
+    run('catalogPasteV2 pastes no lines', mutate("formatTransportPasteV2(entry.grid, entry.lines.map(t => parseLineKey(t)))", "formatTransportPasteV2(entry.grid, [])"), linkGroup, true);
+    run('catalogNameV2 names only the first line', mutate("return formatGridName(grid, keys);", "return formatGridName(grid, keys.slice(0, 1));"), nameGroup, true);
+    run('catalogSortedTokensV2 sorts by string', mutate("keys.sort(compareLineKeys).map(k => formatLineKey(k))", "keys.map(k => formatLineKey(k)).sort()"), codecGroup, true);
+    run('catalogPathV2 leaves the lage out of the path', mutate("'lage' + grid.lage, ", ""), codecGroup, true);
 }
 
 console.log(`\n${pass}/${pass + fail} checks passed`);

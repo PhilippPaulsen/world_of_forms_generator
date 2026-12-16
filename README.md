@@ -45,7 +45,7 @@ Deployed via GitHub Pages and embedded in [ReadyMag](https://readymag.com) via i
 
 ## Register (`gallery.html`)
 
-`gallery.html` opens on the **Register** tab (the other tab is **Catalog**). The register lists the forms of a net by their file form (for example `4q1_4s_21a`, followed by a check tail), lets you look a form up by typing or pasting its name, and links each form to the Studio.
+`gallery.html` is the **Register** (the Form organ; the former Catalog view and its data `gallery/v2/` were removed on 2026-12-16, task 319e). The register lists the forms of a net by their file form (for example `4q1_4s_21a`, followed by a check tail), lets you look a form up by typing or pasting its name, and links each form to the Studio.
 
 - `index.html?form=<file form>` opens the Studio with that form. A name that fails the check is refused with a warning in the console only.
 - The register keeps a short "recently viewed" list in the browser's `localStorage`, key `wof-register-recent`: `{ "v": 1, "forms": [file forms, newest first] }`, at most 12 entries. Nothing is sent anywhere; without storage the list lives in memory only.

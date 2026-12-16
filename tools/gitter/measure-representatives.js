@@ -7,7 +7,7 @@
  *
  *   node tools/gitter/measure-representatives.js              prints the measurement
  *   node tools/gitter/measure-representatives.js --json       the machine-readable result (its sha256 goes to stderr: the report quotes it)
- *   node tools/gitter/measure-representatives.js --catalog    only the acceptance catalog (gallery/v2/manifest.jsonl) consequences
+ *   (task 319e: the part for the acceptance catalog gallery/v2 and its --catalog flag are gone with the catalog)
  *
  * Three levels, each per orbit and per member (ONE member drawn alone, so the drawing is that member's):
  *   geometry  the segment multiset as UNDIRECTED segments (endpoints rounded to 0.001 px) - what a straight line looks like
@@ -131,43 +131,12 @@ function measureTessellation(shape, c, ordnung) {
     result.tessellation.push(rec);
 }
 
-if (!ARGS.has('--catalog')) {
+{
     for (const shape of SHAPES) for (let ordnung = 1; ordnung <= 5; ordnung++) measureGrid(shape, shape === 'hex' ? ordnung : ordnung + 1, ordnung);
     measureGrid('square', 7, 6);   // square c = 1..7: c = 2..6 are ordnung 1..5 above, c = 7 is ordnung 6; c = 1 is the legacy marker with the node set of c = 2 (no extra orbits)
     for (const shape of SHAPES) for (let ordnung = 1; ordnung <= 3; ordnung++) measureTessellation(shape, shape === 'hex' ? ordnung : ordnung + 1, ordnung);
 }
 
-// ---- the consequence for the acceptance catalog (gallery/v2) -----------------------------------------------------------------------------------------------
-const manifestPath = path.join(ROOT, 'gallery', 'v2', 'manifest.jsonl');
-const catalog = { entries: 0, geoAffected: 0, dirAffected: [], byGrid: {}, previewDiffersFromSourceRep: 0 };
-if (fs.existsSync(manifestPath)) {
-    const entries = fs.readFileSync(manifestPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
-    const cache = new Map();
-    for (const e of entries) {
-        const ck = e.grid.shape + e.grid.ordnung;
-        if (!cache.has(ck)) {
-            const sb = sandbox(), spec = { shape: e.grid.shape, ordnung: e.grid.ordnung, lage: 1 };
-            const grid = sb.buildGrid(spec, { sizeFactor: SF, canvasW: SIZE, canvasH: SIZE });
-            sb.centroid = grid.centroid; sb.outerCorners = grid.outerCorners; sb.currentShape = e.grid.shape;
-            const table = sb.getLineKeyTable(spec), info = new Map();
-            for (const ent of table.entries) {
-                const geo = new Set(), dir = new Set();
-                ent.pairs.forEach(p => { const x = cellDrawing(sb, grid, e.grid.shape, p); geo.add(sig(x.geo)); dir.add(sig(x.dir)); });
-                info.set(ent.token, { geo: geo.size, dir: dir.size });
-            }
-            cache.set(ck, info);
-        }
-        const info = cache.get(ck);
-        catalog.entries++;
-        catalog.byGrid[ck] = catalog.byGrid[ck] || { entries: 0, dirAffected: 0, dirTokens: new Set() };
-        catalog.byGrid[ck].entries++;
-        if (e.lines.some(t => info.get(t).geo > 1)) catalog.geoAffected++;
-        const bad = e.lines.filter(t => info.get(t).dir > 1);
-        if (bad.length) { catalog.byGrid[ck].dirAffected++; bad.forEach(t => catalog.byGrid[ck].dirTokens.add(t)); catalog.dirAffected.push({ path: e.path, tokens: bad }); }
-    }
-    Object.values(catalog.byGrid).forEach(g => { g.dirTokens = [...g.dirTokens]; });
-}
-result.catalog = catalog;
 result.summary = {
     orbits: result.grids.reduce((a, g) => a + g.orbits, 0),
     orbitsWithDifferingGeometry: result.grids.reduce((a, g) => a + g.geoBad, 0),
@@ -194,6 +163,4 @@ if (ARGS.has('--json')) {
     console.log('\nsummary: ' + J2(result.summary));
     result.grids.filter(g => g.examples.length).slice(0, 4).forEach(g => console.log('\ndirection example ' + g.shape + ' c=' + g.c + ': ' + J2(g.examples[0])));
     result.grids.filter(g => g.leaningExample).slice(0, 2).forEach(g => console.log('\nleaning-curve example ' + g.shape + ' c=' + g.c + ': ' + J2(g.leaningExample)));
-    console.log('\nacceptance catalog (gallery/v2): ' + catalog.entries + ' entries; geometry differs for ' + catalog.geoAffected + '; direction differs for ' + catalog.dirAffected.length);
-    Object.entries(catalog.byGrid).filter(([, g]) => g.dirAffected).forEach(([k, g]) => console.log(`  ${k}: ${g.dirAffected}/${g.entries} entries, lines ${g.dirTokens.join(' ')}`));
 }

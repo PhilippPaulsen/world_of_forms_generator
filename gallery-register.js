@@ -1274,6 +1274,6 @@ function initRegister() {
     const act = _regEl('reg-msg-action');
     if (act) act.addEventListener('click', () => { if (_regAltFile) regSearch(_regAltFile, true); });   // the rotation reading of the display form: found as itself, no second action
     _regRecent = regRecentLoad(); regRecentRender();
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('hashchange', () => { if (typeof showView === 'function') showView('register'); regOpenHash(); });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('hashchange', () => { regOpenHash(); });
     regOpenHash();
 }

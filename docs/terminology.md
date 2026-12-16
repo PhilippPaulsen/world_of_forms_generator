@@ -51,7 +51,7 @@ These terms describe structures and operations, independent of any specific patt
 | Zweier / Dreier / Vierer | pairs / triples / quadruples | not "-fold" (reserved for "-faltig", symmetry multiplicity) |
 | heimliches Gesetz | hidden law | Ostwald's term (Die Welt der Formen, Erste Mappe, the "free clothing" passage - see Roadmap 1.5) for the effect when a free/naturalistic stroke's underlying theme-line is hidden rather than shown - the pattern still follows a strict rule, but that rule isn't visible on its face. Implemented as `curveType.visible` (`core/curves.js`, `kind: 'free'`) - `false` hides the underlying chord (the "hidden law" case Ostwald names), `true` shows both. |
 | Farborgel | Color Organ | proper name (the color tool), visible text only, US spelling; not in file, function or variable names |
-| Formorgel | Form Organ | proper name (the pattern catalog), visible text only, US spelling; not in file, function or variable names |
+| Formorgel | Form Organ | proper name (the pattern register; the catalog view was removed in task 319e), visible text only, US spelling; not in file, function or variable names |
 | Netzorgel | Net Organ | proper name, visible text only, US spelling; not in file, function or variable names |
 | Atlas | Atlas | proper name / view of the Farborgel page (the 28 registers x 24 hues); "Atlasfarben" = atlas colors; not translated further |
 | Weißgleiche / Schwarzgleiche | isotints / Black (isotints) | UI text on the main page and the Farborgel page ("White (isotints)", "Black (isotints)"); core/color.js still says "Isotones (Schwarzgleiche)" - to be unified (type K) |
@@ -69,7 +69,7 @@ Ostwald named patterns by hand and explicitly acknowledged the practice doesn't 
 - **generatable**: produced programmatically from the grid and its lines (the export carries it, `meta.grid` + `geometry.lineKeys` + `name`)
 - **scalable**: works identically for pattern #1 and pattern #10,000
 
-Ostwald's names remain valuable as historical/editorial reference and stay attached as metadata (the Ostwald backfill of the catalog) — this scheme doesn't erase them, it adds a parallel, systematic identifier.
+Ostwald's names remain valuable as historical/editorial reference and stay attached as editorial reference (the Ostwald plates of the former catalog, `gallery/v2/ostwald-backfill.csv`, were removed on 2026-12-16, task 319e) — this scheme doesn't erase them, it adds a parallel, systematic identifier.
 
 ### Grammar (v2)
 
@@ -82,7 +82,7 @@ Name: `{ordnung}{d|q|*}{lage}/{3*|4*|6*} {token}+{token}+...` — implemented in
 
 **What a key names.** A line key names the **undirected straight line orbit**: the set of lines the whole main group maps onto one another within one grid `{shape, ordnung, lage}`. The direction of travel is free (task 065, `tools/gitter/test-member-geometry.js`): every member of the orbit draws the same geometry; only the direction of a member's segments may differ, which matters for a leaning curve and for a free curve (seeded by node ids), never for a straight line. The representative a key resolves to (`pairForLineKey`) runs from the end with the larger node number to the other; for `z1 = z2` the two directions are not told apart by the key.
 
-**Transport.** A pattern travels as its grid and its tokens: URL `?v=2&shape=&ordnung=&lage=&group=&lines=...[&layer=new]`, paste `{"version":2,"grid":{shape,ordnung,lage},"group","lines":[...]}`; all tokens are checked against the grid's line table before anything is loaded, unsorted tokens are sorted. The old orbit-id format is not read any more (tasks 063, 066: refused with a version note). The catalog (`gallery/v2/`) addresses an entry by `gallery/v2/{shape}/{ordnung}/lage{lage}/k{count}/{3|4|6}star/{tokens}.svg` through the one codec `core/catalog.js`.
+**Transport.** A pattern travels as its grid and its tokens: URL `?v=2&shape=&ordnung=&lage=&group=&lines=...[&layer=new]`, paste `{"version":2,"grid":{shape,ordnung,lage},"group","lines":[...]}`; all tokens are checked against the grid's line table before anything is loaded, unsorted tokens are sorted. The old orbit-id format is not read any more (tasks 063, 066: refused with a version note). The codec `core/catalog.js` still builds the Studio link (`catalogLinkV2`) of a form for the register; its path format `gallery/v2/{shape}/{ordnung}/lage{lage}/k{count}/{3|4|6}star/{tokens}.svg` named the files of the catalog view, which no longer exists (data removed on 2026-12-16, task 319e).
 
 **Reference.** The rule was measured against the source images (`reports/054.md`, `docs/quellen/`, not committed); the oracle is `tools/gitter/measure-name-rule.js`, and `tools/gitter/test-name-rule.js` compares the core with it by coordinates (two known deviations, 5q2: 261 → 262 and 64 → 65, are tracked there).
 

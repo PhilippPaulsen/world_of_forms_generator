@@ -1,6 +1,6 @@
 // tools/gallery/test-register-view.js - task 304 (P6a): the register view of gallery.html, driven with the REAL scripts of the page in a vm (the script list is read from gallery.html).
 //   node tools/gallery/test-register-view.js
-// Classes: markup / ARIA, the view switch (the real gallery.js), net choice (all 36), lazy start, filter counts (fixed numbers), page size, tiles (SVG hash per kind), tile vectors against core/tiling.js
+// Classes: markup / ARIA, the starter (the real gallery.js; task 319e: the Register | Catalog view switch is gone), net choice (all 36), lazy start, filter counts (fixed numbers), page size, tiles (SVG hash per kind), tile vectors against core/tiling.js
 // (the real tileSquare / tileHex / tileTriangle with a recording drawShapeCell), the aspect of the tile, the mesh edge (off at the start), no IntersectionObserver.
 // Sabotage: each class gets one mutated copy of a real file (in memory); the suite must turn red on it, and the real files must stay green.
 'use strict';
@@ -48,15 +48,14 @@ function makeDom() {
         querySelector: () => null, querySelectorAll: () => [], addEventListener() { },
     };
     // the static elements the register view builds into / reads (their ids are the ones of gallery.html)
-    const ids = [...HTML.matchAll(/<(button|div|span|details|p)\b[^>]*\bid="(reg-[a-z-]+|register-view|catalog-view|tab-register|tab-catalog)"/g)];
+    const ids = [...HTML.matchAll(/<(button|div|span|details|p)\b[^>]*\bid="(reg-[a-z-]+|register-view)"/g)];
     for (const m of ids) { const el = document.getElementById(m[2]); el.tagName = m[1]; }
-    for (const m of HTML.matchAll(/<button\b[^>]*\bid="(reg-[a-z-]+|tab-[a-z]+)"[^>]*>/g)) {
+    for (const m of HTML.matchAll(/<button\b[^>]*\bid="(reg-[a-z-]+)"[^>]*>/g)) {
         const el = document.getElementById(m[1]); el.tagName = 'button';
         for (const a of m[0].matchAll(/\s(aria-[a-z]+|tabindex)="([^"]*)"/g)) el.attrs[a[1]] = a[2];
     }
     const reg = document.getElementById('register-view');
     for (const id of ['reg-row-shape', 'reg-row-group', 'reg-row-size', 'reg-row-length', 'reg-mesh-toggle', 'reg-mirror-toggle', 'reg-list', 'reg-prev', 'reg-next', 'reg-prev-bottom', 'reg-next-bottom']) reg.appendChild(document.getElementById(id));
-    document.getElementById('catalog-view').hidden = true; document.getElementById('catalog-view').hidden = true;
     return { document, byId, El };
 }
 
@@ -97,8 +96,7 @@ function suite(files, log) {
     T('markup', () => {
         check('markup (task 319b): <title> "Form organ", <header class="app-header"> with the h1 title link (the studio\'s .app-tabs pattern), <main>', /<title>Form organ<\/title>/.test(html) && /<header class="app-header">\s*<h1 class="app-tabs"><a id="reg-title" href="gallery\.html" aria-current="page">Form organ<\/a><\/h1>/.test(html) && /<main>/.test(html) && /<\/main>/.test(html) && !/Formorgel|site-sub/.test(html.replace(/<!--[\s\S]*?-->/g, '')));
         check('markup (task 319b): the net row holds the shape group, the order stepper group and the symmetry group (role=group, English names), the search is in the header', /id="reg-row-shape"[^>]*role="group" aria-label="Shape"/.test(html) && /id="reg-order-stepper" class="stepper" role="group" aria-label="Order"/.test(html) && /id="reg-row-group"[^>]*role="group" aria-label="Symmetry"/.test(html) && /<header class="app-header">[\s\S]*<form id="reg-search"[\s\S]*<\/header>/.test(html));
-        check('markup: tablist "View" with the tabs Register (selected, tabindex 0) and Catalog, aria-controls the panels', /role="tablist" aria-label="View"/.test(html) && /id="tab-register"[^>]*aria-controls="register-view" aria-selected="true" tabindex="0"/.test(html) && /id="tab-catalog"[^>]*aria-controls="catalog-view" aria-selected="false" tabindex="-1"/.test(html));
-        check('markup: panels are tabpanels labelled by their tab; the catalog panel is hidden at the start', /id="register-view"[^>]*role="tabpanel" aria-labelledby="tab-register"/.test(html) && /id="catalog-view" role="tabpanel" aria-labelledby="tab-catalog" hidden/.test(html));
+        check('markup (task 319e): no tablist, no tabs, no catalog panel, no detail dialog; the register view is a plain container (no tabpanel role) that is not hidden', !/role="tablist"|role="tab"|role="tabpanel"|id="tab-|view-tab|catalog-view|detail-overlay|id="manifest-status"/.test(html) && /<div id="register-view" class="reg-view">/.test(html));
         check('markup: every register button is type=button with aria-pressed where it is a toggle; mesh edge and mirror-equal start at false', /id="reg-mesh-toggle" aria-pressed="false"/.test(html) && /id="reg-mirror-toggle" aria-pressed="false"/.test(html) && !/<button(?![^>]*type="(?:button|submit)")[^>]*id="reg-/.test(html));
         check('markup: count and page info are plain text (task 311: the one live region is #reg-live)', /<span id="reg-count"><\/span>/.test(html) && /<span class="stepper-suffix" id="reg-page-info"><\/span>/.test(html) && /<input type="number" class="stepper-input-wide" id="reg-page-input" min="1"[^>]*inputmode="numeric" aria-label="Page"/.test(html) && /id="reg-page-input-bottom"/.test(html) && (html.match(/aria-live=/g) || []).length === 1);
         check('markup: the note about several spellings', /Some forms have more than one spelling\./.test(html));
@@ -115,7 +113,7 @@ function suite(files, log) {
         const spy = P.R('__spy');
         check('lazy start: only the start net 4q1 was asked of getLineKeyTable, no sigParseFile call at the start', spy.grids.size === 1 && spy.grids.has('square|4|1') && spy.parse === 0, [...spy.grids].join() + ' parse=' + spy.parse);
         const d = P.dom.document;
-        check('the register view is the standard view, the catalog hidden', d.getElementById('register-view').hidden === false && d.getElementById('catalog-view').hidden === true);
+        check('the register view is shown (not hidden)', d.getElementById('register-view').hidden === false);
         check('start state: group main, mesh edge OFF, mirror-equal off, no length', P.R('regState.group') === 'main' && P.R('regState.mesh') === false && P.R('regState.mirrorEqual') === false && P.R('regState.lengths.length') === 0);
         const mesh = d.getElementById('reg-mesh-toggle');
         check('start: aria-pressed of the mesh edge is "false" and no tile draws a mesh edge', mesh.getAttribute('aria-pressed') === 'false' && !P.R('document.getElementById("reg-list")').children.some(f => JSON.stringify(f.children.map(c => c.children.map(b => b.children && b.innerHTML))).includes('reg-mesh')) && !JSON.stringify(P.R('document.getElementById("reg-list").children.map(f => f.children.map(b => (b.children || []).map(t => (t.children || []).map(x => x.innerHTML))))')).includes('reg-mesh'));
@@ -125,23 +123,13 @@ function suite(files, log) {
         check('the tiles are buttons with aria-label = the display form, 49 on the start net (4q1 fits one page of 48? no: whole families, at most 48)', tiles.length > 0 && tiles.length <= 48 && tiles.every(b => b.tagName === 'button' && b.getAttribute('aria-label') && b.innerHTML.includes('<svg') && b.innerHTML.includes('>' + b.getAttribute('aria-label') + '</span>')), tiles.length);
     });
 
-    // 3. the view switch: the real gallery.js ---------------------------------------------------------------------------------------------------------
-    T('tabs', () => {
-        const d = P.dom.document, tr = d.getElementById('tab-register'), tc = d.getElementById('tab-catalog'), rv = d.getElementById('register-view'), cv = d.getElementById('catalog-view');
-        const state = () => [tr.getAttribute('aria-selected'), tc.getAttribute('aria-selected'), tr.getAttribute('tabindex'), tc.getAttribute('tabindex'), rv.hidden, cv.hidden].join();
-        check('tabs: start = Register selected', state() === 'true,false,0,-1,false,true', state());
-        tr.fire('keydown', { key: 'ArrowRight' });
-        check('tabs: ArrowRight selects Catalog, shows it, hides the register, focuses the tab', state() === 'false,true,-1,0,true,false' && tc.focused === true, state());
-        tc.fire('keydown', { key: 'ArrowRight' });
-        check('tabs: ArrowRight wraps to Register', state() === 'true,false,0,-1,false,true', state());
-        tr.fire('keydown', { key: 'End' });
-        check('tabs: End selects the last tab (Catalog)', state() === 'false,true,-1,0,true,false', state());
-        tc.fire('keydown', { key: 'Home' });
-        check('tabs: Home selects the first tab (Register)', state() === 'true,false,0,-1,false,true', state());
-        tr.fire('keydown', { key: 'ArrowLeft' });
-        check('tabs: ArrowLeft wraps to Catalog', state() === 'false,true,-1,0,true,false', state());
-        tr.click();
-        check('tabs: a click on Register selects it', state() === 'true,false,0,-1,false,true', state());
+    // 3. the starter: the real gallery.js (task 319e: it only starts the register) --------------------------------------------------------------------
+    T('starter', () => {
+        const g = files['gallery.js'] !== undefined ? files['gallery.js'] : read('gallery.js');
+        check('starter: gallery.js calls initRegister() once and has no view switch, tabs or catalog code', (g.match(/initRegister\(\)/g) || []).length === 1 && !/showView|wireViewTabs|tab-|manifest|fetch\(/.test(g.replace(/\/\*[\s\S]*?\*\//, '')) && g.split('\n').length < 20, g.split('\n').length + ' lines');
+        const tiles = [];
+        P.R('document.getElementById("reg-list")').walk(n => { if (n.className === 'reg-tile') tiles.push(n); });
+        check('starter: after the page ran, the register list holds tiles (initRegister was called by gallery.js)', tiles.length > 0, tiles.length);
     });
 
     // 4. net choice: all 36 -------------------------------------------------------------------------------------------------------------------------
@@ -308,7 +296,7 @@ const SAB = [
     ['tile without aria-label', 'gallery-register.js', "b.setAttribute('aria-label', entry.display);", "", /aria-label/],
     ['mesh edge on at the start', 'gallery-register.js', 'lengths: [], page: 0, mesh: false, size', 'lengths: [], page: 0, mesh: true, size', /start state|start: aria-pressed/],
     ['eager: all 36 nets built at the start', 'gallery-register.js', 'regRender();   // the start net only', 'regNetSpecs().forEach(s => regFamilies(s)); regRender();   // the start net only', /lazy start/],
-    ['view switch: End key dead', 'gallery.js', "e.key === 'End'", "e.key === 'End_'", /End selects/],
+    ['starter: gallery.js does not call initRegister', 'gallery.js', "  initRegister();\n", "", /starter/],
     ['markup: mesh toggle starts pressed', 'gallery.html', 'id="reg-mesh-toggle" aria-pressed="false"', 'id="reg-mesh-toggle" aria-pressed="true"', /markup: every register button/],
 ];
 for (const [name, file, from, to, expect] of SAB) {

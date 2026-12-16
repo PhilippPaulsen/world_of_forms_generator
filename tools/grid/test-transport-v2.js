@@ -219,8 +219,8 @@ const STATE = () => T.get('JSON.stringify({ connections, nodes, gridSpec, gridRe
     // the pin of task 063 (decision B), REVERSED by task 066 (G7b): the legacy reader and everything that served only the old format must not exist any more
     const code = sketch.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
     check('(5) PIN (reversed in task 066): legacyCatalogReader, isWellFormedCatalogPattern, CATALOG_URL_SHAPES / CATALOG_URL_MODES do not exist in sketch.js, and the catalog path no longer resolves orbit ids (no computeThemeLineOrbitTable in resolveCatalogPatternConnections)', !/legacyCatalogReader|isWellFormedCatalogPattern|CATALOG_URL_(SHAPES|MODES)/.test(code) && !/computeThemeLineOrbitTable/.test(fnSrc(sketch, 'resolveCatalogPatternConnections')) && !/pattern\.orbitIds/.test(code));
-    const gal = read('gallery.js');
-    check('(5) the Formorgel writes v2 (catalogLinkV2 / catalogPasteV2) and no orbitIds; there is no old catalog any more (gallery/ holds v2 only)', /catalogLinkV2\(entry, extra\)/.test(gal) && /catalogPasteV2\(entry\)/.test(gal) && !/orbitIds:\s|orbitIds\.join/.test(gal.replace(/\/\/[^\n]*/g, '')) && fs.readdirSync(path.join(ROOT, 'gallery')).join() === 'v2');
+    const gal = read('gallery-register.js') + '\n' + read('gallery.js');   // task 319e: the Formorgel is the register; its Studio link is catalogLinkV2 (the catalog view with its paste button is gone)
+    check('(5) the Formorgel writes v2 (catalogLinkV2) and no orbitIds; there is no catalog and no old catalog any more (no gallery/ folder)', /catalogLinkV2\(\{ grid: form\.grid, lines: form\.tokens \}\)/.test(gal) && !/orbitIds:\s|orbitIds\.join/.test(gal.replace(/\/\/[^\n]*/g, '')) && !fs.existsSync(path.join(ROOT, 'gallery')));
 
 }
 
