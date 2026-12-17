@@ -101,7 +101,14 @@ function _organBuild() {
     const et = document.createElement('p'); et.id = 'organ-error-text'; et.className = 'organ-error-text';
     const eb = document.createElement('button'); eb.type = 'button'; eb.className = 'reg-btn'; eb.id = 'organ-error-back'; eb.textContent = 'Back to register';
     err.appendChild(et); err.appendChild(eb);
-    d.appendChild(head); d.appendChild(stage); d.appendChild(err);
+    const lists = document.createElement('div'); lists.className = 'organ-lists'; lists.id = 'organ-lists';
+    for (const side of ['lighter', 'denser']) {
+        const sec = document.createElement('section'); sec.className = 'organ-sec'; sec.id = 'organ-sec-' + side; sec.setAttribute('aria-labelledby', 'organ-sec-h-' + side);
+        const hh = document.createElement('h3'); hh.id = 'organ-sec-h-' + side; hh.className = 'organ-sec-h';
+        const ul = document.createElement('ul'); ul.id = 'organ-list-' + side; ul.className = 'organ-list';
+        sec.appendChild(hh); sec.appendChild(ul); lists.appendChild(sec);
+    }
+    d.appendChild(head); d.appendChild(stage); d.appendChild(lists); d.appendChild(err);
     document.body.appendChild(d);
     _organDlg = d;
     d.addEventListener('close', _organCleanup);   // Esc, the Close button and a second quick Esc all end here
@@ -155,6 +162,21 @@ function _organRenderCentre() {
     const v = document.createElement('span'); v.className = 'organ-val'; v.textContent = organValueText(st.centre.value) + ' line length / area';
     cap.appendChild(n); cap.appendChild(v);
 }
+// "Further lighter / denser": the neighbours behind the ring, nearest first, with their Messwert (page 0 of the list, 24)
+function _organRenderLists() {
+    const st = _organSt, box = _organEl('organ-lists');
+    box.hidden = st.status === 'error';
+    for (const side of ['lighter', 'denser']) {
+        const h = _organEl('organ-sec-h-' + side), ul = _organEl('organ-list-' + side), items = st.further[side], tot = st.furtherTotal ? st.furtherTotal[side] : 0, bad = st.furtherError && st.furtherError[side];
+        h.textContent = 'Further ' + side + (items && tot ? ' · ' + tot : '');
+        ul.textContent = '';
+        if (st.status !== 'ready' || (!items && !bad)) { for (const li of _organSkel(1)) { li.className = 'organ-skel organ-skel-small'; ul.appendChild(li); } continue; }
+        if (bad) { const li = document.createElement('li'); li.className = 'organ-list-note'; li.textContent = 'Could not load this list.'; ul.appendChild(li); continue; }
+        if (!items.length) { const li = document.createElement('li'); li.className = 'organ-list-note'; li.textContent = 'None in this net.'; ul.appendChild(li); continue; }
+        for (const x of items) { const li = _organTile(x, 'Further ' + side); li.className = 'organ-small'; ul.appendChild(li); }
+        if (tot > items.length) { const li = document.createElement('li'); li.className = 'organ-list-note'; li.textContent = '+ ' + (tot - items.length) + ' more'; ul.appendChild(li); }
+    }
+}
 function _organRenderNav() {
     const st = _organSt, p = _organEl('organ-prev'), n = _organEl('organ-next'), ready = st.status === 'ready';
     p.setAttribute('aria-disabled', ready && st.lighter === 0 ? 'true' : 'false');
@@ -169,7 +191,7 @@ function _organRender() {
     err.hidden = st.status !== 'error'; stage.hidden = st.status === 'error';
     _organEl('organ-error-text').textContent = st.error;
     d.setAttribute('aria-busy', st.status === 'loading' ? 'true' : 'false');
-    _organRenderCentre(); _organRenderRing(); _organRenderNav(); _organRenderNote();
+    _organRenderCentre(); _organRenderRing(); _organRenderLists(); _organRenderNav(); _organRenderNote();
 }
 function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(text); }
 function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
@@ -243,7 +265,7 @@ function _organFail(res) {
 function organLoad(sel, pre) {
     const st = _organSt, gen = ++st.gen;
     _organClearTimers();
-    st.status = 'loading'; st.ring = []; st.pos = null; st.further = { lighter: null, denser: null }; st.note = '';
+    st.status = 'loading'; st.ring = []; st.pos = null; st.further = { lighter: null, denser: null }; st.furtherTotal = { lighter: 0, denser: 0 }; st.furtherError = { lighter: false, denser: false }; st.note = '';
     if (pre) { st.centre = pre; organRemember(st, pre); }
     _organRender();
     _organWaitTimer = setTimeout(() => { _organWaitTimer = null; if (st.gen === gen && st.status === 'loading' && _organDlg) _organDlg.dataset.wait = '1'; }, ORGAN_WAIT_MS);
@@ -256,6 +278,13 @@ function organLoad(sel, pre) {
         organRemember(st, res.centre);
         st.centre = res.centre; st.ring = res.ring; st.total = res.total; st.lighter = res.lighter; st.denser = res.denser; st.pos = res.pos; st.status = 'ready'; st.error = '';
         _organRender();
+        for (const side of ['lighter', 'denser']) {
+            _regCall('ringList', [st.spec, 'main', null, res.centre.sel, 0, side], side === 'lighter' ? 'organL' : 'organD', r => {
+                if (st.gen !== gen || !st.open) return;
+                if (!r || !r.ok) st.furtherError[side] = true; else { st.further[side] = r.items; st.furtherTotal[side] = r.total; }
+                _organRenderLists();
+            });
+        }
         _organSay('Centre ' + (res.centre.name || res.centre.file) + ', ' + organValueText(res.centre.value) + ', ' + res.lighter + ' lighter and ' + res.denser + ' denser neighbours');
     });
 }
