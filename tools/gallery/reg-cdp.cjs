@@ -11,9 +11,10 @@ const chromePath = () => [process.env.AUFNAHME_CHROME, '/Applications/Google Chr
 async function open(ROOT) {
     const exe = chromePath();
     if (!exe || typeof WebSocket !== 'function') return null;
-    const over = { html: null, js: null };
+    const over = { html: null, js: null, files: {} };   // files: served path -> text (task 323b: any other file, e.g. '/gallery-organ.js')
     const srv = http.createServer((req, res) => {
         const u = decodeURIComponent(req.url.split('?')[0]), f = path.join(ROOT, u === '/' ? 'index.html' : u);
+        if (over.files[u] !== undefined) { res.writeHead(200, { 'content-type': MIME[path.extname(u)] || 'text/plain', 'cache-control': 'no-store' }); return res.end(over.files[u]); }
         if (u === '/gallery-register.js' && over.js !== null) { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); return res.end(over.js); }
         if (u === '/gallery.html' && over.html !== null) { res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }); return res.end(over.html); }
         if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('no'); }

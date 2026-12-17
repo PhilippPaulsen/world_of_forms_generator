@@ -294,7 +294,16 @@ function _organHistClose(refocus) {
     hl.hidden = true; hb.setAttribute('aria-expanded', 'false');
     if (refocus) hb.focus();
 }
+// the focus trap: Tab at the last control goes to the first, Shift+Tab at the first to the last (a modal dialog would otherwise hand the focus to the browser's own controls)
+function _organTrap(e) {
+    const d = _organDlg, items = [...d.querySelectorAll('button, [href], input, select, textarea, [tabindex]')].filter(x => x.tabIndex >= 0 && !x.closest('[hidden]') && x.getClientRects().length);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], a = document.activeElement;
+    if (e.shiftKey && (a === first || !d.contains(a))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (a === last || !d.contains(a))) { e.preventDefault(); first.focus(); }
+}
 function _organKey(e) {
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) { _organTrap(e); return; }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const hl = _organEl('organ-hist-list'), inHist = hl && !hl.hidden && hl.contains(e.target);
     if (inHist) {
