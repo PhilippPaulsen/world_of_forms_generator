@@ -485,23 +485,51 @@ function _regRingBegin(spec, group, file, sel) {
     const nb = _regRingNeighbours(rd, T), centre = _regRingPattern(grid, table, rd, T, nb.IS);
     return { ok: true, grid, table, rd, T, nb, centre };
 }
-// the ring of a centre: the centre, up to 2 * REG_RING_SIDE neighbours (the nearest lighter and the nearest denser, the other side fills up, a small net gives fewer), the number of all neighbours
+// task 323b: the values of all pictures of the net, sorted (one per picture: the entries with the same elementary orbits are one), made once per net (rd.vals) -> the position of a centre among them
+function _regRingVals(rd) {
+    if (rd.vals) return rd.vals;
+    const seen = new Map();
+    for (let i = 0; i < rd.E.length; i++) { const k = rd.E[i].join(','); if (!seen.has(k)) seen.set(k, _regRingQ(_regRingValue(rd, rd.E[i]))); }
+    const all = [...seen.values()].sort((a, b) => a - b);
+    let levels = 0;
+    for (let i = 0; i < all.length; i++) if (i === 0 || all[i] !== all[i - 1]) levels++;
+    rd.vals = { all, levels };
+    return rd.vals;
+}
+function _regRingLow(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }   // the first index with a[i] >= x
+function _regRingPlace(rd, value) {   // { pictures, below (pictures with a smaller value), equal (the same value), levels (distinct values), min, max (as numbers, 1e-9 steps) }
+    const v = _regRingVals(rd), c = _regRingQ(value), lo = _regRingLow(v.all, c), hi = _regRingLow(v.all, c + 1);
+    return { pictures: v.all.length, below: lo, equal: hi - lo, levels: v.levels, min: v.all.length ? v.all[0] / 1e9 : 0, max: v.all.length ? v.all[v.all.length - 1] / 1e9 : 0 };
+}
+// the ring of a centre: the centre, up to 2 * REG_RING_SIDE neighbours (the nearest lighter and the nearest denser, the other side fills up, a small net gives fewer), the number of all neighbours.
+// task 323b: pos = the place of the centre among all pictures of the net (the strip of the Formorgel)
+function _regRingTake(L, D) {
+    const S = REG_RING_SIDE;
+    return { takeL: Math.min(L.length, S + Math.max(0, S - D.length)), takeD: Math.min(D.length, S + Math.max(0, S - L.length)) };   // REG_RING_SIDES
+}
 function regRingPlain(spec, group, file, sel) {
     const b = _regRingBegin(spec, group, file, sel);
     if (!b.ok) return b;
-    const L = _regRingSide(b.rd, b.nb.list, -1), D = _regRingSide(b.rd, b.nb.list, 1), S = REG_RING_SIDE;
-    const takeL = Math.min(L.length, S + Math.max(0, S - D.length)), takeD = Math.min(D.length, S + Math.max(0, S - L.length));   // REG_RING_SIDES
+    const L = _regRingSide(b.rd, b.nb.list, -1), D = _regRingSide(b.rd, b.nb.list, 1), { takeL, takeD } = _regRingTake(L, D);
     const ring = L.slice(0, takeL).concat(D.slice(0, takeD)).map(h => _regRingItem(b.grid, b.table, b.rd, b.T, h, b.centre));
     ring.forEach((o, i) => { o.rank = o.dir === 'lighter' ? i + 1 : i - takeL + 1; });
-    return { ok: true, key: _regGridKey(b.grid), group: 'main', centre: b.centre, ring, total: b.nb.list.length, lighter: L.length, denser: D.length, pageSize: REG_RING_PAGE, pageCount: Math.max(1, Math.ceil(b.nb.list.length / REG_RING_PAGE)) };
+    return { ok: true, key: _regGridKey(b.grid), group: 'main', centre: b.centre, ring, total: b.nb.list.length, lighter: L.length, denser: D.length, pageSize: REG_RING_PAGE, pageCount: Math.max(1, Math.ceil(b.nb.list.length / REG_RING_PAGE)), pos: _regRingPlace(b.rd, b.centre.value) };
 }
 // one page of the list of ALL neighbours: from the lightest to the densest Messwert, a tie by the register order of the orbit that changed. Every neighbour is on exactly one page.
-function regRingListPlain(spec, group, file, sel, page) {
+// task 323b: with side = 'lighter' | 'denser' the list of that side only, the nearest first (the order of the ring), WITHOUT the neighbours the ring shows (the "Further lighter / denser" of the Formorgel)
+function regRingListPlain(spec, group, file, sel, page, side) {
     const b = _regRingBegin(spec, group, file, sel);
     if (!b.ok) return b;
-    const all = b.nb.list.slice().sort((x, y) => _regRingQ(x.value) - _regRingQ(y.value) || b.rd.rank[x.rep] - b.rd.rank[y.rep]), count = Math.max(1, Math.ceil(all.length / REG_RING_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
+    let all;
+    if (side === 'lighter' || side === 'denser') {
+        const L = _regRingSide(b.rd, b.nb.list, -1), D = _regRingSide(b.rd, b.nb.list, 1), { takeL, takeD } = _regRingTake(L, D);
+        all = side === 'lighter' ? L.slice(takeL) : D.slice(takeD);
+    } else all = b.nb.list.slice().sort((x, y) => _regRingQ(x.value) - _regRingQ(y.value) || b.rd.rank[x.rep] - b.rd.rank[y.rep]);
+    const count = Math.max(1, Math.ceil(all.length / REG_RING_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
     const items = all.slice(p * REG_RING_PAGE, (p + 1) * REG_RING_PAGE).map(h => _regRingItem(b.grid, b.table, b.rd, b.T, h, b.centre));
-    return { ok: true, key: _regGridKey(b.grid), group: 'main', page: p, pageCount: count, pageSize: REG_RING_PAGE, total: all.length, items };
+    const out = { ok: true, key: _regGridKey(b.grid), group: 'main', page: p, pageCount: count, pageSize: REG_RING_PAGE, total: all.length, items };
+    if (side === 'lighter' || side === 'denser') out.side = side;
+    return out;
 }
 
 
