@@ -148,6 +148,13 @@
     .organ-centre:focus { outline: none; }
     .organ-centre-art { position: relative; width: 250px; max-width: 100%; aspect-ratio: 1 / 1; }
     .organ-centre-art > svg { display: block; width: 100%; height: 100%; }
+    .organ-mark { position: absolute; inset: 0; pointer-events: none; }
+    .organ-mark svg { display: block; width: 100%; height: 100%; background: transparent; }
+    .organ-mark path { stroke: var(--color-text); stroke-width: 4px; }   /* thick over the thin line of the centre (the SVG attribute is overridden by this rule) */
+    .organ-mark-add path { stroke-dasharray: 7 5; }   /* a line the centre does not have yet: dashed */
+    .organ-mark { animation: organ-pulse 1.2s ease-in-out infinite; }
+    @keyframes organ-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    @media (prefers-reduced-motion: reduce) { .organ-mark { animation: none; opacity: 1; } }
     .organ-cap { margin-top: 6px; text-align: center; }
     .organ-name { display: block; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
     .organ-val { display: block; font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }

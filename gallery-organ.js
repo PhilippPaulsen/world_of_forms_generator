@@ -158,6 +158,17 @@ function _organSvg(p, prefix) {
     const net = _regNet(_organSt.spec);
     return regTileSVG(net, { file: p.file || p.name, key: null, multi: true, conns: p.conns }, false, undefined, prefix || 'og');
 }
+// the line that changes (mark.conns, kind add / remove) over the centre: drawn on demand (hover / focus of a ring tile) as a second drawing over the first one, same box; the CSS makes it thick (and dashed for "add") and pulses it
+function _organShowMark(x) {
+    const art = _organEl('organ-centre-art');
+    if (!art || !x || !x.mark || !x.mark.conns || !x.mark.conns.length) return;
+    _organHideMark();
+    const net = _regNet(_organSt.spec), box = document.createElement('div');
+    box.className = 'organ-mark organ-mark-' + x.mark.kind; box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = regTileSVG(net, { file: x.name || x.file, key: null, multi: true, conns: x.mark.conns }, false, false, 'om');   // mesh = false: no grid again
+    art.appendChild(box);
+}
+function _organHideMark() { const art = _organEl('organ-centre-art'); if (!art) return; for (const m of art.querySelectorAll('.organ-mark')) m.remove(); }
 function _organTile(x, label) {
     const li = document.createElement('li');
     const b = document.createElement('button');
@@ -166,6 +177,10 @@ function _organTile(x, label) {
     b.setAttribute('aria-label', txt); b.setAttribute('title', txt);
     b.innerHTML = _organSvg(x) + '<span class="reg-name organ-tile-val">' + organValueText(x.value) + '</span>';
     b.addEventListener('click', () => organGo(x, true));
+    if (x.mark) {   // the ring only (the list tiles carry a mark too, but the centre shows it for the nearest ones)
+        for (const ev of ['mouseenter', 'focus']) b.addEventListener(ev, () => _organShowMark(x));
+        for (const ev of ['mouseleave', 'blur']) b.addEventListener(ev, _organHideMark);
+    }
     li.appendChild(b);
     return li;
 }
