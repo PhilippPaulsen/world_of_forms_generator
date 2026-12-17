@@ -151,6 +151,10 @@
     .organ-cap { margin-top: 6px; text-align: center; }
     .organ-name { display: block; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
     .organ-val { display: block; font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
+    .organ-hist { position: absolute; top: 100%; right: 0; z-index: 3; margin: 4px 0 0; padding: 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: calc(var(--target) * 6.5); overflow-y: auto; background: var(--color-bg); border: 1px solid var(--color-text); border-radius: var(--radius); }
+    .organ-hist[hidden] { display: none; }
+    .organ-hist-item { width: 100%; justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
+    .organ-hist-empty { padding: 8px; font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
     .organ-nav { display: flex; align-items: center; gap: var(--gap); }
     .organ-note { margin: 0; min-height: calc(var(--size-base) * var(--lh-caption)); font-size: var(--size-base); line-height: var(--lh-caption); font-weight: var(--weight-strong); text-align: center; }
     .organ [aria-disabled="true"] { opacity: 0.4; cursor: default; }

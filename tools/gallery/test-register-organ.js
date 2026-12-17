@@ -46,10 +46,74 @@ function dataChecks(w, label) {
         }
     }
 }
+const ORGAN_SRC = read('gallery-organ.js');
+function loadOrgan(src) { const m = { exports: {} }; new Function('module', 'require', src)(m, require); return m.exports; }
+
+// the state machine against the real data: a walk through a net, the way the surface does it (st = the answer of regRingPlain)
+function stateChecks(w, O, label) {
+    const ring = w.get('regRingPlain'), fam = w.get('regFamilies'), nets = w.get('regNetSpec');
+    const apply = (st, spec, sel, pre) => {
+        const r = ring(spec, 'main', null, sel);
+        if (pre) O.organRemember(st, pre);
+        O.organRemember(st, r.centre);
+        Object.assign(st, { centre: r.centre, ring: r.ring, total: r.total, lighter: r.lighter, denser: r.denser, pos: r.pos, status: 'ready', further: { lighter: null, denser: null } });
+        return r;
+    };
+    // empty and small data
+    let st = O.organState();
+    check(label + ' empty: no neighbour while loading, nothing to roll', O.organNeighbour(st, 1) === null && O.organDice(st) === null && O.organPool(st).length === 0);
+    // history
+    st = O.organState();
+    for (let i = 0; i < 35; i++) O.organRemember(st, { name: 'p' + i, orbits: ['t' + i], value: i });
+    check(label + ' history: 30 at most, the newest first', st.history.length === 30 && st.history[0].name === 'p34' && st.history[29].name === 'p5', st.history.length + ' ' + st.history[0].name);
+    O.organRemember(st, { name: 'p20', orbits: ['t20'], value: 20 });
+    check(label + ' history: a revisit moves to the top, no repeat', st.history.length === 30 && st.history[0].name === 'p20' && st.history.filter(x => x.name === 'p20').length === 1);
+    check(label + ' history: a pattern without a name is told by its orbits', (() => { const h = O.organState(); O.organRemember(h, { orbits: ['a', 'b'] }); O.organRemember(h, { orbits: ['a', 'b'] }); return h.history.length === 1 && h.history[0].key === 'a+b'; })());
+    // a walk in 4q1 and 3d1
+    for (const [spec, nmx] of [[{ shape: 'square', ordnung: 4, lage: 1 }, '4q1'], [{ shape: 'triangle', ordnung: 3, lage: 1 }, '3d1'], [{ shape: 'square', ordnung: 2, lage: 1 }, '2q1']]) {
+        const g = nets(spec.shape, spec.ordnung, spec.lage), main = [].concat(...fam(g).map(f => f.main));
+        st = O.organState(); st.spec = spec;
+        apply(st, spec, [{ file: main[0].file }]);
+        check(label + ' ' + nmx + ': at a register entry ← is blocked (lighter = 0) with the text', st.lighter === 0 && O.organNeighbour(st, -1).blocked === 'Already the lightest form in this net.');
+        let steps = 0, last = st.centre.value, up = true;
+        for (; steps < 500; steps++) {
+            const r = O.organNeighbour(st, 1);
+            if (r.blocked) break;
+            if (!(r.item.dir === 'denser' && r.item.rank === 1 && r.item.value >= last - 1e-12)) up = false;
+            last = r.item.value; apply(st, spec, r.item.sel, r.item);
+        }
+        check(label + ' ' + nmx + ': → walks denser (value never falls) to the end of the net, where it is blocked with "densest"', up && st.denser === 0 && O.organNeighbour(st, 1).blocked === 'Already the densest form in this net.' && steps > 0 && steps < 500, nmx + ' steps ' + steps);
+        // and back: ← leads lighter again
+        const r = O.organNeighbour(st, -1);
+        check(label + ' ' + nmx + ': at the densest end ← gives a lighter neighbour', !!r && !!r.item && r.item.dir === 'lighter' && r.item.value <= st.centre.value + 1e-12);
+        check(label + ' ' + nmx + ': the history holds the walk, once each, the newest first', st.history[0].key === O.organKey(st.centre) && new Set(st.history.map(x => x.key)).size === st.history.length && st.history.length === Math.min(30, st.history.length));
+        // dice
+        const pool = O.organPool(st), ck = O.organKey(st.centre), ringKeys = new Set(st.ring.map(O.organKey));
+        check(label + ' ' + nmx + ': the dice pool = the ring without the centre, no repeat, never the centre', pool.length > 0 && pool.every(x => ringKeys.has(O.organKey(x)) && O.organKey(x) !== ck) && new Set(pool.map(O.organKey)).size === pool.length);
+        const seen = new Set();
+        for (let i = 0; i < 200; i++) { const d = O.organDice(st, Math.random); seen.add(O.organKey(d)); if (O.organKey(d) === ck || !ringKeys.has(O.organKey(d))) { seen.add('BAD'); break; } }
+        check(label + ' ' + nmx + ': 200 throws stay in the ring and never hit the centre', !seen.has('BAD'));
+        check(label + ' ' + nmx + ': a fixed random number gives the first and the last of the pool', O.organDice(st, () => 0) === pool[0] && O.organDice(st, () => 0.999999) === pool[pool.length - 1]);
+        st.further.lighter = [{ name: 'far-l', orbits: ['x'], value: 0 }]; st.further.denser = [{ name: 'far-d', orbits: ['y'], value: 9 }, { name: st.centre.name, orbits: ['z'] }];
+        const p2 = O.organPool(st).map(x => x.name);
+        check(label + ' ' + nmx + ': the loaded lists join the pool (not the centre again)', p2.includes('far-l') && p2.includes('far-d') && p2.filter(n => n === st.centre.name).length === 0);
+        // slots
+        const sl = O.organSlots(st.ring);
+        check(label + ' ' + nmx + ': slots: the lighter ones left, the denser ones right, the ring order kept', sl.left.every(x => x.dir === 'lighter') && sl.right.every(x => x.dir === 'denser') && sl.left.length + sl.right.length === st.ring.length);
+    }
+    // an empty pool: a net of one picture
+    st = O.organState(); st.status = 'ready'; st.centre = { name: 'only', orbits: ['a'] }; st.ring = []; st.lighter = 0; st.denser = 0;
+    check(label + ' a net with one picture: both ways blocked, the dice has nothing', O.organNeighbour(st, -1).blocked === 'Already the lightest form in this net.' && O.organNeighbour(st, 1).blocked === 'Already the densest form in this net.' && O.organDice(st) === null);
+    // value text
+    check(label + ' value text: a point, two decimals (three below 0.1)', O.organValueText(0.8199) === '0.82' && O.organValueText(1) === '1.00' && O.organValueText(0.074) === '0.074' && O.organValueText(NaN) === '');
+}
 const W0 = world();
 dataChecks(W0, 'data');
+const O0 = loadOrgan(ORGAN_SRC);
+stateChecks(W0, O0, 'state');
 
 // ---- sabotage ----
+const sabO = (name, a, b) => sabotage(name, null, () => stateChecks(W0, loadOrgan(rep(ORGAN_SRC, a, b)), 'sab'));
 function sabotage(name, mutate, runner) {
     const saved = [pass, fail]; quiet = false;
     let red = false;
@@ -64,5 +128,14 @@ sabotage('pos: pictures counted per entry, not per picture', null, () => dataChe
 sabotage('side list keeps the ring neighbours', null, () => dataChecks(world(rep(REG_SRC, 'all = side === \'lighter\' ? L.slice(takeL) : D.slice(takeD);', 'all = side === \'lighter\' ? L : D;')), 'sab'));
 sabotage('side list farthest first', null, () => dataChecks(world(rep(REG_SRC, 'all = side === \'lighter\' ? L.slice(takeL) : D.slice(takeD);', 'all = (side === \'lighter\' ? L.slice(takeL) : D.slice(takeD)).reverse();')), 'sab'));
 
+sabO('history of 31', 'slice(0, ORGAN_HISTORY_MAX)', 'slice(0, ORGAN_HISTORY_MAX + 1)');
+sabO('history repeats a revisit', 'st.history.filter(x => x.key !== k)', 'st.history');
+sabO('the dice may hit the centre', "const out = [], seen = new Set([organKey(st.centre)]);", "const out = [], seen = new Set();");
+sabO('the dice picks from the whole list ignoring the loaded lists (pool without ring)', "[].concat(st.ring || [], st.further.lighter || [], st.further.denser || [])", "[].concat(st.further.lighter || [], st.further.denser || [])");
+sabO('left is not blocked at the lightest', "dir < 0 ? st.lighter === 0 : st.denser === 0", "dir < 0 ? false : st.denser === 0");
+sabO('right is not blocked at the densest', "dir < 0 ? st.lighter === 0 : st.denser === 0", "dir < 0 ? st.lighter === 0 : false");
+sabO('→ takes the farthest instead of the nearest', "x.dir === side && x.rank === 1", "x.dir === side && x.rank === (side === 'denser' ? st.ring.filter(y => y.dir === side).length : 1)");
+sabO('the value with a comma', "(v < 0.1 ? v.toFixed(3) : v.toFixed(2))", "(v < 0.1 ? v.toFixed(3) : v.toFixed(2)).replace('.', ',')");
+sabO('the lighter ones on the right', "(x.dir === 'lighter' ? left : right)", "(x.dir === 'denser' ? left : right)");
 console.log(fail === 0 ? `PASS ${pass}` : `FAIL ${fail} of ${pass + fail}`);
 process.exit(fail === 0 ? 0 : 1);

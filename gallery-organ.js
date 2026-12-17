@@ -34,6 +34,30 @@ function organSlots(ring) {
     return { left, right };
 }
 
+// the history: the last ORGAN_HISTORY_MAX forms visited, the newest first, one entry per picture (a revisit moves it to the top). The session only, never stored. p = a pattern of the ring or the centre
+function organRemember(st, p) {
+    if (!p) return;
+    const k = organKey(p), e = { key: k, sel: p.sel, name: p.name, nameDisplay: p.nameDisplay, file: p.file, display: p.display, orbits: p.orbits, value: p.value, conns: p.conns };
+    st.history = [e].concat(st.history.filter(x => x.key !== k)).slice(0, ORGAN_HISTORY_MAX);
+}
+// the next lighter (dir -1) / denser (+1) neighbour of the centre: { item } or { blocked: the text } at the edge of the net; null while the ring is not there
+function organNeighbour(st, dir) {
+    if (st.status !== 'ready') return null;
+    if (dir < 0 ? st.lighter === 0 : st.denser === 0) return { blocked: dir < 0 ? ORGAN_MSG.lightest : ORGAN_MSG.densest };
+    const side = dir < 0 ? 'lighter' : 'denser', item = st.ring.find(x => x.dir === side && x.rank === 1);
+    return item ? { item } : null;
+}
+// what the dice may pick: the neighbours of the CURRENT centre only (the ring and the entries of the lists that are loaded), never the centre itself, one per picture
+function organPool(st) {
+    const out = [], seen = new Set([organKey(st.centre)]);
+    for (const x of [].concat(st.ring || [], st.further.lighter || [], st.further.denser || [])) { const k = organKey(x); if (!seen.has(k)) { seen.add(k); out.push(x); } }
+    return out;
+}
+function organDice(st, rnd) {
+    const pool = organPool(st);
+    return pool.length ? pool[Math.min(pool.length - 1, Math.floor((rnd || Math.random)() * pool.length))] : null;
+}
+
 // ---- the page -------------------------------------------------------------------------------------------------------------------------------------------------------
 // (the DOM below needs gallery-register.js: _regCall, regNetSpec, regState, _regNet, regTileSVG, regNetLabel, regAnnounce, _regIcon, _regEl, _regTileOf)
 let _organSt = organState();
@@ -53,6 +77,10 @@ function _organBuild() {
     const head = document.createElement('div'); head.className = 'organ-head';
     const h = document.createElement('h2'); h.id = 'organ-title'; h.className = 'organ-title'; h.tabIndex = -1;
     const tools = document.createElement('div'); tools.className = 'organ-tools';
+    tools.appendChild(_organButton('icon-btn', 'dice', 'Dice: a random neighbour', 'organ-dice'));
+    const hb = _organButton('icon-btn', 'history', 'History', 'organ-hist'); hb.setAttribute('aria-expanded', 'false'); hb.setAttribute('aria-controls', 'organ-hist-list'); hb.setAttribute('aria-haspopup', 'true');
+    const hl = document.createElement('ul'); hl.id = 'organ-hist-list'; hl.className = 'organ-hist'; hl.hidden = true; hl.setAttribute('aria-label', 'History');
+    tools.appendChild(hb); tools.appendChild(hl);
     tools.appendChild(_organButton('icon-btn', 'close', 'Close', 'organ-close'));
     head.appendChild(h); head.appendChild(tools);
     const stage = document.createElement('div'); stage.className = 'organ-stage';
@@ -79,6 +107,12 @@ function _organBuild() {
     d.addEventListener('close', _organCleanup);   // Esc, the Close button and a second quick Esc all end here
     _organEl('organ-close').addEventListener('click', () => organClose());
     eb.addEventListener('click', () => organClose());
+    _organEl('organ-prev').addEventListener('click', () => organStep(-1));
+    _organEl('organ-next').addEventListener('click', () => organStep(1));
+    _organEl('organ-dice').addEventListener('click', () => organRoll());
+    hb.addEventListener('click', () => { if (hl.hidden) _organHistOpen(); else _organHistClose(true); });
+    d.addEventListener('cancel', ev => { if (!hl.hidden) { ev.preventDefault(); _organHistClose(true); } });   // Esc closes the open history first, the next Esc the dialog
+    d.addEventListener('keydown', _organKey);
     return d;
 }
 
@@ -140,6 +174,59 @@ function _organRender() {
 function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(text); }
 function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
 
+// ---- steps, dice, history, keys ---------------------------------------------------------------------------------------------------------------------------------
+function organStep(dir) {
+    const st = _organSt, r = organNeighbour(st, dir);
+    if (!r) return;
+    if (r.blocked) { _organSetNote(r.blocked); return; }
+    organGo(r.item, false);
+}
+function organRoll() {
+    const st = _organSt;
+    if (st.status !== 'ready') return;
+    const x = organDice(st);
+    if (!x) { _organSetNote('No neighbours to roll.'); return; }
+    organGo(x, false);
+}
+function _organHistRender() {
+    const st = _organSt, hl = _organEl('organ-hist-list');
+    hl.textContent = '';
+    st.history.forEach((e, i) => {
+        const li = document.createElement('li'), b = document.createElement('button');
+        b.type = 'button'; b.className = 'reg-btn organ-hist-item'; b.textContent = (e.name || e.file) + ' · ' + organValueText(e.value);
+        if (i === 0) b.setAttribute('aria-current', 'true');
+        b.addEventListener('click', () => { _organHistClose(false); organGo(e, true); });
+        li.appendChild(b); hl.appendChild(li);
+    });
+    if (!st.history.length) { const li = document.createElement('li'); li.className = 'organ-hist-empty'; li.textContent = 'Nothing visited yet.'; hl.appendChild(li); }
+}
+function _organHistOpen() {
+    _organHistRender();
+    const hl = _organEl('organ-hist-list'), hb = _organEl('organ-hist');
+    hl.hidden = false; hb.setAttribute('aria-expanded', 'true');
+    const f = hl.querySelector('button'); if (f) f.focus();
+}
+function _organHistClose(refocus) {
+    const hl = _organEl('organ-hist-list'), hb = _organEl('organ-hist');
+    if (!hl || hl.hidden) return;
+    hl.hidden = true; hb.setAttribute('aria-expanded', 'false');
+    if (refocus) hb.focus();
+}
+function _organKey(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const hl = _organEl('organ-hist-list'), inHist = hl && !hl.hidden && hl.contains(e.target);
+    if (inHist) {
+        const items = [...hl.querySelectorAll('button')], i = items.indexOf(e.target);
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) items[(i + 1) % items.length].focus(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) items[(i - 1 + items.length) % items.length].focus(); }
+        else if (e.key === 'Home') { e.preventDefault(); if (items.length) items[0].focus(); }
+        else if (e.key === 'End') { e.preventDefault(); if (items.length) items[items.length - 1].focus(); }
+        return;   // ArrowLeft / ArrowRight in the history menu do nothing
+    }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); organStep(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); organStep(1); }
+}
+
 // ---- the data -------------------------------------------------------------------------------------------------------------------------------------------------------
 function _organClearTimers() {
     if (_organWaitTimer !== null) { clearTimeout(_organWaitTimer); _organWaitTimer = null; }
@@ -157,7 +244,7 @@ function organLoad(sel, pre) {
     const st = _organSt, gen = ++st.gen;
     _organClearTimers();
     st.status = 'loading'; st.ring = []; st.pos = null; st.further = { lighter: null, denser: null }; st.note = '';
-    if (pre) st.centre = pre;
+    if (pre) { st.centre = pre; organRemember(st, pre); }
     _organRender();
     _organWaitTimer = setTimeout(() => { _organWaitTimer = null; if (st.gen === gen && st.status === 'loading' && _organDlg) _organDlg.dataset.wait = '1'; }, ORGAN_WAIT_MS);
     _organTimeout = setTimeout(() => { _organTimeout = null; if (st.gen === gen && st.status === 'loading') _organFail(null); }, ORGAN_TIMEOUT_MS);
@@ -166,6 +253,7 @@ function organLoad(sel, pre) {
         if (!res || res.tooBig || !res.ok) { _organFail(res); return; }
         _organClearTimers();
         if (_organDlg) delete _organDlg.dataset.wait;
+        organRemember(st, res.centre);
         st.centre = res.centre; st.ring = res.ring; st.total = res.total; st.lighter = res.lighter; st.denser = res.denser; st.pos = res.pos; st.status = 'ready'; st.error = '';
         _organRender();
         _organSay('Centre ' + (res.centre.name || res.centre.file) + ', ' + organValueText(res.centre.value) + ', ' + res.lighter + ' lighter and ' + res.denser + ' denser neighbours');
@@ -176,7 +264,8 @@ function organGo(x, focusCentre) {
     const st = _organSt;
     if (!st.open) return;
     organLoad(x.sel, x);
-    if (focusCentre) { const f = _organEl('organ-centre'); if (f) f.focus(); }
+    const a = document.activeElement, f = _organEl('organ-centre');
+    if (f && (focusCentre || !a || a === document.body || !_organDlg.contains(a))) f.focus();   // the tile that had the focus is gone: the centre takes it
 }
 
 // the ring of the selection is asked for before anyone presses Play: the worker decomposes the net once (only when its queue is empty), so Play answers at once. The answer is dropped. Worker only
@@ -199,6 +288,7 @@ function organOpen(opts) {
     if (live) { _organLive = { el: live, parent: live.parentNode, next: live.nextSibling }; d.appendChild(live); }   // ONE live region: it moves into the dialog (everything behind is inert) and back
     delete d.dataset.wait;
     _organRender();
+    _organHistClose(false);
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     const t = _organEl('organ-title'); if (t) t.focus();
     organLoad(opts.sel, null);
@@ -221,4 +311,4 @@ function _organCleanup() {
 }
 
 // Node: the pure part
-if (typeof module !== 'undefined' && module.exports) module.exports = { organState, organValueText, organKey, organSlots, ORGAN_HISTORY_MAX, ORGAN_MSG };
+if (typeof module !== 'undefined' && module.exports) module.exports = { organState, organValueText, organKey, organSlots, organRemember, organNeighbour, organPool, organDice, ORGAN_HISTORY_MAX, ORGAN_MSG };
