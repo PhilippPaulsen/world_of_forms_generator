@@ -125,6 +125,11 @@ async function scenario(h) {
     { for (const i of [0, 3, 8, 12]) { await clickTile(i); }
       const h1 = (await barInfo(12)).h; await clickTile(15); const bi = await barInfo(12), note = await ev(`document.querySelector('#reg-list .reg-bar-note').textContent`);
       R.note = note === 'At most 4 orbits' && near(bi.h, h1, 0.5); check('(h) the note "At most 4 orbits" appears in the bar without changing its height', R.note, `${h1} -> ${bi && bi.h} "${note}"`); }
+    // (h2) task 320b: the line "Same picture in this net:" has a fixed place too: it is in the bar of one orbit and of four, and the bar has the same height
+    { const info = () => ev(`(() => { const b = document.querySelector('#reg-list .reg-bar'), d = b && b.querySelector('.reg-bar-dup'); return b ? { h: b.getBoundingClientRect().height, row: !!d, lab: d ? d.querySelector('.reg-bar-dup-label').textContent : null } : null; })()`);
+      await ev(`regSelClear(false)`); await h.sleep(300); await prep(); await clickTile(0); const one = await info();
+      await clickTile(3); await clickTile(8); await clickTile(12); const four = await info();
+      R.dupRow = !!one && !!four && one.row && four.row && one.lab === 'Same picture in this net:' && near(one.h, four.h, 0.5); check('(h2) the line "Same picture in this net:" has a fixed place: it is in the bar of one and of four orbits, the bar does not change its height', R.dupRow, JSON.stringify([one, four])); }
     return R;
 }
 
@@ -141,6 +146,7 @@ async function scenario(h) {
             ['the bar at the end of the list', 'js', "cell.parentNode.insertBefore(bar, cell.nextSibling || null);", "list.appendChild(bar);", ['barfirst', 'barmiddle']],
             ['no correction of the scroll position', 'js', "if (Math.abs(d) >= 0.5 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(window.scrollX || 0, window.scrollY + d);", "", ['wander']],
             ['no scroll into view of the bar', 'js', "if (typeof bar.scrollIntoView === 'function') bar.scrollIntoView({ block: 'nearest' });", "", ['last1280', 'last375']],
+            ['the line of the same picture only when there is a class (320b)', 'js', "bar.appendChild(info); bar.appendChild(acts); bar.appendChild(dup); bar.appendChild(note);", "bar.appendChild(info); bar.appendChild(acts); bar.appendChild(note);", ['dupRow']],
             ['the note without a place of its own (no minimum height)', 'html', "min-height: calc(var(--size-base) * var(--lh-caption)); font-size: var(--size-base);", "font-size: var(--size-base);", ['note']],
             ['the bar steals the focus', 'js', "_regKeepTile(() => { dropBar(); _regPlaceBar(bar); });", "_regKeepTile(() => { dropBar(); _regPlaceBar(bar); }); { const a = bar.querySelector('a, button'); if (a) a.focus(); }", ['focusfirst', 'tab']],
             ['no subgrid track (the row has no mark line)', 'html', ".reg-cell { min-width: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid;", ".reg-cell { min-width: 0; display: grid; grid-row: span 2; grid-template-rows: auto auto;", ['rowsA']],

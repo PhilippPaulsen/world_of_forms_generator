@@ -42,7 +42,7 @@ function truth(grid) {
 }
 // the classes the register made, as the same string: build in a world (the real one or a sabotaged copy)
 function classesOf(w, grid, group) {
-    const res = w.get('_regBuild')(grid), map = group === 'rot' ? res.dup.rot : res.dup.main;
+    const dup = w.get('regDupEnsure')(grid), map = group === 'rot' ? dup.rot : dup.main;   // task 320b: the classes are not part of _regBuild any more
     return [...new Set(map.values())].map(c => c.members.map(m => m.file).sort().join(',')).sort().join(';');
 }
 const fams = (w, grid) => w.get('regFamilies')(grid);
@@ -82,7 +82,7 @@ console.log('== 1: classes = sigFingerprint, 36 nets, both groups ==');
 // ---- 2. the numbers ------------------------------------------------------------------------------------------------------------------------------------------------------
 console.log('== 2: numbers ==');
 function stats(w, grid, group) {
-    const res = w.get('_regBuild')(grid), map = group === 'rot' ? res.dup.rot : res.dup.main, cls = new Set(map.values());
+    const res = w.get('_regBuild')(grid), dup = w.get('regDupEnsure')(grid), map = group === 'rot' ? dup.rot : dup.main, cls = new Set(map.values());
     return { classes: cls.size, forms: map.size, extra: [...cls].reduce((n, c) => n + c.n - 1, 0), total: (group === 'rot' ? res.rot : res.main).length };
 }
 {
@@ -101,9 +101,9 @@ console.log('== 3: families, hand, mirror ==');
 {
     const bad = [];
     for (const grid of nets) {
-        const N = nm(grid), res = g0('_regBuild')(grid);
+        const N = nm(grid), res = g0('_regBuild')(grid), dup = g0('regDupEnsure')(grid);
         for (const group of ['main', 'rot']) {
-            const map = group === 'rot' ? res.dup.rot : res.dup.main, cls = [...new Set(map.values())];
+            const map = group === 'rot' ? dup.rot : dup.main, cls = [...new Set(map.values())];
             for (const c of cls) {
                 if (new Set(c.members.map(famKey)).size < 2) bad.push(N + group + ' a class inside one family ' + c.members[0].file);
                 if (c.members.length !== c.n || c.n < 2) bad.push(N + group + ' n');
@@ -127,14 +127,14 @@ console.log('== 4: anchor ==');
 function anchorBad(w, list) {
     const bad = [];
     for (const grid of list) {
-        const N = nm(grid), res = w.get('_regBuild')(grid), table = w.get('getLineKeyTable')(grid), P = table._pts;
+        const N = nm(grid), dup = w.get('regDupEnsure')(grid), table = w.get('getLineKeyTable')(grid), P = table._pts;
         const len = e => { const [a, b] = table.byToken.get(w.get('formatLineKey')(e.key)).pairs[0]; return Math.hypot(P.get(a).x - P.get(b).x, P.get(a).y - P.get(b).y); };
         const order = { main: [], rot: [] };
         for (const f of fams(w, grid)) { order.main.push(...f.main); }
         for (const f of fams(w, grid)) order.rot.push(...f.drehlinge);
         for (const f of fams(w, grid)) order.rot.push(...f.spiegelinge);
         for (const group of ['main', 'rot']) {
-            const map = group === 'rot' ? res.dup.rot : res.dup.main, pos = new Map(order[group].map((e, i) => [e.file, i]));
+            const map = group === 'rot' ? dup.rot : dup.main, pos = new Map(order[group].map((e, i) => [e.file, i]));
             for (const c of new Set(map.values())) {
                 const first = c.members.reduce((a, b) => pos.get(a.file) < pos.get(b.file) ? a : b), L = c.members.map(len), min = Math.min(...L);
                 if (c.members.some((m, i) => i && pos.get(c.members[i - 1].file) > pos.get(m.file))) bad.push(N + group + ' members not in the order of the register ' + c.members[0].file);
@@ -159,7 +159,7 @@ console.log('== 5: page DTO ==');
 {
     const bad = [], KEYS = 'achiral,conns,display,file,h,key,length';
     for (const [spec, group] of [[{ shape: 'square', ordnung: 4, lage: 1 }, 'main'], [{ shape: 'square', ordnung: 4, lage: 1 }, 'rotation'], [{ shape: 'hex', ordnung: 3, lage: 2 }, 'rotation'], [{ shape: 'triangle', ordnung: 1, lage: 1 }, 'main']]) {
-        const grid = g0('regNetSpec')(spec.shape, spec.ordnung, spec.lage), res = g0('_regBuild')(grid), map = group === 'rotation' ? res.dup.rot : res.dup.main;
+        const grid = g0('regNetSpec')(spec.shape, spec.ordnung, spec.lage), res = g0('_regBuild')(grid), dup = g0('regDupEnsure')(grid), map = group === 'rotation' ? dup.rot : dup.main;
         const view = g0('regViewPage')({ spec: grid, group, size: 100000, page: 0 });
         const dtos = view.families.flatMap(f => f.main || f.dreh.concat(f.spiegel));
         if (dtos.length !== (group === 'rotation' ? res.rot : res.main).length) bad.push('count ' + group);
@@ -187,11 +187,19 @@ function steps(w, grid) {
     while (!r.done) { seq.push(r.value); r = it.next(); }
     return { seq, res: r.value };
 }
+function dupStepsOf(w, grid) {   // task 320b: the class step on its own (what regDupEnsure and the idle job of the worker run)
+    const res = w.get('_regBuild')(grid), it = w.get('_regDupSteps')(grid, w.get('getLineKeyTable')(grid), res.families), seq = [];
+    let r = it.next();
+    while (!r.done) { seq.push(r.value); r = it.next(); }
+    return { seq, res: r.value };
+}
 {
     const grid = { shape: 'hex', ordnung: 6, lage: 2 };
-    const s = steps(W0, grid), n = s.res.main.length + s.res.rot.length, dupSteps = s.seq.filter(x => x === 'dup').length;
-    check('(6) the class step is the LAST step of _regBuildSteps: the last yields are all "dup", at least one every ' + g0('REG_DUP_CHUNK') + ' entries (6*2: ' + dupSteps + ' of ' + Math.floor(n / g0('REG_DUP_CHUNK')) + ')', s.seq[s.seq.length - 1] === 'dup' && s.seq.slice(s.seq.indexOf('dup')).every(x => x === 'dup') && dupSteps >= Math.floor(n / g0('REG_DUP_CHUNK')) - 1 && dupSteps >= 20, s.seq.slice(-3).join());
-    check('(6) the result of the steps = _regBuild (same classes), main/rot/families untouched', Object.keys(s.res).sort().join() === 'dup,families,main,rot' && s.res.dup.main.size > 0);
+    const s = steps(W0, grid), n = s.res.main.length + s.res.rot.length;
+    check('(6) the class step is NOT a step of _regBuildSteps (task 320b): no "dup" yield, the result carries dup: null, main / rot / families as before', !s.seq.includes('dup') && s.seq.length > 0 && s.res.dup === null && Object.keys(s.res).sort().join() === 'dup,families,main,rot', s.seq.slice(-3).join());
+    const d = dupStepsOf(W0, grid), dupSteps = d.seq.length;
+    check('(6) the class step on its own gives the browser back: a yield every ' + g0('REG_DUP_CHUNK') + ' entries (6*2: ' + dupSteps + ' of ' + Math.floor(n / g0('REG_DUP_CHUNK')) + ')', d.seq.every(x => x === 'dup') && dupSteps >= Math.floor(n / g0('REG_DUP_CHUNK')) - 1 && dupSteps >= 20, d.seq.slice(-3).join());
+    check('(6) regDupEnsure gives the same classes as the step run by hand, and the net carries them afterwards', d.res.main.size > 0 && classesOf(W0, grid, 'main') === [...new Set(d.res.main.values())].map(c => c.members.map(m => m.file).sort().join(',')).sort().join(';') && g0('_regBuild')(grid).dup === g0('regDupEnsure')(grid));
     const table = g0('getLineKeyTable')({ shape: 'square', ordnung: 3, lage: 1 }), P = table._pts, Z = table._zahl;
     check('(6) getLineKeyTable()._pts is a Map id -> { x, y } and ._zahl a Map id -> number with the same ids (REG_PTS, REG_ZAHL)', P instanceof Map && Z instanceof Map && P.size > 0 && Z.size === P.size && [...Z.entries()].every(([id, z]) => typeof z === 'number' && P.has(id)) && [...P.values()].every(p => typeof p.x === 'number' && typeof p.y === 'number'));
     const evict = world(), gk = { shape: 'square', ordnung: 4, lage: 1 };
@@ -199,8 +207,95 @@ function steps(w, grid) {
     check('(6) the classes leave with the net: nothing of them stays after _regEvict (they hang on the result of _regBuild only)', evict.get('regCacheStats')().reg === 0);
 }
 
-// ---- 7. sabotage ----------------------------------------------------------------------------------------------------------------------------------------------------------
-console.log('== 7: sabotage ==');
+// ---- 7. regDupPlain and the page without classes (task 320b) --------------------------------------------------------------------------------------------------------
+console.log('== 7: regDupPlain, the page before the classes ==');
+{
+    const w = world(), sq = w.get('regNetSpec')('square', 4, 1), g = w.get('regNetSpec')('hex', 3, 2);
+    const flat = v => v.families.flatMap(f => f.main || f.dreh.concat(f.spiegel));
+    const before = w.get('regViewPage')({ spec: sq, group: 'main', size: 100000, page: 0 });
+    check('(7) before the classes: the page says dupReady: false and no entry carries a dup', before.dupReady === false && flat(before).every(d => !('dup' in d)) && w.get('_regBuild')(sq).dup === null);
+    const files = flat(before).map(d => d.file), some = files.slice(0, 5);
+    const ans = w.get('regDupPlain')(sq, 'main', some);
+    check('(7) regDupPlain answers only for the asked files; its answer is plain data with the key and the group', JSON.stringify(JSON.parse(JSON.stringify(ans))) === JSON.stringify(ans) && ans.key === w.get('_regGridKey')(sq) && ans.group === 'main' && Object.keys(ans.map).every(f => some.indexOf(f) >= 0));
+    const after = w.get('regViewPage')({ spec: sq, group: 'main', size: 100000, page: 0 }), dtos = flat(after), all = w.get('regDupPlain')(sq, 'main', files), disp = new Map(dtos.map(d => [d.file, d.display]));
+    check('(7) after them: dupReady: true, the entries carry dup; regDupPlain for the whole page names every member (11 classes in 4q1), the others in register order', after.dupReady === true && dtos.filter(d => d.dup).length === Object.keys(all.map).length && Object.keys(all.map).length > 0, Object.keys(all.map).length);
+    const bad = [];
+    for (const [f, c] of Object.entries(all.map)) {
+        if (c.others.length !== c.n - 1 || c.othersDisplay.length !== c.others.length || c.all.length !== c.n || c.allDisplay.length !== c.n) bad.push('lengths ' + f);
+        if (!c.others.every((o, i) => disp.get(o) === c.othersDisplay[i])) bad.push('othersDisplay ' + f);
+        if (c.all.indexOf(f) < 0 || c.all.filter(x => x !== f).join() !== c.others.join() || !c.all.every((o, i) => disp.get(o) === c.allDisplay[i])) bad.push('all ' + f);
+        if (c.all.indexOf(c.anchor) < 0) bad.push('anchor ' + f);
+        const d = dtos.find(x => x.file === f);
+        if (JSON.stringify(d.dup) !== JSON.stringify({ n: c.n, anchor: c.anchor, others: c.others })) bad.push('DTO ' + f);
+    }
+    check('(7) othersDisplay is in the order of others, the whole class (all) in register order with the entry in it, and the page DTO (dup) is the 320a shape { n, anchor, others } and nothing more', bad.length === 0, bad.slice(0, 3).join(' | '));
+    check('(7) a file that is no member of a class, an unknown file and a non-string are left out; no list of files = an empty map', Object.keys(w.get('regDupPlain')(sq, 'main', ['nope', 7, null]).map).length === 0 && Object.keys(w.get('regDupPlain')(sq, 'main').map).length === 0);
+    const none = w.get('regNetSpec')('triangle', 1, 1);
+    check('(7) a net without a class (1d1): an empty map, dupReady true after regDupEnsure', Object.keys(w.get('regDupPlain')(none, 'main', w.get('regMainForms')(none).map(e => e.file)).map).length === 0 && w.get('regViewPage')({ spec: none, group: 'main', size: 100, page: 0 }).dupReady === true);
+    void g;
+}
+
+// ---- 8. the worker: the classes run in the idle time, with a fake scope --------------------------------------------------------------------------------------------------
+console.log('== 8: the idle job of the worker ==');
+function workerWorld(src) {
+    const L = world(src), timers = [], out = [], scope = { postMessage: m => out.push(m), onmessage: null };
+    L.sb.setTimeout = fn => { timers.push(fn); return timers.length; };
+    L.sb.clearTimeout = () => {};
+    L.get('regWorkerMain')(scope);
+    let id = 0;
+    const send = (op, args, chan) => { const m = { id: ++id, op, args, chan }; scope.onmessage({ data: m }); return m.id; };
+    const step = () => { const f = timers.shift(); if (!f) return false; f(); return true; };   // one pump
+    const answered = i => out.some(m => m.id === i);
+    const runUntil = (i, max) => { let n = 0; while (!answered(i) && n < (max || 2000) && step()) n++; return n; };
+    return { L, send, step, answered, runUntil, out, timers };
+}
+const SQ = { shape: 'square', ordnung: 4, lage: 1 }, H7 = { shape: 'hex', ordnung: 7, lage: 2 };
+const vreq = spec => [{ spec, group: 'main', size: 20, page: 0 }];
+function queueFirst(src) {   // true = a view that arrives while the class job runs is answered at the next pump, the job waits
+    const W = workerWorld(src);
+    const v1 = W.send('view', vreq(H7), 'view'); W.runUntil(v1);
+    const d1 = W.send('dup', [H7, 'main', []], 'dup'); W.step();                       // the first slice of the job
+    if (W.answered(d1)) return false;
+    const v2 = W.send('view', vreq(SQ), 'view'); W.step();
+    return W.answered(v2) && !W.answered(d1);
+}
+{
+    const W = workerWorld(), key7 = W.L.get('_regGridKey')(W.L.get('regNetSpec')(H7.shape, H7.ordnung, H7.lage));
+    const v1 = W.send('view', vreq(H7), 'view'), n1 = W.runUntil(v1);
+    const page = W.out.find(m => m.id === v1).result, res = W.L.get('_REG_CACHE').get(key7);
+    check('(8) a view of a cold net is answered by the build alone: dupReady false, the net carries dup: null (the build did not run the classes)', page && page.dupReady === false && res && res.dup === null, n1 + ' pumps');
+    const files = page.families.flatMap(f => f.main).map(e => e.file);
+    const d1 = W.send('dup', [H7, 'main', files], 'dup');
+    W.step();
+    check('(8) the class job is no step of the first slice: after one pump the dup is not answered yet (7*2 needs several slices)', !W.answered(d1) && res.dup === null);
+    const v2 = W.send('view', vreq(SQ), 'view'); W.step();
+    check('(8) a view for ANOTHER net that comes while the job runs is answered at the next pump (it waits at most one slice), the job waits', W.answered(v2) && !W.answered(d1));
+    const n2 = W.runUntil(d1);
+    const ans = W.out.find(m => m.id === d1);
+    check('(8) then the job goes on and answers: the classes of 7*2 for the asked files (several slices: ' + n2 + ' pumps), the net carries them', ans && ans.result && ans.result.map && Object.keys(ans.result.map).length > 0 && res.dup && n2 >= 2, JSON.stringify(ans).slice(0, 100));
+    const sig = JSON.stringify(ans.result);
+    const again = W.send('dup', [H7, 'main', files], 'dup'); W.step();
+    check('(8) a second dup for a net that has its classes is answered at once (no job), with the same answer', W.answered(again) && JSON.stringify(W.out.find(m => m.id === again).result) === sig);
+}
+function staleOk(src) {   // an outdated dup (a newer wish of the channel) is never answered, and its job leaves the net without classes
+    const W = workerWorld(src), v1 = W.send('view', vreq(H7), 'view'); W.runUntil(v1);
+    const key7 = W.L.get('_regGridKey')(W.L.get('regNetSpec')(H7.shape, H7.ordnung, H7.lage));
+    const old = W.send('dup', [H7, 'main', ['x']], 'dup'); W.step();
+    const v2 = W.send('view', vreq(SQ), 'view'); W.runUntil(v2);
+    const neu = W.send('dup', [SQ, 'main', []], 'dup');   // the newer wish of the channel: the page changed the net
+    W.runUntil(neu);
+    for (let i = 0; i < 400 && W.step(); i++);
+    return W.answered(neu) && !W.answered(old) && W.L.get('_REG_CACHE').get(key7).dup === null;
+}
+check('(8) a dup that is outdated (a newer one of the channel) is never answered; its job is dropped and leaves the net WITHOUT classes (res.dup === null, nothing half-done)', staleOk());
+{
+    const W = workerWorld(), v1 = W.send('dup', [SQ, 'main', []], 'dup');   // a dup for a net that is not built: it builds the net first, then answers
+    W.runUntil(v1);
+    check('(8) a dup for a net that is not built yet builds it first (as a view) and answers', W.answered(v1) && W.out.find(m => m.id === v1).error === null && W.L.get('_REG_CACHE').size === 1);
+}
+
+// ---- 9. sabotage ----------------------------------------------------------------------------------------------------------------------------------------------------------
+console.log('== 9: sabotage ==');
 const mutate = (from, to) => { if (REG_SRC.split(from).length !== 2) throw new Error('sabotage anchor missing or not unique: ' + from); return REG_SRC.replace(from, () => to); };
 const SUB = nets.filter(g => g.ordnung <= 4);   // the nets of the sabotage run: all of order 1..4 (both hands occur, every shape and position)
 const SAB = [
@@ -211,6 +306,9 @@ const SAB = [
     ['the anchor is the longest line', mutate('if (l < bl - 1e-9) { best = m; bl = l; } }   // REG_DUP_SHORTEST', 'if (l > bl + 1e-9) { best = m; bl = l; } }'), 'anchor'],
     ['_zahl renamed (a table without the field the hand needs)', mutate('Z = table._zahl;   // REG_PTS', 'Z = table._zahlen;   // REG_PTS'), 'build'],
     ['the class step in one piece (no yield)', mutate("if (++n % REG_DUP_CHUNK === 0) yield 'dup';", ''), 'step'],
+    ['the class step is back in _regBuildSteps (before the first page)', mutate("    return { main, rot, families, dup: null };", "    const dup = yield* _regDupSteps(grid, table, families);\n    return { main, rot, families, dup };"), 'early'],
+    ['the class job runs before a waiting view', mutate("            for (let i = queue.length - 1; i >= 0; i--) if (!live(queue[i])) queue.splice(i, 1);   // REG_WORKER_STALE\n", "            for (let i = queue.length - 1; i >= 0; i--) if (!live(queue[i])) queue.splice(i, 1);   // REG_WORKER_STALE\n            if (dupWait.length) { if (!dupWork(t0)) later(); return; }\n"), 'queue'],
+    ['an outdated dup is answered anyway (neither dropped by the newer wish nor by liveness)', mutate("if (!live(dupWait[i])) dupWait.splice(i, 1);", "if (false) dupWait.splice(i, 1);").replace('if (m.chan) for (let i = dupWait.length - 1; i >= 0; i--) if (dupWait[i].chan === m.chan) dupWait.splice(i, 1); dupWait.push(m);', () => 'dupWait.push(m);'), 'stale'],
     ['the dup of a class in the DTO is missing', mutate('    if (dup) d.dup = dup;', ''), 'dto'],
     ['the classes of the main group in the rotation group', mutate('return { main: m, rot: r };', 'return { main: m, rot: m };'), 'partition'],
 ];
@@ -221,12 +319,15 @@ for (const [name, src, kind] of SAB) {
         const w = world(src);
         if (kind === 'partition') { const bad = []; samePartition(w, SUB, bad); red = bad.length > 0; why = bad[0]; }
         else if (kind === 'anchor') { const bad = anchorBad(w, SUB); red = bad.length > 0; why = bad[0]; }
-        else if (kind === 'build') { try { w.get('_regBuild')({ shape: 'square', ordnung: 3, lage: 1 }); } catch (e) { red = /_zahl is missing/.test(e.message); why = e.message; } }
-        else if (kind === 'step') { const grid = { shape: 'hex', ordnung: 6, lage: 2 }, s = steps(w, grid); red = s.seq.filter(x => x === 'dup').length < 20; why = s.seq.filter(x => x === 'dup').length + ' dup steps'; }
+        else if (kind === 'build') { try { w.get('regDupEnsure')({ shape: 'square', ordnung: 3, lage: 1 }); } catch (e) { red = /_zahl is missing/.test(e.message); why = e.message; } }
+        else if (kind === 'step') { const grid = { shape: 'hex', ordnung: 6, lage: 2 }, s = dupStepsOf(w, grid); red = s.seq.filter(x => x === 'dup').length < 20; why = s.seq.filter(x => x === 'dup').length + ' dup steps'; }
+        else if (kind === 'early') { const grid = { shape: 'hex', ordnung: 6, lage: 2 }, s = steps(w, grid); red = s.seq.includes('dup') || s.res.dup !== null; why = 'the class step is in _regBuildSteps'; }
+        else if (kind === 'stale') { red = !staleOk(src); why = 'an outdated dup was answered'; }
+        else if (kind === 'queue') { red = !queueFirst(src); why = 'the class job ran before a waiting view'; }
         else if (kind === 'dto') { const grid = w.get('regNetSpec')('square', 4, 1), v = w.get('regViewPage')({ spec: grid, group: 'main', size: 1000, page: 0 }); red = !v.families.some(f => f.main.some(d => d.dup)); why = 'no dup in the page'; }
     } catch (e) { red = true; why = 'threw ' + String(e && e.message).slice(0, 80); }
     quiet = false;
-    check('(7) sabotage "' + name + '" turns the ' + kind + ' check red', red, why || 'still green');
+    check('(9) sabotage "' + name + '" turns the ' + kind + ' check red', red, why || 'still green');
 }
 
 console.log(`\n${pass}/${pass + fail} checks passed`);

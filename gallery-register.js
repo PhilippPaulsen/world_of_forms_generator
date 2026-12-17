@@ -98,8 +98,7 @@ function* _regBuildSteps(grid) {
     for (const m of main) fam(m.family.z1, m.family.z2).main.push(m);
     for (const r of rot) fam(r.family.z1, r.family.z2)[r.h >= 0 ? 'drehlinge' : 'spiegelinge'].push(r);
     const families = [...fams.values()].sort((a, b) => a.z1 - b.z1 || a.z2 - b.z2).filter(regFamKeep);
-    const dup = yield* _regDupSteps(grid, table, families);   // REG_DUP_LAST: the classes are the last step (task 320a)
-    return { main, rot, families, dup };
+    return { main, rot, families, dup: null };   // REG_DUP_DEFERRED (task 320b): the classes are NOT a step of the build: the first page is drawn without them, they follow (regDupEnsure, or the idle job of the worker)
 }
 
 // ---- task 320a: the classes of the same picture in one net (P6b). Data only: nothing in the view reads them yet (320b, 320c), the page DTO carries them as `dup`.
@@ -178,8 +177,31 @@ function* _regDupSteps(grid, table, families) {
 }
 // the class of an entry of the group as the page carries it: { n, anchor, others (file names, the register order, without the entry itself) }, or undefined
 function _regDupOf(res, e, rotation) {
+    if (!res.dup) return undefined;   // task 320b: the classes of the net are not there yet (the page asks for them afterwards: regDupPlain)
     const cls = (rotation ? res.dup.rot : res.dup.main).get(e.file);
     return cls ? { n: cls.n, anchor: cls.anchor, others: cls.members.filter(m => m.file !== e.file).map(m => m.file) } : undefined;
+}
+// task 320b: the classes of a net, to the end at once (the synchronous way: the tests, the answer without a worker). The worker does the same in slices while nothing else waits (regWorkerMain).
+function regDupEnsure(grid) {
+    const res = _regBuild(grid);
+    if (res.dup) return res.dup;
+    const it = _regDupSteps(grid, getLineKeyTable(grid), res.families);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    res.dup = r.value;
+    return res.dup;
+}
+// the classes of the asked files as plain data: { key, group, map: { file: { n, anchor, others, othersDisplay, all, allDisplay } } } (display names in the order of the files; all = the whole class in register order)
+function regDupPlain(spec, group, files) {
+    const g = regNetSpec(spec.shape, spec.ordnung, spec.lage), dup = regDupEnsure(g), rot = group === 'rotation', cm = rot ? dup.rot : dup.main, map = {};
+    _regCacheTouch(_regGridKey(g));
+    for (const f of (Array.isArray(files) ? files : [])) {
+        const c = typeof f === 'string' ? cm.get(f) : null;
+        if (!c) continue;
+        const others = c.members.filter(m => m.file !== f);
+        map[f] = { n: c.n, anchor: c.anchor, others: others.map(m => m.file), othersDisplay: others.map(m => m.display), all: c.members.map(m => m.file), allDisplay: c.members.map(m => m.display) };
+    }
+    return { key: _regGridKey(g), group: rot ? 'rotation' : 'main', map: map };
 }
 function _regBuildStore(ck, res) { _REG_CACHE.set(ck, res); _regCacheTouch(ck); return res; }
 function _regBuild(grid) {
@@ -393,7 +415,7 @@ function regPaginate(fams, size) {
 function _regHas(fams, f) { return fams.some(x => (x.main || x.dreh.concat(x.spiegel)).some(e => e.file === f)); }
 function _regEntryDto(spec, e, rotation) {
     const d = { file: e.file, display: e.display, key: Object.assign({}, e.key), h: e.h, achiral: e.achiral, length: e.length, conns: _regConns(spec, e, rotation) };
-    const dup = _regDupOf(_regBuild(spec), e, rotation);   // task 320a: only for the member of a class of the same picture; nothing in the view reads it yet
+    const dup = _regDupOf(_regBuild(spec), e, rotation);   // task 320a: only for the member of a class of the same picture, and only when the classes of the net are ready (task 320b)
     if (dup) d.dup = dup;
     return d;
 }
@@ -410,7 +432,7 @@ function regViewPage(req) {
     page = Math.min(page, Math.max(0, pages.length - 1));
     const cur = pages[page] || [], rotation = st.group === 'rotation', dto = e => _regEntryDto(spec, e, rotation);
     return {
-        key: _regGridKey(spec), spec: spec, group: st.group, total: regCountForms(fams), pageCount: pages.length, page: page, reset: reset,
+        key: _regGridKey(spec), spec: spec, group: st.group, total: regCountForms(fams), pageCount: pages.length, page: page, reset: reset, dupReady: !!_regBuild(spec).dup,
         anchor: cur.length ? { z1: cur[0].z1, z2: cur[0].z2 } : null,
         families: cur.map(f => f.main ? { z1: f.z1, z2: f.z2, main: f.main.map(dto) } : { z1: f.z1, z2: f.z2, dreh: f.dreh.map(dto), spiegel: f.spiegel.map(dto) }),
     };
@@ -801,7 +823,7 @@ let _regSyncMax = REG_SYNC_MAX;           // the limit of the local answers (a t
 const REG_LOADING_MS = 100;               // a page that takes longer shows "Loading …" (once, through the notices and #reg-live)
 const REG_WORKER_SLICE_MS = 12;           // the worker gives the browser back after this much work
 const REG_MSG_WORKER = 'Large nets need a browser with web workers.';
-const _REG_OPS = { view: regViewPage, find: regFindPlain, sel: regSelPlain, stats: regCacheStats };
+const _REG_OPS = { view: regViewPage, find: regFindPlain, sel: regSelPlain, stats: regCacheStats, dup: regDupPlain };
 const _regBk = { mode: 'local', worker: null, seq: 0, wait: new Map(), latest: {} };
 function _regOrderOfText(raw) {   // the order of a net a search text would build (heads that pass the gate only, no parser), 0 when none: a text over the core limit is refused as before ("Order too large")
     const t = regNormalizeInput(raw);
@@ -812,7 +834,7 @@ function _regOrderOfText(raw) {   // the order of a net a search text would buil
 }
 function _regOrderOfCall(op, args) {
     if (op === 'view') return args[0].spec.ordnung;
-    if (op === 'sel') return args[0] ? args[0].ordnung : 0;
+    if (op === 'sel' || op === 'dup') return args[0] ? args[0].ordnung : 0;
     if (op === 'find') return _regOrderOfText(args[0]);
     return 0;
 }
@@ -871,23 +893,48 @@ function _regStartWorker() {
 // the worker side: called by gallery-register-worker.js after it loaded the core and this file. One queue; a view of a net that is not built yet builds it in steps
 // (_regBuildSteps, REG_WORKER_SLICE_MS each); a newer wish of the same channel drops the older one, and a build nobody waits for any more is dropped with its core tables.
 function regWorkerMain(scope) {
-    const queue = [], latest = {};
-    let build = null, timer = null;
+    const queue = [], latest = {}, dupWait = [];   // dupWait: the asked-for classes of a built net whose job is not done (task 320b)
+    let build = null, dupJob = null, timer = null;
     const live = m => !m.chan || m.id >= (latest[m.chan] || 0);
-    const keyOf = m => m.op === 'view' ? _regGridKey(regNetSpec(m.args[0].spec.shape, m.args[0].spec.ordnung, m.args[0].spec.lage)) : null;
+    const specOf = m => m.op === 'view' ? m.args[0].spec : (m.op === 'dup' ? m.args[0] : null);
+    const keyOf = m => { const sp = specOf(m); return sp ? _regGridKey(regNetSpec(sp.shape, sp.ordnung, sp.lage)) : null; };
     const answer = m => { let result = null, error = null; try { result = _REG_OPS[m.op].apply(null, m.args); } catch (e) { error = String(e && e.message || e); } scope.postMessage({ id: m.id, result: result, error: error }); };
     const later = () => { if (timer === null) timer = setTimeout(pump, 0); };
+    // task 320b: the classes run ONLY while the queue is empty, in the same slices; a new wish of the page waits at most one slice. true = nothing left to do, false = a slice is spent (pump goes on later)
+    function dupWork(t0) {
+        for (;;) {
+            for (let i = dupWait.length - 1; i >= 0; i--) if (!live(dupWait[i])) dupWait.splice(i, 1);   // REG_DUP_ABANDON: nobody waits any more
+            if (!dupWait.length) { dupJob = null; return true; }
+            const m = dupWait[dupWait.length - 1], k = keyOf(m), res = _REG_CACHE.get(k);
+            if (!res) { dupWait.splice(dupWait.indexOf(m), 1); dupJob = null; queue.unshift(m); return false; }   // the net fell out of the cache: build it again first
+            if (!res.dup) {
+                if (!dupJob || dupJob.key !== k) { const sp = specOf(m), g = regNetSpec(sp.shape, sp.ordnung, sp.lage); dupJob = { key: k, it: _regDupSteps(g, getLineKeyTable(g), res.families) }; }
+                let r;
+                try { do { r = dupJob.it.next(); } while (!r.done && Date.now() - t0 < REG_WORKER_SLICE_MS); }
+                catch (e) { dupJob = null; dupWait.splice(0).forEach(w => scope.postMessage({ id: w.id, result: null, error: String(e && e.message || e) })); return true; }
+                if (!r.done) return false;
+                res.dup = r.value; dupJob = null;
+            }
+            for (let i = dupWait.length - 1; i >= 0; i--) if (keyOf(dupWait[i]) === k) { const w = dupWait.splice(i, 1)[0]; answer(w); }
+            if (Date.now() - t0 >= REG_WORKER_SLICE_MS) return false;
+        }
+    }
     function pump() {
         timer = null;
         const t0 = Date.now();
         for (;;) {
             for (let i = queue.length - 1; i >= 0; i--) if (!live(queue[i])) queue.splice(i, 1);   // REG_WORKER_STALE
-            if (!queue.length) { if (build && _regLru.indexOf(build.key) < 0) _regEvict(build.key); build = null; return; }
+            if (!queue.length) {
+                if (build && _regLru.indexOf(build.key) < 0) _regEvict(build.key);
+                build = null;
+                if (!dupWork(t0)) later();
+                return;
+            }
             const m = queue[0], k = keyOf(m);
             if (k && !_REG_CACHE.has(k)) {
                 if (!build || build.key !== k) {
                     if (build && _regLru.indexOf(build.key) < 0) _regEvict(build.key);   // REG_ABANDON: the started build is not wanted any more
-                    const sp = m.args[0].spec;
+                    const sp = specOf(m);
                     build = { key: k, it: _regBuildSteps(regNetSpec(sp.shape, sp.ordnung, sp.lage)) };
                 }
                 let r;
@@ -896,7 +943,9 @@ function regWorkerMain(scope) {
                 if (!r.done) { later(); return; }
                 _regBuildStore(k, r.value); build = null;
             }
-            queue.shift(); answer(m);
+            queue.shift();
+            if (m.op === 'dup' && !_REG_CACHE.get(k).dup) { if (m.chan) for (let i = dupWait.length - 1; i >= 0; i--) if (dupWait[i].chan === m.chan) dupWait.splice(i, 1); dupWait.push(m); }   // not done: wait for the job
+            else answer(m);
             if (Date.now() - t0 >= REG_WORKER_SLICE_MS) { later(); return; }
         }
     }
@@ -990,6 +1039,81 @@ function _regDraw(v, id, opts, t0) {
     if (opts.after) opts.after(v);
     if (_regAnnOnDraw) regAnnounceCount();
     regState.lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
+    _regDupStart(v, list);
+}
+
+// ---- task 320b: the mark of the same picture ("≡ n") on the tile and the line "Same picture in this net" in the bar ----------------------------------------------------
+// The classes are NOT part of the first page: the page is drawn without them (data-dup="pending") and asks for them afterwards (op dup, channel dup). They arrive as plain data { file: { n, anchor, others, ... } }
+// and are put on the page by _regDupApply: a span.reg-dup behind the button in the cell (over the tile, never in the flow: no box moves) and the longer name of the button. Nothing is announced when they arrive.
+let _regDupMap = new Map();    // file -> class of the drawn page and of the bar (n, anchor, others; othersDisplay / all / allDisplay when they came from regDupPlain)
+function _regDupStart(v, list) {
+    _regDupMap = new Map();
+    if (v.dupReady) {   // the classes of the net were ready before the page: they are in the entries, no second way
+        const m = {};
+        for (const [f, e] of _regPageEntries) if (e.dup) m[f] = e.dup;
+        _regDupApply(v, { key: v.key, group: v.group, map: m });
+        return;
+    }
+    list.setAttribute('data-dup', 'pending');
+    const files = [..._regPageEntries.keys()];
+    const ask = () => { if (_regShown !== v) return; _regCall('dup', [v.spec, v.group, files], 'dup', m => { if (!m || m.tooBig) { list.setAttribute('data-dup', 'off'); return; } _regDupApply(v, m); }); };
+    if (_regBk.mode !== 'worker' && typeof setTimeout === 'function') setTimeout(ask, 0); else ask();   // without a worker the answer is computed here: after the page has been drawn
+}
+function _regDupName(label, c, file) {
+    const k = c.n - 1;
+    return label + ', same picture as ' + k + ' other ' + (k === 1 ? 'spelling' : 'spellings') + ' in this net' + (c.anchor === file ? ', shown first' : '');
+}
+function _regDupApply(v, m) {
+    if (_regShown !== v || !m || m.key !== v.key || m.group !== v.group) return;   // REG_DUP_STALE: the answer belongs to another page (another net, group or page): no marks of the old net
+    const list = _regEl('reg-list');
+    if (!list) return;
+    for (const cell of list.querySelectorAll('div.reg-cell')) {
+        const b = cell.querySelector('button.reg-tile'), f = b ? b.getAttribute('data-file') : null, c = f ? m.map[f] : null;
+        if (!c || cell.querySelector('span.reg-dup')) continue;
+        const sp = document.createElement('span');
+        sp.className = 'reg-dup'; sp.setAttribute('aria-hidden', 'true'); sp.textContent = '\u2261 ' + c.n;
+        cell.appendChild(sp);   // the last child: the button keeps its place and its innerHTML
+        b.setAttribute('aria-label', _regDupName(b.getAttribute('aria-label'), c, f));
+    }
+    for (const f of Object.keys(m.map)) _regDupMap.set(f, m.map[f]);
+    list.setAttribute('data-dup', 'ready');
+    const bar = list.querySelector('div.reg-bar');
+    if (bar && _regSel.length === 1) _regBarDupFill(bar, _regSel[0].file);
+}
+// the line of the bar: always there (a fixed height), empty and hidden unless exactly one orbit is selected and its tile has a class. The class comes from the page's map, or (a selection over pages) from op dup
+function _regBarDupFill(bar, file) {
+    const row = bar.querySelector('div.reg-bar-dup'), listEl = row ? row.querySelector('div.reg-bar-dup-list') : null;
+    if (!row || !listEl || row.getAttribute('data-file') === file && row.getAttribute('data-state') === 'full') return;
+    const c = _regDupMap.get(file);
+    if (!c || !c.allDisplay) {
+        if (_regSel.length !== 1 || _regSel[0].file !== file) return;
+        const l = _regEl('reg-list'), onPage = _regPageEntries.has(file), state = l ? l.getAttribute('data-dup') : null;
+        if (onPage && state === 'pending') return;            // the page's answer is on its way and fills the line
+        if (onPage && state === 'ready' && !c) return;        // the page knows all its tiles: this one has no class
+        _regBarDupAsk(bar, file);
+        return;
+    }
+    listEl.textContent = '';
+    c.all.forEach((f, i) => {
+        const short = c.allDisplay[i].replace(/^\S+\s+/, '');
+        if (f === file) { const s = document.createElement('span'); s.className = 'reg-bar-dup-cur'; s.setAttribute('aria-current', 'true'); s.textContent = short; listEl.appendChild(s); return; }
+        const b = _regButton(short, {});
+        b.classList.add('reg-bar-dup-btn');
+        b.setAttribute('aria-label', 'Open ' + c.allDisplay[i] + (f === c.anchor ? ', shown first' : ''));
+        b.addEventListener('click', () => regSearch(f));   // the file name, not the display name (a display name can be in both groups)
+        listEl.appendChild(b);
+    });
+    row.setAttribute('data-file', file); row.setAttribute('data-state', 'full'); row.removeAttribute('aria-hidden');
+}
+function _regBarDupAsk(bar, file) {
+    const spec = regNetSpec(regState.shape, regState.order, regState.lage), shown = _regShown;
+    _regCall('dup', [spec, regState.group, [file]], 'dupbar', m => {
+        if (!m || m.tooBig || _regShown !== shown || _regSel.length !== 1 || _regSel[0].file !== file) return;
+        const c = m.map[file], l = _regEl('reg-list'), b = l && l.querySelector ? l.querySelector('div.reg-bar') : null;
+        if (!c || !b) return;
+        _regDupMap.set(file, c);
+        _regBarDupFill(b, file);
+    });
 }
 
 // ---- Operation (task 305): find a form, recently viewed, open by hash ------------------------------------------------------------------------------------------
@@ -1337,8 +1461,12 @@ function regBuildBar(form) {
     acts.appendChild(_regBarButton('Copy name', () => { regRecentAdd(form.file, form.display); regCopy(form.file, 'name'); }));
     acts.appendChild(_regBarButton('Copy link', () => { regRecentAdd(form.file, form.display); regCopy(regShareLink(form), 'link'); }));
     acts.appendChild(_regBarButton('Close', () => regSelClear(true)));
+    const dup = document.createElement('div'); dup.className = 'reg-bar-dup'; dup.setAttribute('role', 'group'); dup.setAttribute('aria-labelledby', 'reg-bar-dup-label'); dup.setAttribute('aria-hidden', 'true');   // task 320b: always there (a fixed place), empty and hidden without a class
+    const dl = document.createElement('span'); dl.id = 'reg-bar-dup-label'; dl.className = 'reg-bar-dup-label'; dl.textContent = 'Same picture in this net:';
+    const dlist = document.createElement('div'); dlist.className = 'reg-bar-dup-list';
+    dup.appendChild(dl); dup.appendChild(dlist);
     const note = document.createElement('p'); note.className = 'reg-bar-note'; note.setAttribute('aria-hidden', 'true');   // task 319g: always there (a fixed place, no jumping height); aria-hidden until it has a text (said through #reg-live)
-    bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts); bar.appendChild(note);
+    bar.appendChild(fig); bar.appendChild(info); bar.appendChild(acts); bar.appendChild(dup); bar.appendChild(note);
     const cf = document.createElement('input'); cf.id = 'reg-bar-copy'; cf.className = 'reg-input reg-bar-copy'; cf.setAttribute('readonly', ''); cf.setAttribute('aria-label', 'Name to copy'); cf.hidden = true;
     bar.appendChild(cf);
     return bar;
@@ -1386,6 +1514,7 @@ function regSelRefresh(opened, after) {
         if (!form || form.tooBig) { _regKeepTile(dropBar); if (_regSel.length) regConfirm('Could not build a name', 'warn'); return; }
         const bar = regBuildBar(form);
         _regKeepTile(() => { dropBar(); _regPlaceBar(bar); });
+        if (_regSel.length === 1) _regBarDupFill(bar, _regSel[0].file);   // task 320b: after the bar stands (the height is fixed: no shift)
         if (typeof bar.scrollIntoView === 'function') bar.scrollIntoView({ block: 'nearest' });   // only when the bar is not completely in view (the last row of a page): scroll-margin keeps it clear of the fixed block
         if (opened && n === 1) regRecentAdd(form.file, form.display);
         if (after) after(form);

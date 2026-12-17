@@ -115,11 +115,16 @@ async function main() {
             }
             R.longtask = lt[lt.length - 1] < 200;
             check('main thread: with the CPU throttled 4x the build of a cold 9*2 blocks no task for 200 ms or more (longest task, runs: ' + lt.join(' / ') + ' ms)', R.longtask, lt.join(' / '));
-            // 5b. task 320a: the classes of the same picture come with the page of the worker (data only); the net is cached from the run above (9*2)
+            // 5b. task 320a / 320b: the classes of the same picture are NOT part of the first page of a cold net (9*2, a new page: the worker has nothing of it); they come in the answer of op dup afterwards (data only)
+            await load(); await watch();
             const dupPage = await ev(`new Promise(r => _regCall('view', [{ spec: regNetSpec('hex', 9, 2), group: 'main', size: 3000, page: 0 }], null, r))`);
-            const dupEntries = dupPage && dupPage.families ? dupPage.families.flatMap(f => f.main) : [], withDup = dupEntries.filter(e => e.dup);
-            R.dup = withDup.length > 0 && withDup.every(e => e.dup.n >= 2 && e.dup.others.length === e.dup.n - 1 && typeof e.dup.anchor === 'string') && dupEntries.every(e => 'conns' in e);
-            check('classes (task 320a): a page of 9*2 from the worker carries dup { n, anchor, others } for the members of a class (' + withDup.length + ' of ' + dupEntries.length + ' tiles on the page)', R.dup, JSON.stringify(dupEntries.slice(0, 1)).slice(0, 120));
+            const dupEntries = dupPage && dupPage.families ? dupPage.families.flatMap(f => f.main) : [];
+            R.dupFirst = dupEntries.length > 0 && dupEntries.every(e => !('dup' in e) && 'conns' in e) && dupPage.dupReady === false;
+            check('classes (task 320b): the FIRST page of a cold 9*2 from the worker carries no dup and says dupReady: false (' + dupEntries.length + ' tiles)', R.dupFirst, JSON.stringify(dupEntries.slice(0, 1)).slice(0, 120));
+            const dupAns = await ev(`new Promise(r => _regCall('dup', [regNetSpec('hex', 9, 2), 'main', ${JSON.stringify(dupEntries.map(e => e.file))}], null, r))`);
+            const dm = dupAns && dupAns.map ? dupAns.map : {}, withDup = Object.keys(dm);
+            R.dup = withDup.length > 0 && withDup.every(f => dm[f].n >= 2 && dm[f].others.length === dm[f].n - 1 && dm[f].othersDisplay.length === dm[f].n - 1 && typeof dm[f].anchor === 'string');
+            check('classes (task 320b): the answer of op dup after it carries { n, anchor, others, othersDisplay } for the members of a class (' + withDup.length + ' of ' + dupEntries.length + ' tiles of 9*2)', R.dup, JSON.stringify(dupAns).slice(0, 120));
             // 6. the order stepper: hold and click (real mouse)
             await load(); await watch(); await setNet('square', 4, 1);
             await ev('window.__labels.length = 0; window.__log.length = 0; window.__steps = []; const i = document.getElementById("reg-order-input"); new MutationObserver(() => {}).observe(i, { attributes: true }); window.__poll = setInterval(() => window.__steps.push(i.value), 40)');
