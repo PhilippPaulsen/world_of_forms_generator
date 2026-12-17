@@ -161,6 +161,13 @@
     .organ-skel { box-sizing: border-box; width: 100%; aspect-ratio: 1 / 1; border: 1px solid var(--color-hairline); border-radius: var(--radius); visibility: hidden; }
     .organ-skel-centre { width: 250px; max-width: 100%; }
     .organ[data-wait="1"] .organ-skel { visibility: visible; }
+    .organ-strip { padding: 0 16px 8px; display: flex; flex-direction: column; gap: 2px; }
+    .organ-strip[hidden] { display: none; }
+    .organ-strip-fig { min-height: 36px; }
+    .organ-strip-axis, .organ-strip-tick { stroke: var(--color-text); stroke-width: 1.5; }
+    .organ-strip-dot { fill: var(--color-text); }
+    .organ-strip-ends { display: flex; justify-content: space-between; font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
+    .organ-strip-text { margin: 0; text-align: center; min-height: calc(var(--size-base) * var(--lh-caption)); font-size: var(--size-base); line-height: var(--lh-caption); }
     .organ-lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 12px 16px 16px; border-top: 1px solid var(--color-hairline); }
     .organ-lists[hidden] { display: none; }
     .organ-sec { min-width: 0; }

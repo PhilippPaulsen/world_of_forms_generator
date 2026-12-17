@@ -2,7 +2,7 @@
  * gallery-organ.js - task 323b: the Formorgel 0.1 (Form organ) of the register, desktop. A modal <dialog> over the register: a big centre, its ring of 8 neighbours (the 4 nearest lighter on the left,
  * the 4 nearest denser on the right), the Messwert (line length / cell area) and the name of the centre, the position strip, the two lists "Further lighter / denser", the history and the dice.
  * The DATA come from the worker ops of gallery-register.js (task 323a/323b): `ring` (the centre, the ring, the position pos) and `ringList` (page, side); this file draws and keeps the state of the visit.
- * Plain global script (no ES module), loaded after gallery-register.js. The state machine (organState, organRemember, organNeighbour, organDice, ...) is pure and has no DOM: Node can require() it for
+ * Plain global script (no ES module), loaded after gallery-register.js. The state machine (organState, organSpan, organPosText, organStrip, organRemember, organNeighbour, organDice, ...) is pure and has no DOM: Node can require() it for
  * tools/gallery/test-register-organ.js. Everything that touches the page is below the line "the page".
  * The names of the neighbours are the working name of regRingName (ONE place in gallery-register.js); the Messwert is shown with a point (0.82).
  */
@@ -58,6 +58,31 @@ function organDice(st, rnd) {
     return pool.length ? pool[Math.min(pool.length - 1, Math.floor((rnd || Math.random)() * pool.length))] : null;
 }
 
+// the position of the centre among all pictures of the net (pos of the op `ring`): "9–12 of 34" (a span where pictures share the value), "denser than all 34" past the last picture
+function organSpan(pos) {
+    if (!pos || !pos.pictures) return '';
+    const n = pos.pictures;
+    if (pos.equal === 0) {
+        if (pos.below >= n) return 'denser than all ' + n;
+        if (pos.below === 0) return 'lighter than all ' + n;
+        return 'denser than ' + pos.below + ' of ' + n;
+    }
+    const lo = pos.below + 1, hi = pos.below + pos.equal;
+    return (lo === hi ? String(lo) : lo + '–' + hi) + ' of ' + n;
+}
+function organPosText(pos) { const t = organSpan(pos); return !t ? '' : (pos.pictures > 1 ? t + ' · lighter ← → denser' : t); }
+// the strip: a horizontal axis from the lightest to the densest picture of the net, ● = the centre, a tick at the Messwert of every neighbour of the ring (a longer tick where several share the value).
+// -> null where there is nothing to draw (one picture, or all the same); { min, max, dot (0..1), ticks: [{ x (0..1), dir, n }] }
+function organStrip(centre, ring, pos) {
+    if (!centre || !pos || !(pos.pictures > 1)) return null;
+    const vals = [centre.value].concat((ring || []).map(x => x.value));
+    const min = Math.min(pos.min, ...vals), max = Math.max(pos.max, ...vals);
+    if (!(max - min > 1e-9)) return null;
+    const f = v => (v - min) / (max - min), by = new Map();
+    for (const x of ring || []) { const k = x.dir + Math.round(x.value * 1e9); const t = by.get(k); if (t) t.n++; else by.set(k, { x: f(x.value), dir: x.dir, n: 1 }); }
+    return { min, max, dot: f(centre.value), ticks: [...by.values()] };
+}
+
 // ---- the page -------------------------------------------------------------------------------------------------------------------------------------------------------
 // (the DOM below needs gallery-register.js: _regCall, regNetSpec, regState, _regNet, regTileSVG, regNetLabel, regAnnounce, _regIcon, _regEl, _regTileOf)
 let _organSt = organState();
@@ -101,6 +126,11 @@ function _organBuild() {
     const et = document.createElement('p'); et.id = 'organ-error-text'; et.className = 'organ-error-text';
     const eb = document.createElement('button'); eb.type = 'button'; eb.className = 'reg-btn'; eb.id = 'organ-error-back'; eb.textContent = 'Back to register';
     err.appendChild(et); err.appendChild(eb);
+    const strip = document.createElement('div'); strip.className = 'organ-strip'; strip.id = 'organ-strip';
+    const sg = document.createElement('div'); sg.className = 'organ-strip-fig'; sg.id = 'organ-strip-fig'; sg.setAttribute('role', 'img');
+    const se = document.createElement('div'); se.className = 'organ-strip-ends'; se.id = 'organ-strip-ends'; se.setAttribute('aria-hidden', 'true');
+    const sp = document.createElement('p'); sp.className = 'organ-strip-text'; sp.id = 'organ-strip-text';
+    strip.appendChild(sg); strip.appendChild(se); strip.appendChild(sp);
     const lists = document.createElement('div'); lists.className = 'organ-lists'; lists.id = 'organ-lists';
     for (const side of ['lighter', 'denser']) {
         const sec = document.createElement('section'); sec.className = 'organ-sec'; sec.id = 'organ-sec-' + side; sec.setAttribute('aria-labelledby', 'organ-sec-h-' + side);
@@ -108,7 +138,7 @@ function _organBuild() {
         const ul = document.createElement('ul'); ul.id = 'organ-list-' + side; ul.className = 'organ-list';
         sec.appendChild(hh); sec.appendChild(ul); lists.appendChild(sec);
     }
-    d.appendChild(head); d.appendChild(stage); d.appendChild(lists); d.appendChild(err);
+    d.appendChild(head); d.appendChild(stage); d.appendChild(strip); d.appendChild(lists); d.appendChild(err);
     document.body.appendChild(d);
     _organDlg = d;
     d.addEventListener('close', _organCleanup);   // Esc, the Close button and a second quick Esc all end here
@@ -177,6 +207,21 @@ function _organRenderLists() {
         if (tot > items.length) { const li = document.createElement('li'); li.className = 'organ-list-note'; li.textContent = '+ ' + (tot - items.length) + ' more'; ul.appendChild(li); }
     }
 }
+function _organRenderStrip() {
+    const st = _organSt, box = _organEl('organ-strip'), fig = _organEl('organ-strip-fig'), ends = _organEl('organ-strip-ends'), txt = _organEl('organ-strip-text');
+    box.hidden = st.status === 'error';
+    fig.textContent = ''; ends.textContent = '';
+    if (st.status !== 'ready') { txt.textContent = ''; fig.removeAttribute('aria-label'); return; }
+    const t = organPosText(st.pos), m = organStrip(st.centre, st.ring, st.pos), X = f => (2 + f * 96).toFixed(2) + '%';
+    txt.textContent = t; fig.setAttribute('aria-label', 'Position in this net: ' + t);
+    if (!m) return;
+    let svg = '<svg class="organ-strip-svg" width="100%" height="36" focusable="false" aria-hidden="true"><line class="organ-strip-axis" x1="2%" x2="98%" y1="18" y2="18"/>';
+    for (const k of m.ticks) svg += '<line class="organ-strip-tick" x1="' + X(k.x) + '" x2="' + X(k.x) + '" y1="' + (k.dir === 'lighter' ? (k.n > 1 ? 5 : 10) : 18) + '" y2="' + (k.dir === 'lighter' ? 18 : (k.n > 1 ? 31 : 26)) + '"/>';
+    svg += '<circle class="organ-strip-dot" cx="' + X(m.dot) + '" cy="18" r="5"/></svg>';
+    fig.innerHTML = svg;
+    const a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = organValueText(m.min); b.textContent = organValueText(m.max); ends.appendChild(a); ends.appendChild(b);
+}
 function _organRenderNav() {
     const st = _organSt, p = _organEl('organ-prev'), n = _organEl('organ-next'), ready = st.status === 'ready';
     p.setAttribute('aria-disabled', ready && st.lighter === 0 ? 'true' : 'false');
@@ -191,7 +236,7 @@ function _organRender() {
     err.hidden = st.status !== 'error'; stage.hidden = st.status === 'error';
     _organEl('organ-error-text').textContent = st.error;
     d.setAttribute('aria-busy', st.status === 'loading' ? 'true' : 'false');
-    _organRenderCentre(); _organRenderRing(); _organRenderLists(); _organRenderNav(); _organRenderNote();
+    _organRenderCentre(); _organRenderRing(); _organRenderStrip(); _organRenderLists(); _organRenderNav(); _organRenderNote();
 }
 function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(text); }
 function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
@@ -340,4 +385,4 @@ function _organCleanup() {
 }
 
 // Node: the pure part
-if (typeof module !== 'undefined' && module.exports) module.exports = { organState, organValueText, organKey, organSlots, organRemember, organNeighbour, organPool, organDice, ORGAN_HISTORY_MAX, ORGAN_MSG };
+if (typeof module !== 'undefined' && module.exports) module.exports = { organState, organValueText, organKey, organSlots, organSpan, organPosText, organStrip, organRemember, organNeighbour, organPool, organDice, ORGAN_HISTORY_MAX, ORGAN_MSG };

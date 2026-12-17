@@ -101,6 +101,21 @@ function stateChecks(w, O, label) {
         const sl = O.organSlots(st.ring);
         check(label + ' ' + nmx + ': slots: the lighter ones left, the denser ones right, the ring order kept', sl.left.every(x => x.dir === 'lighter') && sl.right.every(x => x.dir === 'denser') && sl.left.length + sl.right.length === st.ring.length);
     }
+    // the position text and the strip
+    check(label + ' span: a span where pictures share the value, one rank where not, "denser than all", "lighter than all"',
+        O.organSpan({ pictures: 34, below: 8, equal: 4 }) === '9–12 of 34' && O.organSpan({ pictures: 34, below: 4, equal: 1 }) === '5 of 34' && O.organSpan({ pictures: 34, below: 34, equal: 0 }) === 'denser than all 34'
+        && O.organSpan({ pictures: 34, below: 0, equal: 0 }) === 'lighter than all 34' && O.organSpan({ pictures: 34, below: 7, equal: 0 }) === 'denser than 7 of 34' && O.organSpan(null) === '');
+    check(label + ' text: "· lighter ← → denser" behind the span, not for a net of one picture', O.organPosText({ pictures: 34, below: 8, equal: 4 }) === '9–12 of 34 · lighter ← → denser' && O.organPosText({ pictures: 1, below: 0, equal: 1 }) === '1 of 1');
+    {
+        const spec = { shape: 'square', ordnung: 4, lage: 1 }, g = nets('square', 4, 1), main = [].concat(...fam(g).map(f => f.main));
+        for (const T of [[0], [5], [main.length - 1], [0, 3]]) {
+            const r = ring(spec, 'main', null, T.map(i => ({ file: main[i].file }))), m = O.organStrip(r.centre, r.ring, r.pos);
+            const ok = m && m.dot >= 0 && m.dot <= 1 && m.ticks.every(t => t.x >= 0 && t.x <= 1) && m.ticks.reduce((a, t) => a + t.n, 0) === r.ring.length && m.ticks.length === new Set(r.ring.map(x => x.dir + Math.round(x.value * 1e9))).size;
+            check(label + ' strip of ' + T + ': the dot and every tick on the axis, one tick per (side, value), all ' + r.ring.length + ' neighbours counted', ok, JSON.stringify(m && m.ticks.length));
+            const lo = O.organSpan(r.pos); check(label + ' span of ' + T + ' reads the data', /^(\d+(–\d+)? of \d+|denser than (all )?\d+( of \d+)?|lighter than all \d+)$/.test(lo), lo);
+        }
+        check(label + ' strip: nothing for a net of one picture or all the same', O.organStrip({ value: 1 }, [{ dir: 'denser', value: 2 }], { pictures: 1, min: 1, max: 2 }) === null && O.organStrip({ value: 1 }, [], { pictures: 5, min: 1, max: 1 }) === null && O.organStrip(null, [], null) === null);
+    }
     // an empty pool: a net of one picture
     st = O.organState(); st.status = 'ready'; st.centre = { name: 'only', orbits: ['a'] }; st.ring = []; st.lighter = 0; st.denser = 0;
     check(label + ' a net with one picture: both ways blocked, the dice has nothing', O.organNeighbour(st, -1).blocked === 'Already the lightest form in this net.' && O.organNeighbour(st, 1).blocked === 'Already the densest form in this net.' && O.organDice(st) === null);
@@ -135,6 +150,10 @@ sabO('the dice picks from the whole list ignoring the loaded lists (pool without
 sabO('left is not blocked at the lightest', "dir < 0 ? st.lighter === 0 : st.denser === 0", "dir < 0 ? false : st.denser === 0");
 sabO('right is not blocked at the densest', "dir < 0 ? st.lighter === 0 : st.denser === 0", "dir < 0 ? st.lighter === 0 : false");
 sabO('→ takes the farthest instead of the nearest', "x.dir === side && x.rank === 1", "x.dir === side && x.rank === (side === 'denser' ? st.ring.filter(y => y.dir === side).length : 1)");
+sabO('the span starts at the count below, not one more', "const lo = pos.below + 1,", "const lo = pos.below,");
+sabO('the span has no "denser than all"', "return 'denser than all ' + n;", "return 'denser than ' + n + ' of ' + n;");
+sabO('the ticks of both sides are merged', "const k = x.dir + Math.round(x.value * 1e9);", "const k = x.dir + Math.round(x.value);");
+sabO('the strip of one picture is drawn', "if (!centre || !pos || !(pos.pictures > 1)) return null;", "if (!centre || !pos) return null;");
 sabO('the value with a comma', "(v < 0.1 ? v.toFixed(3) : v.toFixed(2))", "(v < 0.1 ? v.toFixed(3) : v.toFixed(2)).replace('.', ',')");
 sabO('the lighter ones on the right', "(x.dir === 'lighter' ? left : right)", "(x.dir === 'denser' ? left : right)");
 console.log(fail === 0 ? `PASS ${pass}` : `FAIL ${fail} of ${pass + fail}`);
