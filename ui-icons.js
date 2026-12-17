@@ -35,6 +35,8 @@ var UI_ICONS = {
     search: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16 L20 20"/></svg>',
     // mirror-equal (Spiegelgleich): new in task 319a; the dashed axis of symMirror with ONE triangle standing on it
     mirrorEqual: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 V21" stroke-dasharray="2 3"/><path d="M7 17 L12 7 L17 17 Z"/></svg>',
+    // one per picture (task 320c): two squares of the same picture, one behind the other: only the front one is drawn whole. Plain .ico style: paths only, no fill, no stroke attribute
+    onePerPicture: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 H16 V20 H4 Z"/><path d="M8 9 V4 H20 V15 H16"/></svg>',
     // length, short (Länge 1 of 3): new in task 319a; a horizontal line of 6 units
     length1: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12 H15"/></svg>',
     // length, medium (Länge 2 of 3): new in task 319a; a horizontal line of 12 units

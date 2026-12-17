@@ -274,7 +274,7 @@ const REG_SIZE_WORDS = { s: 'Small', m: 'Medium', l: 'Large' };
 const REG_PAGE_BY_SIZE = { desktop: { s: 63, m: REG_PAGE_DESKTOP, l: 35 }, tablet: { s: 48, m: REG_PAGE_TABLET, l: 27 }, phone: { s: 36, m: REG_PAGE_PHONE, l: 12 } };
 const REG_SIZE_KEY = 'wof-register-size', REG_SIZE_RAW_MAX = 64;   // localStorage: { v: 1, size: 's' | 'm' | 'l' } and nothing else; a longer text is not parsed
 
-const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, lengths: [], page: 0, mesh: false, size: 'm' };   // start net 4q1; the mesh edge is OFF at the start (it is drawn only while on)
+const regState = { shape: 'square', order: 4, lage: 1, group: 'main', mirrorEqual: false, onePerPicture: false, oneDirection: false, lengths: [], page: 0, mesh: false, size: 'm' };   // task 320c: onePerPicture / oneDirection are filters like mirrorEqual: off at the start, never stored (no key, not in the session or export)   // start net 4q1; the mesh edge is OFF at the start (it is drawn only while on)
 const _REG_NETS = new Map();          // net key -> { spec, grid (buildGrid result), table }
 let _regTileSeq = 0;                  // unique ids of the <symbol>s of one page
 // task 319g: the family mark stands above the first tile in a narrow track of its own (subgrid) or, without subgrid, as a chip in the tile; the CSS follows the class reg-nosub of the list only (tests force it)
@@ -384,7 +384,16 @@ function regTileSVG(net, entry, rotation, mesh, idPrefix) {
 
 // ---- the list: families, filters, pages (pure, no DOM) ------------------------------------------------------------------------------------------------------------
 function regFamilyLabel(f) { return 'Family ' + lkFamilyName(f.z1, f.z2); }
-function regKeepEntry(e, state) { return (!state.mirrorEqual || e.achiral) && (state.lengths.length === 0 || state.lengths.indexOf(e.length) >= 0); }
+// task 320c: state.hides (optional, made by regViewPage) is the predicate of the two filters that need the classes of the same picture or the hand: true = the entry is not shown
+function regKeepEntry(e, state) { return !(state.hides && state.hides(e)) && (!state.mirrorEqual || e.achiral) && (state.lengths.length === 0 || state.lengths.indexOf(e.length) >= 0); }
+// "One per picture": only the anchor of a class stays (the other spellings of a picture are hidden); "One direction": in the rotation forms only the rotation form stays, its mirror form (h < 0) is hidden.
+// The mirror class of an anchor has the mirror image of the anchor as its anchor (320a pins it), so a pair falls away together. Needs the classes of the net (res.dup): without them "One per picture" does nothing (returns null).
+function _regHides(res, st) {
+    const rot = st.group === 'rotation', cm = res.dup ? (rot ? res.dup.rot : res.dup.main) : null;
+    const one = !!(st.onePerPicture && cm), dir = !!(st.oneDirection && rot);   // REG_DIR_ROT: "One direction" is for the rotation forms only
+    if (!one && !dir) return null;
+    return e => { if (one) { const c = cm.get(e.file); if (c && c.anchor !== e.file) return true; } return dir && e.h < 0; };   // REG_ONE_ANCHOR / REG_DIR_MIRROR
+}
 // -> [{ z1, z2, main: [..] } | { z1, z2, dreh: [..], spiegel: [..] }] in the order of regFamilies, families without a hit left out
 function regViewFamilies(spec, state) {
     const out = [];
@@ -421,18 +430,31 @@ function _regEntryDto(spec, e, rotation) {
 }
 function regViewPage(req) {
     const spec = regNetSpec(req.spec.shape, req.spec.ordnung, req.spec.lage);
-    const st = { group: req.group === 'rotation' ? 'rotation' : 'main', mirrorEqual: !!req.mirrorEqual, lengths: Array.isArray(req.lengths) ? req.lengths.slice() : [] };
-    const focus = Array.isArray(req.focus) && req.focus.length ? req.focus : null;
+    const st = { group: req.group === 'rotation' ? 'rotation' : 'main', mirrorEqual: !!req.mirrorEqual, onePerPicture: !!req.onePerPicture, oneDirection: !!req.oneDirection, lengths: Array.isArray(req.lengths) ? req.lengths.slice() : [] };
+    const res = _regBuild(spec), focus = Array.isArray(req.focus) && req.focus.length ? req.focus : null;
+    st.hides = _regHides(res, st);
+    const onePerApplied = !!(st.onePerPicture && res.dup);   // task 320c: false = asked for, but the classes of the net are not there yet (the page asks for them and draws again)
     let reset = false;
-    if (focus && !focus.every(f => _regHas(regViewFamilies(spec, st), f))) { st.mirrorEqual = false; st.lengths = []; reset = true; }
+    if (focus && !focus.every(f => _regHas(regViewFamilies(spec, st), f))) { st.mirrorEqual = false; st.onePerPicture = false; st.oneDirection = false; st.hides = null; st.lengths = []; reset = true; }   // REG_FOCUS_RESET
     const fams = regViewFamilies(spec, st), pages = regPaginate(fams, req.size);
     let page = Math.max(0, req.page | 0);
     if (focus) page = Math.max(0, pages.findIndex(p => _regHas(p, focus[0])));
-    else if (req.anchor) { const ix = pages.findIndex(p => p.some(f => f.z1 === req.anchor.z1 && f.z2 === req.anchor.z2)); if (ix >= 0) page = ix; }
+    else if (req.anchor) {
+        const same = f => f.z1 === req.anchor.z1 && f.z2 === req.anchor.z2;
+        let ix = pages.findIndex(p => p.some(same));
+        if (ix < 0) {   // task 320c: the family of the page is gone (a filter hid all its tiles): the first family after it that is still there
+            const order = regFamilies(spec), at = order.findIndex(same);
+            if (at >= 0) { const later = new Set(order.slice(at).map(f => f.z1 + ',' + f.z2)); ix = pages.findIndex(p => p.some(f => later.has(f.z1 + ',' + f.z2))); if (ix < 0) ix = pages.length - 1; }
+        }
+        if (ix >= 0) page = ix;
+    }
     page = Math.min(page, Math.max(0, pages.length - 1));
+    // the message "Found … (same picture as …)": the form that was looked for is a spelling that is not the anchor of its class, and "One per picture" was asked for
+    let same = null;
+    if (focus && req.onePerPicture && res.dup) { const c = (st.group === 'rotation' ? res.dup.rot : res.dup.main).get(focus[0]); if (c && c.anchor !== focus[0]) { const a = c.members.find(m => m.file === c.anchor); same = a ? a.display : null; } }
     const cur = pages[page] || [], rotation = st.group === 'rotation', dto = e => _regEntryDto(spec, e, rotation);
     return {
-        key: _regGridKey(spec), spec: spec, group: st.group, total: regCountForms(fams), pageCount: pages.length, page: page, reset: reset, dupReady: !!_regBuild(spec).dup,
+        key: _regGridKey(spec), spec: spec, group: st.group, total: regCountForms(fams), pageCount: pages.length, page: page, reset: reset, dupReady: !!res.dup, onePerApplied: onePerApplied, sameAs: same,
         anchor: cur.length ? { z1: cur[0].z1, z2: cur[0].z2 } : null,
         families: cur.map(f => f.main ? { z1: f.z1, z2: f.z2, main: f.main.map(dto) } : { z1: f.z1, z2: f.z2, dreh: f.dreh.map(dto), spiegel: f.spiegel.map(dto) }),
     };
@@ -646,8 +668,20 @@ function _regToggle(id, icon, name, fn) {
     b.innerHTML = _regIcon(icon); _regName(b, name); b.addEventListener('click', fn);
     return b;
 }
+// task 320c: "One per picture" and "One direction". A toggle that cannot act now is aria-disabled with its reason (UI.setDisabled: title, a tap says it) and a click does nothing; it keeps its pressed state.
+const REG_ONE_NAME = 'One per picture', REG_DIR_NAME = 'One direction';
+const REG_ONE_WAIT = 'Comparing the pictures of this net …', REG_ONE_OFF = 'The pictures of this net are not compared here.', REG_DIR_MAIN = 'Only in rotational forms.';
+function _regFilterToggle(id, icon, name, fn) {
+    const b = _regEl(id); if (!b) return null;
+    b.innerHTML = _regIcon(icon); _regName(b, name);
+    if (typeof UI === 'object' && UI && typeof UI.guard === 'function') UI.guard(b, fn);
+    else b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') !== 'true') fn(); });
+    return b;
+}
 function _regBuildControls() {
     _regToggle('reg-mirror-toggle', 'mirrorEqual', 'Mirror-equal forms only', () => regSetState('mirrorEqual', !regState.mirrorEqual));
+    _regFilterToggle('reg-one-toggle', 'onePerPicture', REG_ONE_NAME, () => regSetState('onePerPicture', !regState.onePerPicture));   // task 320c
+    _regFilterToggle('reg-dir-toggle', 'symMirror', REG_DIR_NAME, () => regSetState('oneDirection', !regState.oneDirection));
     _regToggle('reg-mesh-toggle', 'mesh', 'Mesh edge', () => regSetState('mesh', !regState.mesh));
     const lenHost = _regEl('reg-row-length');
     if (lenHost) for (const l of REG_LENGTHS) {
@@ -709,7 +743,7 @@ function regSizeSave(size) { try { localStorage.setItem(REG_SIZE_KEY, JSON.strin
 
 function regSetState(key, val) {
     if (key === 'size') { if (REG_SIZES.indexOf(val) < 0) val = 'm'; regSizeSave(val); }   // the page keeps its family (_regAnchor), only the page length changes
-    if (key === 'shape' || key === 'order' || key === 'lage' || key === 'group' || key === 'mirrorEqual') { regState.page = 0; _regAnchor = null; }
+    if (key === 'shape' || key === 'order' || key === 'lage' || key === 'group' || key === 'mirrorEqual' || key === 'onePerPicture' || key === 'oneDirection') { regState.page = 0; _regAnchor = null; }
     if (key === 'order') val = +val;
     if (key === 'lage') val = +val === 2 ? 2 : 1;
     regState[key] = val;
@@ -783,6 +817,14 @@ function _regSyncControls() {
     const mesh = _regEl('reg-mesh-toggle'), mirror = _regEl('reg-mirror-toggle');
     if (mesh) _regPressed(mesh, regState.mesh);
     if (mirror) _regPressed(mirror, regState.mirrorEqual);
+    _regSyncDupToggles();
+}
+// task 320c: the state of the two filters of the same picture. "One per picture" waits for the classes of the shown net (_regDupState: 'ready' | 'pending' | 'off'), "One direction" is for the rotation forms
+let _regDupState = 'pending';
+function _regSyncDupToggles() {
+    const one = _regEl('reg-one-toggle'), dir = _regEl('reg-dir-toggle');
+    if (one) { _regPressed(one, regState.onePerPicture); _regBlock(one, _regDupState === 'ready' ? null : _regDupState === 'off' ? REG_ONE_OFF : REG_ONE_WAIT); }
+    if (dir) { _regPressed(dir, regState.oneDirection); _regBlock(dir, regState.group === 'rotation' ? null : REG_DIR_MAIN); }
 }
 
 function _regTileButton(net, entry, rotation) {
@@ -974,12 +1016,14 @@ function _regBusy(on) {
     if (_regLoadShown) { _regLoadShown = false; if (typeof UI === 'object' && UI && typeof UI.notifyClear === 'function') UI.notifyClear('reg-loading'); }
 }
 // opts: { focus: [file names] (a found form), after(view) }
+let _regFound = null;   // task 320c: the form of the last search / link { file, note(view) } while the page still shows it; the draw that comes late (the classes arrived) keeps it in sight and in the filters' reach
 function regRender(opts) {
     const list = _regEl('reg-list');
     if (!list) return;
     opts = opts || {};
+    if (!opts.focus && !opts.late) _regFound = null;   // every other wish (a filter, a page, a net) lets go of the found form
     const spec = regNetSpec(regState.shape, regState.order, regState.lage), t0 = (typeof performance !== 'undefined' ? performance.now() : 0);
-    const req = { spec: spec, group: regState.group, mirrorEqual: regState.mirrorEqual, lengths: regState.lengths.slice(), size: regPageSize(), page: regState.page, anchor: _regAnchor, focus: opts.focus || null };
+    const req = { spec: spec, group: regState.group, mirrorEqual: regState.mirrorEqual, onePerPicture: regState.onePerPicture, oneDirection: regState.oneDirection, lengths: regState.lengths.slice(), size: regPageSize(), page: regState.page, anchor: _regAnchor, focus: opts.focus || null };
     const id = _regBk.seq + 1;   // = the number _regCall gives this wish
     _regViewWaiting = id; _regAnnSkip = false;
     _regRendering = true;
@@ -1003,7 +1047,7 @@ function _regDraw(v, id, opts, t0) {
     const list = _regEl('reg-list');
     if (!list) return;
     const spec = v.spec, focusFile = _regFocusedTileFile();
-    if (v.reset) { regState.mirrorEqual = false; regState.lengths = []; }
+    if (v.reset) { regState.mirrorEqual = false; regState.onePerPicture = false; regState.oneDirection = false; regState.lengths = []; }
     regState.page = v.page; _regAnchor = v.anchor;
     if (_regSelNet !== regSelNetKey()) { _regSel = []; _regSelNet = regSelNetKey(); }   // a selection belongs to ONE view (net and group)
     const net = _regNet(spec);
@@ -1048,6 +1092,7 @@ function _regDraw(v, id, opts, t0) {
 let _regDupMap = new Map();    // file -> class of the drawn page and of the bar (n, anchor, others; othersDisplay / all / allDisplay when they came from regDupPlain)
 function _regDupStart(v, list) {
     _regDupMap = new Map();
+    _regDupState = v.dupReady ? 'ready' : 'pending'; _regSyncDupToggles();
     if (v.dupReady) {   // the classes of the net were ready before the page: they are in the entries, no second way
         const m = {};
         for (const [f, e] of _regPageEntries) if (e.dup) m[f] = e.dup;
@@ -1056,7 +1101,7 @@ function _regDupStart(v, list) {
     }
     list.setAttribute('data-dup', 'pending');
     const files = [..._regPageEntries.keys()];
-    const ask = () => { if (_regShown !== v) return; _regCall('dup', [v.spec, v.group, files], 'dup', m => { if (!m || m.tooBig) { list.setAttribute('data-dup', 'off'); return; } _regDupApply(v, m); }); };
+    const ask = () => { if (_regShown !== v) return; _regCall('dup', [v.spec, v.group, files], 'dup', m => { if (!m || m.tooBig) { list.setAttribute('data-dup', 'off'); if (_regShown === v) { _regDupState = 'off'; _regSyncDupToggles(); } return; } _regDupApply(v, m); }); };
     if (_regBk.mode !== 'worker' && typeof setTimeout === 'function') setTimeout(ask, 0); else ask();   // without a worker the answer is computed here: after the page has been drawn
 }
 function _regDupName(label, c, file) {
@@ -1077,8 +1122,14 @@ function _regDupApply(v, m) {
     }
     for (const f of Object.keys(m.map)) _regDupMap.set(f, m.map[f]);
     list.setAttribute('data-dup', 'ready');
+    _regDupState = 'ready'; _regSyncDupToggles();
     const bar = list.querySelector('div.reg-bar');
     if (bar && _regSel.length === 1) _regBarDupFill(bar, _regSel[0].file);
+    if (regState.onePerPicture && !v.onePerApplied) {   // task 320c: "One per picture" was on before the classes came: ONE new page of the same place (the page and its family stay, a found tile stays in sight), the count is said
+        const fd = _regFound;
+        regRender({ late: true, focus: fd ? [fd.file] : null, after: fd ? v2 => { _regMarkHit(fd.file); if (fd.note) fd.note(v2); } : null });
+        regAnnounceCount();
+    }
 }
 // the line of the bar: always there (a fixed height), empty and hidden unless exactly one orbit is selected and its tile has a class. The class comes from the page's map, or (a selection over pages) from op dup
 function _regBarDupFill(bar, file) {
@@ -1209,15 +1260,20 @@ function regSetMessage(text, action, isError) {
 function regConfirm(text, kind) { _regNotify(text, kind ? { kind: kind } : {}); }
 
 // show a form: net, group, page, the tile highlighted and focused (the filters that would hide it are reset: regViewPage). form and files: plain data (regFindPlain)
-function regOpenForm(form, files) {
+function regOpenForm(form, files, onDrawn) {
     const g = form.grid;
     regState.shape = g.shape; regState.order = g.ordnung; regState.lage = g.lage; regState.group = form.kind === 'rotation' ? 'rotation' : 'main';
     regState.page = 0; _regAnchor = null; _regOrderWanted = null;
     _regSel = []; _regSelNet = regSelNetKey();
     const fill = files.length >= 2 && files.length <= REG_SEL_MAX;   // a form of 2..4 orbits fills the Combine selection
     if (fill) _regSel = form.lines.map((l, i) => ({ file: files[i], key: l.key, h: l.h }));
-    regRender({ focus: files, after: () => regHighlight(files[0]) });
+    _regFound = { file: files[0], note: onDrawn || null };
+    regRender({ focus: files, after: v => { regHighlight(files[0]); if (onDrawn) onDrawn(v); } });
     return { orbits: files.length, over: files.length > REG_SEL_MAX };
+}
+function _regMarkHit(file) {   // the hit mark without the focus (a draw that comes late must not take the focus from where the user is)
+    const list = _regEl('reg-list'), tile = list ? [...list.querySelectorAll('button.reg-tile')].find(b => b.getAttribute('data-file') === file) : null;
+    if (tile) { for (const b of list.querySelectorAll('.reg-hit')) b.classList.remove('reg-hit'); tile.classList.add('reg-hit'); }
 }
 function regHighlight(file) {
     const list = _regEl('reg-list');
@@ -1238,8 +1294,14 @@ function regSearch(raw, alt) {
         if (!r) { regSetMessage(REG_MSG.notForm, null, true); return; }
         if (r.tooBig) { _regNotify(REG_MSG_WORKER); return; }
         if (!r.ok) { regSetMessage(r.msg, null, true); return; }
-        const o = regOpenForm(r.form, r.files);
-        regSetMessage('Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : ''), !alt && r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null);
+        // task 320c: "Found … (same picture as …)" when "One per picture" hid the spelling that was looked for (the filter went off, the spelling is shown, not its anchor). The view says it when it is drawn:
+        // before the message exists (no worker) it is kept, after it (worker, or the draw that comes late) the message is set again.
+        let base = null, act = null, lastText = null, pend = null;
+        const put = name => { if (base === null) { pend = name; return; } if (lastText !== null && _regEl('reg-msg') && _regEl('reg-msg').textContent !== lastText) return; const t = base + (name ? ' (same picture as ' + name + ')' : ''); if (t === lastText) return; lastText = t; regSetMessage(t, act); };
+        const o = regOpenForm(r.form, r.files, v => put(v && v.sameAs ? v.sameAs : null));
+        base = 'Found ' + r.form.display + (o.over ? '. This form has ' + o.orbits + ' orbits; Combine builds up to ' + REG_SEL_MAX : '');
+        act = !alt && r.alt ? { label: 'Show as rotation form', file: r.alt.file } : null;
+        put(pend);
         regRecentAdd(r.form.file, r.form.display);
     });
     return out;

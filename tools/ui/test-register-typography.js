@@ -64,6 +64,7 @@ check('A2 gallery-register.js: no style assignment with a fixed font or colour',
 check('A3 the hit mark #b36b00 is the one fixed colour of the block', /\.reg-tile\.reg-hit \{ box-shadow: inset 0 0 0 3px #b36b00;/.test(HTML) && (HTML.match(/\/\* 319b-register-begin \*\/[\s\S]*?\/\* 319b-register-end \*\//) || [''])[0].match(/#[0-9a-f]{3,8}\b/gi).every(h => h.toLowerCase() === ALLOWED_COLOUR));
 check('A4 (319g) the family mark and the mirror icon use tokens only: .reg-mark has --size-secondary, --color-secondary, --lh-caption; .reg-mirror has --color-bg and --color-text', /\.reg-mark \{[^}]*font-size: var\(--size-secondary\)[^}]*line-height: var\(--lh-caption\)[^}]*color: var\(--color-secondary\)/.test(HTML) && /\.reg-mirror \{[^}]*background: var\(--color-bg\)[^}]*color: var\(--color-text\)/.test(HTML));
 check('A5 (320b) the mark of the same picture uses tokens only: .reg-dup has --size-secondary, --lh-caption, --color-text, --color-bg and --color-hairline', /\.reg-dup \{[^}]*font-size: var\(--size-secondary\)[^}]*line-height: var\(--lh-caption\)[^}]*color: var\(--color-text\)/.test(HTML) && /\.reg-dup \{[^}]*background: var\(--color-bg\)[^}]*border: 1px solid var\(--color-hairline\)/.test(HTML));
+check('A6 (320c) the two switches One per picture / One direction are plain .icon-btn: no rule and no style attribute of their own in gallery.html, no style set from the script', !/reg-(one|dir)-toggle[^{]*\{/.test((HTML.match(/<style>[\s\S]*?<\/style>/) || [''])[0]) && !/id="reg-(one|dir)-toggle"[^>]*style=/.test(HTML) && !/style="[^"]*"[^>]*id="reg-(one|dir)-toggle"/.test(HTML));
 // the scan proves itself on mutated copies: each kind of fixed value must be found, the allowed colour must not
 const mutate = (text, from, to) => { if (!text.includes(from)) throw new Error('sabotage anchor missing: ' + from); return text.replace(from, to); };
 const SAB = [
@@ -84,6 +85,8 @@ const SAB = [
     ['a fixed border colour in .reg-tile', () => scanHtml(mutate(HTML, 'border: 1px solid var(--color-border-ui); border-radius: 4px; cursor: pointer; font: inherit; }', 'border: 1px solid #ccc; border-radius: 4px; cursor: pointer; font: inherit; }'))],
     ['a fixed colour word', () => scanHtml(mutate(HTML, '.reg-note { font-size', '.reg-note { background: white; font-size'))],
     ['a style attribute with a colour', () => scanHtml(mutate(HTML, '<h2 class="reg-sr">', '<h2 style="color: red" class="reg-sr">'))],
+    ['a fixed colour on the switch One per picture (320c, a style attribute)', () => scanHtml(mutate(HTML, 'id="reg-one-toggle" aria-pressed="false"', 'id="reg-one-toggle" style="color: #333" aria-pressed="false"'))],
+    ['a fixed font size on the switch One direction (320c, a rule of its own)', () => scanHtml(mutate(HTML, '.reg-note { font-size', '#reg-dir-toggle { font-size: 13px; }\n    .reg-note { font-size'))],
     ['a fixed colour set from the script', () => scanJs(JS + '\nel.style.color = "#333";\n')],
     ['a fixed size set from the script', () => scanJs(JS + '\nel.style.fontSize = "13px";\n')],
 ];

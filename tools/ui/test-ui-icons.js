@@ -2,7 +2,7 @@
 //   node tools/ui/test-ui-icons.js
 //   UI_ICONS_JS=... STYLE_CSS=... INDEX_HTML=... node tools/ui/test-ui-icons.js        (sabotage runs: another file in place of the real one)
 //
-//  1. ui-icons.js: UI_ICONS holds the sixteen named icons; every icon is ONE <svg class="ico" ... aria-hidden="true"> with no title.
+//  1. ui-icons.js: UI_ICONS holds the eighteen named icons (task 320c: onePerPicture); every icon is ONE <svg class="ico" ... aria-hidden="true"> with no title.
 //  2. The ten studio icons are the markup of index.html (compared normalised: no matter the white space, the attribute order, <path/> or <path></path>); the path data is not redrawn.
 //  3. The six new icons follow the .ico style: viewBox 0 0 24 24, no fill / stroke attribute (stroke currentColor and fill none come from .ico in style.css, which is checked), no title.
 //  4. style.css: the block between 319a-icon-btn-begin / -end holds the same rules, with the same declarations, as the inline <style> of index.html (.icon-btn, the hover rule, .icon-btn svg,
@@ -41,11 +41,11 @@ function pageSvg(anchor) {
 }
 const STUDIO = { triangle: 'data-shape="triangle"', square: 'data-shape="square"', hex: 'data-shape="hex"', order: 'id="nav-node-stepper"', chevronUp: 'title="Ordnung höher"', chevronDown: 'title="Ordnung niedriger"',
     symRotation: 'id="btn-sym-rotation"', symMirror: 'id="btn-sym-mirror"', size: 'id="nav-size-stepper"', net: 'id="net-art-stepper"' };
-const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close'];
+const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close', 'onePerPicture'];
 
 T('names', () => {
     const want = Object.keys(STUDIO).concat(NEW), have = Object.keys(UI_ICONS);
-    check('UI_ICONS has exactly the seventeen icons (ten of the studio, seven new; task 319f: close), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
+    check('UI_ICONS has exactly the eighteen icons (ten of the studio, eight new; task 319f: close, task 320c: onePerPicture), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
     check('every icon is ONE <svg class="ico" ...> element with aria-hidden="true", no <title>, no id, no script', have.every(n => { const s = UI_ICONS[n]; return typeof s === 'string' && /^<svg class="ico( stepper-icon)?" /.test(s) && /<\/svg>$/.test(s) && (s.match(/<svg/g) || []).length === 1 && /aria-hidden="true"/.test(s) && !/<title|\sid=|<script/.test(s); }));
 });
 
