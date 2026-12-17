@@ -1823,6 +1823,13 @@ function regBuildBar(form) {
     acts.appendChild(a);
     acts.appendChild(_regBarButton('Copy name', () => { regRecentAdd(form.file, form.display); regCopy(form.file, 'name'); }));
     acts.appendChild(_regBarButton('Copy link', () => { regRecentAdd(form.file, form.display); regCopy(regShareLink(form), 'link'); }));
+    if (typeof organOpen === 'function') {   // task 323b: Play opens the Form organ (main forms only; in the rotation forms the button stays, locked, with its reason)
+        const play = document.createElement('button');
+        play.type = 'button'; play.className = 'reg-btn reg-play'; play.id = 'reg-play'; play.innerHTML = _regIcon('play') + ' Play';
+        if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true'); play.classList.add('reg-disabled'); play.addEventListener('click', () => regBarNote('Only in main forms.')); }
+        else play.addEventListener('click', () => organOpen({ sel: _regSel.map(o => ({ key: o.key, h: o.h })), returnFile: _regLastTile }));
+        acts.appendChild(play);
+    }
     acts.appendChild(_regBarButton('Close', () => regSelClear(true)));
     const dup = document.createElement('div'); dup.className = 'reg-bar-dup'; dup.setAttribute('role', 'group'); dup.setAttribute('aria-labelledby', 'reg-bar-dup-label'); dup.setAttribute('aria-hidden', 'true');   // task 320b: always there (a fixed place), empty and hidden without a class
     const dl = document.createElement('span'); dl.id = 'reg-bar-dup-label'; dl.className = 'reg-bar-dup-label'; dl.textContent = 'Same picture in this net:';
@@ -1877,6 +1884,7 @@ function regSelRefresh(opened, after) {
         if (!form || form.tooBig) { _regKeepTile(dropBar); if (_regSel.length) regConfirm('Could not build a name', 'warn'); return; }
         const bar = regBuildBar(form);
         _regKeepTile(() => { dropBar(); _regPlaceBar(bar); });
+        if (typeof organWarm === 'function' && regState.group === 'main') organWarm(spec, _regSel.map(o => ({ key: o.key, h: o.h })));   // task 323b: the decomposition for the ring starts now (the worker, queue empty only)
         if (_regSel.length === 1) _regBarDupFill(bar, _regSel[0].file);   // task 320b: after the bar stands (the height is fixed: no shift)
         if (typeof bar.scrollIntoView === 'function') bar.scrollIntoView({ block: 'nearest' });   // only when the bar is not completely in view (the last row of a page): scroll-margin keeps it clear of the fixed block
         if (opened && n === 1) regRecentAdd(form.file, form.display);

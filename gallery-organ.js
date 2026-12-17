@@ -1,0 +1,224 @@
+/*
+ * gallery-organ.js - task 323b: the Formorgel 0.1 (Form organ) of the register, desktop. A modal <dialog> over the register: a big centre, its ring of 8 neighbours (the 4 nearest lighter on the left,
+ * the 4 nearest denser on the right), the Messwert (line length / cell area) and the name of the centre, the position strip, the two lists "Further lighter / denser", the history and the dice.
+ * The DATA come from the worker ops of gallery-register.js (task 323a/323b): `ring` (the centre, the ring, the position pos) and `ringList` (page, side); this file draws and keeps the state of the visit.
+ * Plain global script (no ES module), loaded after gallery-register.js. The state machine (organState, organRemember, organNeighbour, organDice, ...) is pure and has no DOM: Node can require() it for
+ * tools/gallery/test-register-organ.js. Everything that touches the page is below the line "the page".
+ * The names of the neighbours are the working name of regRingName (ONE place in gallery-register.js); the Messwert is shown with a point (0.82).
+ */
+'use strict';
+const ORGAN_WAIT_MS = 100;         // the skeleton shows only when the answer takes longer than this (no flicker for a fast one)
+const ORGAN_TIMEOUT_MS = 10000;    // no answer after this long: the error state
+const ORGAN_HISTORY_MAX = 30;      // the last forms visited, the session only (never stored)
+const ORGAN_SIDE = 4;              // places of the ring on each side (the skeleton; a small net shows fewer tiles, no empty place)
+const ORGAN_MSG = {
+    error: 'Could not compute neighbours.',
+    lightest: 'Already the lightest form in this net.',
+    densest: 'Already the densest form in this net.',
+    mainOnly: 'Only in main forms.',
+    noWorker: 'Large nets need a browser with web workers.',
+};
+
+// ---- the state machine (pure) ---------------------------------------------------------------------------------------------------------------------------------------
+function organState() {
+    return { open: false, spec: null, centre: null, ring: [], total: 0, lighter: 0, denser: 0, pos: null, further: { lighter: null, denser: null }, status: 'idle', gen: 0, history: [], note: '', error: '' };
+}
+// the Messwert as text: a point, two decimals (three below 0.1, or the small values of a large net would all read the same)
+function organValueText(v) { return typeof v === 'number' && isFinite(v) ? (v < 0.1 ? v.toFixed(3) : v.toFixed(2)) : ''; }
+// the identity of a pattern in the history and the dice: its picture (the decomposed name), else its orbits
+function organKey(p) { return p ? (p.name || (p.orbits || []).join('+')) : ''; }
+// the places of the ring: the lighter ones on the left (the nearest first), the denser ones on the right. ONE function, so a later layout (the dense ones filling the left side of a one-sided ring) changes only this.
+function organSlots(ring) {
+    const left = [], right = [];
+    for (const x of ring || []) (x.dir === 'lighter' ? left : right).push(x);
+    return { left, right };
+}
+
+// ---- the page -------------------------------------------------------------------------------------------------------------------------------------------------------
+// (the DOM below needs gallery-register.js: _regCall, regNetSpec, regState, _regNet, regTileSVG, regNetLabel, regAnnounce, _regIcon, _regEl, _regTileOf)
+let _organSt = organState();
+let _organDlg = null, _organWaitTimer = null, _organTimeout = null, _organLive = null;
+const _organEl = id => document.getElementById(id);
+
+function _organButton(cls, icon, name, id) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = cls; if (id) b.id = id; b.innerHTML = _regIcon(icon);
+    b.setAttribute('title', name); b.setAttribute('aria-label', name);
+    return b;
+}
+function _organBuild() {
+    if (_organDlg) return _organDlg;
+    const d = document.createElement('dialog');
+    d.id = 'organ'; d.className = 'organ'; d.setAttribute('aria-labelledby', 'organ-title');
+    const head = document.createElement('div'); head.className = 'organ-head';
+    const h = document.createElement('h2'); h.id = 'organ-title'; h.className = 'organ-title'; h.tabIndex = -1;
+    const tools = document.createElement('div'); tools.className = 'organ-tools';
+    tools.appendChild(_organButton('icon-btn', 'close', 'Close', 'organ-close'));
+    head.appendChild(h); head.appendChild(tools);
+    const stage = document.createElement('div'); stage.className = 'organ-stage';
+    const left = document.createElement('ul'); left.className = 'organ-side organ-left'; left.id = 'organ-left'; left.setAttribute('aria-label', 'Lighter neighbours');
+    const right = document.createElement('ul'); right.className = 'organ-side organ-right'; right.id = 'organ-right'; right.setAttribute('aria-label', 'Denser neighbours');
+    const mid = document.createElement('div'); mid.className = 'organ-mid';
+    const fig = document.createElement('figure'); fig.className = 'organ-centre'; fig.id = 'organ-centre'; fig.tabIndex = -1;
+    const art = document.createElement('div'); art.className = 'organ-centre-art'; art.id = 'organ-centre-art';
+    const cap = document.createElement('figcaption'); cap.className = 'organ-cap'; cap.id = 'organ-cap';
+    fig.appendChild(art); fig.appendChild(cap);
+    const nav = document.createElement('div'); nav.className = 'organ-nav';
+    nav.appendChild(_organButton('icon-btn', 'chevronLeft', 'Lighter neighbour', 'organ-prev'));
+    nav.appendChild(_organButton('icon-btn', 'chevronRight', 'Denser neighbour', 'organ-next'));
+    const note = document.createElement('p'); note.className = 'organ-note'; note.id = 'organ-note';
+    mid.appendChild(fig); mid.appendChild(nav); mid.appendChild(note);
+    stage.appendChild(left); stage.appendChild(mid); stage.appendChild(right);
+    const err = document.createElement('div'); err.className = 'organ-error'; err.id = 'organ-error'; err.hidden = true;
+    const et = document.createElement('p'); et.id = 'organ-error-text'; et.className = 'organ-error-text';
+    const eb = document.createElement('button'); eb.type = 'button'; eb.className = 'reg-btn'; eb.id = 'organ-error-back'; eb.textContent = 'Back to register';
+    err.appendChild(et); err.appendChild(eb);
+    d.appendChild(head); d.appendChild(stage); d.appendChild(err);
+    document.body.appendChild(d);
+    _organDlg = d;
+    d.addEventListener('close', _organCleanup);   // Esc, the Close button and a second quick Esc all end here
+    _organEl('organ-close').addEventListener('click', () => organClose());
+    eb.addEventListener('click', () => organClose());
+    return d;
+}
+
+// the markup of one pattern (a ring tile, the centre): the same drawing as the register (regTileSVG); the pairs come with the data
+function _organSvg(p, prefix) {
+    const net = _regNet(_organSt.spec);
+    return regTileSVG(net, { file: p.file || p.name, key: null, multi: true, conns: p.conns }, false, undefined, prefix || 'og');
+}
+function _organTile(x, label) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'reg-tile organ-tile'; b.setAttribute('data-name', x.name || '');
+    const txt = label + ': ' + (x.name || x.file) + ' · ' + organValueText(x.value);
+    b.setAttribute('aria-label', txt); b.setAttribute('title', txt);
+    b.innerHTML = _organSvg(x) + '<span class="reg-name organ-tile-val">' + organValueText(x.value) + '</span>';
+    b.addEventListener('click', () => organGo(x, true));
+    li.appendChild(b);
+    return li;
+}
+function _organSkel(n) {
+    const out = [];
+    for (let i = 0; i < n; i++) { const li = document.createElement('li'); li.className = 'organ-skel'; li.setAttribute('aria-hidden', 'true'); out.push(li); }
+    return out;
+}
+function _organRenderRing() {
+    const st = _organSt, L = _organEl('organ-left'), R = _organEl('organ-right');
+    L.textContent = ''; R.textContent = '';
+    if (st.status === 'error') return;
+    if (st.status === 'loading' && !st.ring.length) { for (const li of _organSkel(ORGAN_SIDE)) L.appendChild(li); for (const li of _organSkel(ORGAN_SIDE)) R.appendChild(li); return; }
+    const s = organSlots(st.ring);
+    s.left.forEach(x => L.appendChild(_organTile(x, 'Lighter ' + x.rank)));
+    s.right.forEach(x => R.appendChild(_organTile(x, 'Denser ' + x.rank)));
+}
+function _organRenderCentre() {
+    const st = _organSt, art = _organEl('organ-centre-art'), cap = _organEl('organ-cap');
+    if (st.status === 'error' || !st.centre) { art.innerHTML = '<div class="organ-skel organ-skel-centre" aria-hidden="true"></div>'; cap.textContent = ''; return; }
+    art.innerHTML = _organSvg(st.centre, 'oc');
+    cap.innerHTML = '';
+    const n = document.createElement('span'); n.className = 'organ-name'; n.textContent = st.centre.name || st.centre.file;
+    const v = document.createElement('span'); v.className = 'organ-val'; v.textContent = organValueText(st.centre.value) + ' line length / area';
+    cap.appendChild(n); cap.appendChild(v);
+}
+function _organRenderNav() {
+    const st = _organSt, p = _organEl('organ-prev'), n = _organEl('organ-next'), ready = st.status === 'ready';
+    p.setAttribute('aria-disabled', ready && st.lighter === 0 ? 'true' : 'false');
+    n.setAttribute('aria-disabled', ready && st.denser === 0 ? 'true' : 'false');
+}
+function _organRenderNote() { _organEl('organ-note').textContent = _organSt.note; }
+function _organRender() {
+    const st = _organSt, d = _organDlg;
+    if (!d) return;
+    _organEl('organ-title').textContent = 'Form organ · ' + regNetLabel(st.spec);
+    const err = _organEl('organ-error'), stage = d.querySelector('.organ-stage');
+    err.hidden = st.status !== 'error'; stage.hidden = st.status === 'error';
+    _organEl('organ-error-text').textContent = st.error;
+    d.setAttribute('aria-busy', st.status === 'loading' ? 'true' : 'false');
+    _organRenderCentre(); _organRenderRing(); _organRenderNav(); _organRenderNote();
+}
+function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(text); }
+function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
+
+// ---- the data -------------------------------------------------------------------------------------------------------------------------------------------------------
+function _organClearTimers() {
+    if (_organWaitTimer !== null) { clearTimeout(_organWaitTimer); _organWaitTimer = null; }
+    if (_organTimeout !== null) { clearTimeout(_organTimeout); _organTimeout = null; }
+}
+function _organFail(res) {
+    const st = _organSt;
+    _organClearTimers();
+    st.status = 'error'; st.error = ORGAN_MSG.error + (res && res.tooBig ? ' ' + ORGAN_MSG.noWorker : '');
+    if (_organDlg) { delete _organDlg.dataset.wait; _organRender(); const b = _organEl('organ-error-back'); if (b) b.focus(); }
+    _organSay(st.error);
+}
+// load the ring of a centre (sel = its orbits). pre = the pattern already known (a neighbour that was clicked): the centre shows at once, the ring waits
+function organLoad(sel, pre) {
+    const st = _organSt, gen = ++st.gen;
+    _organClearTimers();
+    st.status = 'loading'; st.ring = []; st.pos = null; st.further = { lighter: null, denser: null }; st.note = '';
+    if (pre) st.centre = pre;
+    _organRender();
+    _organWaitTimer = setTimeout(() => { _organWaitTimer = null; if (st.gen === gen && st.status === 'loading' && _organDlg) _organDlg.dataset.wait = '1'; }, ORGAN_WAIT_MS);
+    _organTimeout = setTimeout(() => { _organTimeout = null; if (st.gen === gen && st.status === 'loading') _organFail(null); }, ORGAN_TIMEOUT_MS);
+    _regCall('ring', [st.spec, 'main', null, sel], 'organ', res => {
+        if (st.gen !== gen || !st.open) return;
+        if (!res || res.tooBig || !res.ok) { _organFail(res); return; }
+        _organClearTimers();
+        if (_organDlg) delete _organDlg.dataset.wait;
+        st.centre = res.centre; st.ring = res.ring; st.total = res.total; st.lighter = res.lighter; st.denser = res.denser; st.pos = res.pos; st.status = 'ready'; st.error = '';
+        _organRender();
+        _organSay('Centre ' + (res.centre.name || res.centre.file) + ', ' + organValueText(res.centre.value) + ', ' + res.lighter + ' lighter and ' + res.denser + ' denser neighbours');
+    });
+}
+// a neighbour becomes the new centre (a click on a tile)
+function organGo(x, focusCentre) {
+    const st = _organSt;
+    if (!st.open) return;
+    organLoad(x.sel, x);
+    if (focusCentre) { const f = _organEl('organ-centre'); if (f) f.focus(); }
+}
+
+// the ring of the selection is asked for before anyone presses Play: the worker decomposes the net once (only when its queue is empty), so Play answers at once. The answer is dropped. Worker only
+// (without one the same work would run on the page).
+function organWarm(spec, sel) {
+    if (typeof _regBk !== 'object' || _regBk.mode !== 'worker') return;
+    _regCall('ring', [spec, 'main', null, sel], 'organWarm', () => {});
+}
+
+// ---- open, close ------------------------------------------------------------------------------------------------------------------------------------------------------
+// opts: { sel: [{ key, h }] (the selection of the bar), returnFile (the tile to give the focus back to) }
+function organOpen(opts) {
+    if (_organSt.open || typeof document === 'undefined') return;
+    const d = _organBuild();
+    _organSt = organState();
+    const st = _organSt;
+    st.open = true; st.spec = regNetSpec(regState.shape, regState.order, regState.lage);
+    st.returnFile = opts && opts.returnFile || null; st.scroll = typeof window !== 'undefined' ? window.scrollY : 0;
+    const live = _regEl('reg-live');
+    if (live) { _organLive = { el: live, parent: live.parentNode, next: live.nextSibling }; d.appendChild(live); }   // ONE live region: it moves into the dialog (everything behind is inert) and back
+    delete d.dataset.wait;
+    _organRender();
+    if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+    const t = _organEl('organ-title'); if (t) t.focus();
+    organLoad(opts.sel, null);
+}
+function organClose() {
+    const d = _organDlg;
+    if (!_organSt.open || !d) return;
+    if (typeof d.close === 'function') d.close(); else { d.removeAttribute('open'); _organCleanup(); }
+}
+function _organCleanup() {
+    const st = _organSt;
+    if (!st.open) return;
+    st.open = false; st.gen++;
+    _organClearTimers();
+    if (_organLive && _organLive.parent) { _organLive.parent.insertBefore(_organLive.el, _organLive.next && _organLive.next.parentNode === _organLive.parent ? _organLive.next : null); }
+    _organLive = null;
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(window.scrollX || 0, st.scroll || 0);
+    const t = st.returnFile ? _regTileOf(st.returnFile) : null;
+    if (t && typeof t.focus === 'function') t.focus({ preventScroll: true });
+}
+
+// Node: the pure part
+if (typeof module !== 'undefined' && module.exports) module.exports = { organState, organValueText, organKey, organSlots, ORGAN_HISTORY_MAX, ORGAN_MSG };

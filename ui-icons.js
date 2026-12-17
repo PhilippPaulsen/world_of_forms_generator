@@ -47,5 +47,11 @@ var UI_ICONS = {
     mesh: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/></svg>',
     // close (task 319f): the cross of a notice (ui.js NOTICE_X), for the close button of the search message field
     close: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>',
+    // Formorgel (task 323b): play (triangle to the right), dice (rounded square, three eyes on the diagonal), history (clock with a turn-back arrow), chevronLeft / chevronRight (the mirror of chevronUp's family)
+    play: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"/></svg>',
+    dice: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 H17 A2.5 2.5 0 0 1 19.5 7 V17 A2.5 2.5 0 0 1 17 19.5 H7 A2.5 2.5 0 0 1 4.5 17 V7 A2.5 2.5 0 0 1 7 4.5 Z"/><circle cx="9" cy="9" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="15" cy="15" r="1"/></svg>',
+    history: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="12" r="7"/><path d="M13 8 V12 L16 14"/><path d="M3 5 V9 H7"/></svg>',
+    chevronLeft: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 L9 12 L15 18"/></svg>',
+    chevronRight: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 L15 12 L9 18"/></svg>',
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;

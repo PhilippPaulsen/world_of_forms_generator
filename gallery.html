@@ -128,6 +128,37 @@
     .reg-suggest [role="option"][data-clear] { color: var(--color-secondary); border-top: 1px solid var(--color-hairline); }
     .reg-suggest [role="option"].is-active { outline: 2px solid var(--color-text); outline-offset: -2px; }
     @media (hover: hover) { .reg-suggest [role="option"]:hover { background: var(--hover-bg); } }
+    /* task 323b: the Form organ (gallery-organ.js): a modal <dialog> over the register. Tokens and classes of style.css only; layout values are this page's own. */
+    .organ { --organ-tile: 92px; box-sizing: border-box; width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; background: var(--color-bg); color: var(--color-text); border: 2px solid var(--color-text); border-radius: var(--radius); font-size: var(--size-base); line-height: var(--lh-caption); }
+    .organ::backdrop { background: transparent; backdrop-filter: brightness(0.55); }
+    .organ-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--gap); padding: 6px 10px 6px 16px; background: var(--color-bg); border-bottom: 1px solid var(--color-hairline); }
+    .organ-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--size-base); font-weight: var(--weight-strong); line-height: var(--lh-caption); }
+    .organ-title:focus { outline: none; }
+    .organ-tools { position: relative; display: flex; align-items: center; gap: var(--gap); flex: none; }
+    .organ-stage { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 16px; }
+    .organ-stage[hidden], .organ-error[hidden] { display: none; }
+    .organ-side { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto); gap: 8px; }   /* 4 tiles to a column: the second column of a one-sided ring is the second arc */
+    .organ-left { direction: rtl; justify-content: end; } .organ-right { justify-content: start; }   /* the left side fills from the centre outwards (the nearest column is the right one) */
+    .organ-side > li { direction: ltr; width: var(--organ-tile); }
+    .organ-left > li:nth-child(4n+1), .organ-left > li:nth-child(4n) { transform: translateX(22px); }   /* the arc: the first and the fourth of a column stand nearer the centre */
+    .organ-right > li:nth-child(4n+1), .organ-right > li:nth-child(4n) { transform: translateX(-22px); }
+    .organ-tile { width: 100%; }
+    .organ-mid { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .organ-centre { margin: 0; width: min(250px, 100%); }
+    .organ-centre:focus { outline: none; }
+    .organ-centre-art { position: relative; width: 250px; max-width: 100%; aspect-ratio: 1 / 1; }
+    .organ-centre-art > svg { display: block; width: 100%; height: 100%; }
+    .organ-cap { margin-top: 6px; text-align: center; }
+    .organ-name { display: block; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+    .organ-val { display: block; font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
+    .organ-nav { display: flex; align-items: center; gap: var(--gap); }
+    .organ-note { margin: 0; min-height: calc(var(--size-base) * var(--lh-caption)); font-size: var(--size-base); line-height: var(--lh-caption); font-weight: var(--weight-strong); text-align: center; }
+    .organ [aria-disabled="true"] { opacity: 0.4; cursor: default; }
+    .organ-skel { box-sizing: border-box; width: 100%; aspect-ratio: 1 / 1; border: 1px solid var(--color-hairline); border-radius: var(--radius); visibility: hidden; }
+    .organ-skel-centre { width: 250px; max-width: 100%; }
+    .organ[data-wait="1"] .organ-skel { visibility: visible; }
+    .organ-error { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 16px; }
+    .organ-error-text { margin: 0; font-weight: var(--weight-strong); }
     /* 319b-register-end */
   </style>
 </head>
@@ -228,6 +259,7 @@
   <script src="ui-icons.js?v=20270208lnk"></script>
   <script src="ui.js?v=20270208lnk"></script>
   <script src="gallery-register.js?v=20270208lnk" data-worker="gallery-register-worker.js?v=20270208lnk"></script>
+  <script src="gallery-organ.js?v=20270208lnk"></script>
   <script src="gallery.js?v=20270208lnk"></script>
 </body>
 </html>
