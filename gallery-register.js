@@ -9,6 +9,7 @@
  *   regFamilies(grid)       families ordered by (z1, z2); each { z1, z2, main, drehlinge (h >= 0), spiegelinge (h < 0) }
  *   regGate(text)           the gate of ui-open-file.js (formGate): file head + studio limit, WITHOUT parsing
  *   regParse(text)          regGate, then sigParseFile; a text over the limit never reaches the parser
+ *   regRingPlain / regRingListPlain   task 323a: the ring of the Formorgel (neighbours of a pattern, main group), the ops `ring` / `ringList` of the worker; data only, lazy (res.ring)
  *
  * An entry: { file, display, key, h, family: { z1, z2 }, achiral, partner, length }
  *   partner  the file name of the mirror image (itself for an achiral or a main form)
@@ -132,8 +133,9 @@ function _regDupCtx(grid, table) {
     if (!(Z instanceof Map) || Z.size === 0) throw new Error('register: getLineKeyTable()._zahl is missing or no longer a non-empty Map (the classes depend on the handedness)');   // REG_ZAHL
     return { shape: grid.shape, table, P, Z, nodes: [...P.entries()] };
 }
-// the key of an entry: the sorted set of the orbits (token + hand) of the pieces of its representative pair
-function _regDupKey(c, e, rotation) {
+// the pieces of an entry: the set of the elementary orbits (token + hand, as 'token|h') of the pieces of its representative pair (task 323a: pulled out of _regDupKey, which makes the classes of it unchanged;
+// the ring (_regRingSteps) reads the same decomposition)
+function _regDupPieces(c, e, rotation) {
     const tok = formatLineKey(e.key), te = c.table.byToken.get(tok);
     let pr;
     if (!rotation || e.h === 0) pr = te.pairs[0];
@@ -146,8 +148,10 @@ function _regDupKey(c, e, rotation) {
         if (rotation && !c.table.byToken.get(t).spiegelgleich) h = rotationHandedness(c.shape, c.P.get(u), c.P.get(v), c.Z.get(u), c.Z.get(v));   // REG_DUP_HAND
         toks.add(t + '|' + h);
     }
-    return [...toks].sort().join('+');
+    return toks;
 }
+// the key of an entry: the sorted set of the orbits (token + hand) of the pieces of its representative pair
+function _regDupKey(c, e, rotation) { return [..._regDupPieces(c, e, rotation)].sort().join('+'); }
 function _regDupLen(c, e) { const [a, b] = c.table.byToken.get(formatLineKey(e.key)).pairs[0], A = c.P.get(a), B = c.P.get(b); return Math.hypot(A.x - B.x, A.y - B.y); }
 // the classes of one list of entries in register order -> Map file -> class { n, anchor (file), members (entries, register order) } for the entries of a class of two or more; the same object for all its members
 function* _regDupClasses(c, list, rotation) {
@@ -250,6 +254,255 @@ function regCacheStats() {
 function regMainForms(grid) { return _regBuild(grid).main; }
 function regRotationForms(grid) { return _regBuild(grid).rot; }
 function regFamilies(grid) { return _regBuild(grid).families; }
+
+// ---- task 323a: the ring of the Formorgel, DATA only (main group only). A centre is a set of register orbits (one entry, or a pattern of several); a step adds ONE whole orbit or takes ONE away, neighbours with the
+// same picture are one neighbour. The picture of an orbit is the union of its elementary orbits (the pieces between two nodes, _regDupPieces), so everything is sets of elementary orbits:
+//   picture(S) = E(S) = the union of E(o), o in S;  the line that changed = E(N) \ E(S) (an orbit added) or E(S) \ E(N) (taken away)
+//   Messwert (a) = the length of the lines / the area of the cell, from the elementary orbits only (no core/faces.js, no core/color.js); a piece on the edge of the cell counts half (it belongs to two cells)
+//   direction: an orbit added makes it denser, one taken away makes it lighter; the ring shows the REG_RING_SIDE nearest of each side (the other side fills up where one has fewer), the list behind it all of them
+//   tie in the Messwert: the register order of the orbit that changed (the merged neighbour: the first of the spellings)
+//   openEnds / touchesEdge: two more values of every pattern (centre and neighbours), see _regRingStats
+// The elementary decomposition of the whole net is lazy (res.ring): never part of the build of the first page, the worker does it in slices when the first ring is asked for (ringWork of regWorkerMain).
+const REG_RING_SIDE = 4;      // the ring: this many nearer-in-Messwert neighbours of each side (8 in all)
+const REG_RING_PAGE = 24;     // neighbours of one page of the list
+const REG_RING_CHUNK = 400;   // entries per step of the decomposition (the worker gives the browser back between them)
+const REG_RING_TOL = 1e-7;    // a node is on the edge of the cell when it is nearer than this to an edge line (the cell: _regRingCell)
+// the ONE place of the working name of a picture (a neighbour with several spellings, and the centre): the decomposed spelling, the same for every spelling of the picture (core/signature.js sigDecomposedForm).
+// The later decision on the name changes this line only. keys = the keys of the elementary orbits. -> { file, display } | null
+function regRingName(grid, keys) {
+    const f = sigFormFromKeys(grid, keys);
+    return f ? { file: f.file, display: f.display } : null;
+}
+// the cell of the net: the regular triangle / square / hexagon of the main group whose sides are at the apothem of the net (core/symmetry.js mainGroupSpec, mainGroupApothem), in the coordinates of the table (_pts).
+// Not the hull of the nodes: in a position 2 the corners of the cell need not be nodes (triangle 6 position 2). -> { poly: corners counter-clockwise, normals: the unit normals of the sides, apothem, area }
+function _regRingCell(shape, ordnung) {
+    const sp = mainGroupSpec(shape), a = mainGroupApothem(shape, ordnung), m0 = sp.alpha0 + sp.w, K = sp.K, poly = [], normals = [], R = a / Math.cos(Math.PI / K);
+    for (let i = 0; i < K; i++) {
+        normals.push({ x: Math.cos(m0 + 2 * Math.PI * i / K), y: Math.sin(m0 + 2 * Math.PI * i / K) });
+        poly.push({ x: R * Math.cos(m0 + 2 * Math.PI * (i + 0.5) / K), y: R * Math.sin(m0 + 2 * Math.PI * (i + 0.5) / K) });
+    }
+    return { poly, normals, apothem: a, area: K * a * a * Math.tan(Math.PI / K) };
+}
+function _regRingPos(x, y) { return Math.round(x * 1e6) + ',' + Math.round(y * 1e6); }
+// the geometry of the cell: its edge, the vectors of the tiling and the copies of the cell around it. The vectors are those of regTileLayout (= tileSquare / tileHex / tileTriangle of core/tiling.js) read from the
+// corners of the cell: a square and a hexagon are shifted by v1 and v2, the triangle pattern is a rhombus (the cell and its point reflection on the next edge) shifted by v1 and v2.
+// -> { N, bnd (Uint8Array: node on the edge), mask (edges a node is on), edges, area, classes: [{ node, copies: [[map, node]] }], pid (Int32Array, map * N + node: the id of the place of a node in a copy), pcls }
+function _regRingGeometry(c, ids, grid) {
+    const N = ids.length, P = ids.map(id => c.P.get(id)), cell = _regRingCell(grid.shape, grid.ordnung), hull = cell.poly, nh = hull.length, area = cell.area;
+    const mask = new Uint8Array(N), bnd = new Uint8Array(N);
+    for (let k = 0; k < N; k++) for (let i = 0; i < nh; i++) {
+        if (Math.abs(P[k].x * cell.normals[i].x + P[k].y * cell.normals[i].y - cell.apothem) < REG_RING_TOL) { mask[k] |= 1 << i; bnd[k] = 1; }   // REG_RING_EDGE
+    }
+    let cx = 0, cy = 0, R = 0;
+    for (const h of hull) { cx += h.x / nh; cy += h.y / nh; }
+    for (const h of hull) R = Math.max(R, Math.hypot(h.x - cx, h.y - cy));
+    const d = (a, b) => ({ x: hull[b].x - hull[a].x, y: hull[b].y - hull[a].y });
+    let v1, v2, units = [{ dx: 0, dy: 0, flip: false }];
+    if (nh === 4) { v1 = d(0, 1); v2 = d(0, 3); }
+    else if (nh === 6) { v1 = d(0, 2); v2 = d(0, 4); }
+    else { v1 = d(1, 2); v2 = d(0, 2); units.push({ dx: (2 / 3) * v2.x - (1 / 3) * v1.x, dy: (2 / 3) * v2.y - (1 / 3) * v1.y, flip: true }); }
+    const det = v1.x * v2.y - v1.y * v2.x;
+    // the copies of the cell that touch it: the cell itself first (map 0), the others whose centre is at most two circumradii away
+    const maps = [{ x: cx, y: cy, flip: false }];
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const u of units) {
+        if (i === 0 && j === 0 && !u.flip) continue;
+        const x = cx + i * v1.x + j * v2.x + u.dx, y = cy + i * v1.y + j * v2.y + u.dy;
+        if (Math.hypot(x - cx, y - cy) <= 2 * R + 1e-6) maps.push({ x, y, flip: u.flip });
+    }
+    const pidOf = new Map(), pid = new Int32Array(maps.length * N);
+    maps.forEach((m, mi) => { for (let k = 0; k < N; k++) {
+        const px = m.flip ? m.x - (P[k].x - cx) : m.x + (P[k].x - cx), py = m.flip ? m.y - (P[k].y - cy) : m.y + (P[k].y - cy), key = _regRingPos(px, py);
+        let q = pidOf.get(key);
+        if (q === undefined) { q = pidOf.size; pidOf.set(key, q); }
+        pid[mi * N + k] = q;
+    } });
+    // the nodes of the edge, in classes (the same place modulo the vectors of the tiling), and where each class is found in the copies
+    const at = new Map();   // place -> [[map, node]]
+    for (let mi = 0; mi < maps.length; mi++) for (let k = 0; k < N; k++) if (bnd[k]) { const q = pid[mi * N + k]; if (!at.has(q)) at.set(q, []); at.get(q).push([mi, k]); }
+    const by = new Map(), classes = [], cls = new Int32Array(N).fill(-1);
+    for (let k = 0; k < N; k++) if (bnd[k]) {
+        let s = ((P[k].x - cx) * v2.y - (P[k].y - cy) * v2.x) / det, t = (v1.x * (P[k].y - cy) - v1.y * (P[k].x - cx)) / det;
+        s = Math.round((s - Math.floor(s + 1e-6)) * 1e6); t = Math.round((t - Math.floor(t + 1e-6)) * 1e6);
+        const key = s + ',' + t;
+        if (!by.has(key)) { by.set(key, classes.length); classes.push({ node: k, copies: at.get(pid[k]) }); }
+        cls[k] = by.get(key);
+    }
+    return { N, bnd, mask, edges: nh, area, classes, cls, pid, maps: maps.length };
+}
+// the values of a pattern from its pieces (pairs of node indices, flat [a0, b0, a1, b1 ...]; the pieces of whole orbits):
+//   touchesEdge  the pieces that touch the edge of the cell with an end or lie on it (a piece cannot cross it: the cell is convex)
+//   openEnds     the nodes of the PERIODIC pattern where exactly one piece ends: a node inside the cell counts when one piece of the cell ends there; a node on the edge is the same place as its partners in the copies of the
+//                cell around it and counts when exactly one distinct piece ends at that place in all of them (a line that goes on in the next cell is not open); nodes of one class (the same place modulo the vectors of the
+//                tiling) count once. 0 = closed. Counted per cell (the triangle: per triangle).
+function _regRingStats(g, pieces) {
+    const N = g.N, adj = new Array(N);
+    let touch = 0;
+    for (let i = 0; i < pieces.length; i += 2) {
+        const a = pieces[i], b = pieces[i + 1];
+        (adj[a] || (adj[a] = [])).push(b); (adj[b] || (adj[b] = [])).push(a);
+        if (g.bnd[a] || g.bnd[b]) touch++;   // REG_RING_TOUCH
+    }
+    let open = 0;
+    for (let k = 0; k < N; k++) if (!g.bnd[k] && adj[k] && adj[k].length === 1) open++;
+    for (const cl of g.classes) {
+        const seen = new Set();
+        for (const [mi, k] of cl.copies) { const a = adj[k]; if (a) for (const o of a) seen.add(g.pid[mi * N + o]); }   // REG_RING_COPIES: the pieces of the copies at this place, each place of the other end once
+        if (seen.size === 1) open++;
+    }
+    return { openEnds: open, touchesEdge: touch };
+}
+// the ring data of a net: the elementary orbits of every entry of the main group, their length, their pieces. Steps (a generator): the worker runs them in slices, regRingEnsure at once.
+function* _regRingSteps(grid, table, res) {
+    const c = _regDupCtx(grid, table), ids = [...c.P.keys()], idx = new Map(ids.map((id, k) => [id, k]));
+    const g = _regRingGeometry(c, ids, grid);
+    yield 'ring';
+    const main = res.main, E = new Array(main.length), seen = new Set();
+    for (let i = 0; i < main.length; i++) {
+        const t = main[i];
+        if (c.table.byToken.get(formatLineKey(t.key)).index !== i) throw new Error('register: the entries of the main group are no longer in the order of the table');   // REG_RING_ORDER
+        const out = [];
+        for (const k of _regDupPieces(c, t, false)) { const e = c.table.byToken.get(k.slice(0, -2)).index; out.push(e); seen.add(e); }   // main group: 'token|0'
+        E[i] = out.sort((a, b) => a - b);
+        if ((i + 1) % REG_RING_CHUNK === 0) yield 'ring';
+    }
+    const len = new Float64Array(table.entries.length), pieces = new Array(table.entries.length);
+    let n = 0;
+    for (const e of seen) {
+        const flat = [];
+        let L = 0;
+        for (const [a, b] of table.entries[e].pairs) {
+            const A = c.P.get(a), B = c.P.get(b), ka = idx.get(a), kb = idx.get(b);
+            L += Math.hypot(A.x - B.x, A.y - B.y) * ((g.mask[ka] & g.mask[kb]) ? 0.5 : 1);   // REG_RING_HALF: a piece on the edge belongs to two cells
+            flat.push(ka, kb);
+        }
+        len[e] = L / g.area; pieces[e] = flat;
+        if (++n % REG_RING_CHUNK === 0) yield 'ring';
+    }
+    const rank = new Int32Array(main.length), at = new Map(main.map((t, i) => [t, i]));
+    let r = 0;
+    for (const f of res.families) for (const t of f.main) rank[at.get(t)] = r++;   // the register order
+    const fileIdx = new Map(main.map((t, i) => [t.file, i]));
+    return { g, E, len, pieces, rank, fileIdx, elem: seen.size };
+}
+// the ring data of a net at once (the synchronous way: the tests, the answer without a worker)
+function regRingEnsure(grid) {
+    const res = _regBuild(grid);
+    if (res.ring) return res.ring;
+    const it = _regRingSteps(grid, getLineKeyTable(grid), res);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    res.ring = r.value;
+    return res.ring;
+}
+function _regRingUnion(lists) {
+    const s = new Set();
+    for (const l of lists) for (const x of l) s.add(x);
+    return [...s].sort((a, b) => a - b);
+}
+function _regRingValue(rd, ids) { let s = 0; for (const id of ids) s += rd.len[id]; return s; }   // in ascending order of the ids: equal pictures give the same number
+// the centre as the indices of its orbits (sorted, no repeats) from `sel` (items: a token, the file of a single entry, { key } | { token } | { file }) or, without a sel, from `file` (an entry or a form of the main group
+// of this net); null when it is no pattern of the net
+function _regRingSel(grid, table, rd, file, sel) {
+    const out = new Set();
+    const one = it => {
+        let tok = null;
+        if (typeof it === 'string') { if (table.byToken.has(it)) tok = it; else if (rd.fileIdx.has(it)) return rd.fileIdx.get(it); }
+        else if (it && typeof it === 'object') {
+            if (typeof it.token === 'string') tok = it.token;
+            else if (typeof it.file === 'string' && rd.fileIdx.has(it.file)) return rd.fileIdx.get(it.file);
+            else if (it.key) { try { tok = formatLineKey(it.key); } catch (e) { return -1; } }
+        }
+        const e = tok ? table.byToken.get(tok) : null;
+        return e ? e.index : -1;
+    };
+    if (Array.isArray(sel) && sel.length) { for (const it of sel) { const i = one(it); if (i < 0) return null; out.add(i); } }
+    else if (typeof file === 'string') {
+        if (rd.fileIdx.has(file)) out.add(rd.fileIdx.get(file));
+        else {
+            if (!regGate(file)) return null;
+            const r = sigParseFile(file);
+            if (!(r && r.ok && r.form.kind === 'main' && _regGridKey(r.form.grid) === _regGridKey(grid))) return null;
+            for (const l of r.form.lines) { const e = table.byToken.get(l.token); if (!e) return null; out.add(e.index); }
+        }
+    } else return null;
+    return out.size ? [...out].sort((a, b) => a - b) : null;
+}
+// the neighbours of a centre: [{ dir (-1 lighter, +1 denser), image (sorted elementary orbits), diff (the elementary orbits that changed), rep (the orbit that changed: the first of the spellings in the register order), n (spellings), value }]
+function _regRingNeighbours(rd, T) {
+    const E = rd.E, rank = rd.rank, inT = new Set(T), IS = _regRingUnion(T.map(t => E[t])), setIS = new Set(IS), by = new Map();
+    const put = (key, dir, diff, o) => {
+        let h = by.get(key);
+        if (!h) { h = { dir, diff, rep: o, n: 0 }; by.set(key, h); }
+        h.n++;
+        if (rank[o] < rank[h.rep]) h.rep = o;   // REG_RING_REP: the first spelling in the register order
+        return h;
+    };
+    for (let o = 0; o < E.length; o++) {
+        if (inT.has(o)) continue;
+        let D = null;
+        for (const x of E[o]) if (!setIS.has(x)) (D || (D = [])).push(x);
+        if (D) put('+' + D.join(','), 1, D, o);   // REG_RING_MERGE: the same new pieces = the same picture, one neighbour
+    }
+    if (T.length > 1) for (const t of T) {
+        const img = _regRingUnion(T.filter(x => x !== t).map(x => E[x]));
+        if (img.length === IS.length) continue;   // the same picture without this orbit
+        const keep = new Set(img), R = IS.filter(x => !keep.has(x));
+        put('-' + R.join(','), -1, R, t).image = img;
+    }
+    const out = [...by.values()];
+    for (const h of out) { if (!h.image) h.image = _regRingUnion([IS, h.diff]); h.value = _regRingValue(rd, h.image); }
+    return { IS, value: _regRingValue(rd, IS), list: out };
+}
+function _regRingOrbits(T, h) { return h.dir > 0 ? T.concat([h.rep]).sort((a, b) => a - b) : T.filter(x => x !== h.rep); }
+function _regRingFlat(rd, ids) { const f = []; for (const id of ids) for (const x of rd.pieces[id]) f.push(x); return f; }
+// one pattern as plain data: name (the decomposed spelling), file (its orbits as a form), the orbits, the value, openEnds, touchesEdge, the pairs to draw
+function _regRingPattern(grid, table, rd, orbits, image) {
+    const keys = image.map(id => table.entries[id].key), nm = regRingName(grid, keys), f = sigFormFromKeys(grid, orbits.map(i => table.entries[i].key)), st = _regRingStats(rd.g, _regRingFlat(rd, image));
+    return {
+        name: nm ? nm.file : null, nameDisplay: nm ? nm.display : null, file: f ? f.file : null, display: f ? f.display : null,
+        orbits: orbits.map(i => table.entries[i].token), sel: orbits.map(i => ({ key: Object.assign({}, table.entries[i].key), h: 0 })),
+        elem: image.length, value: _regRingValue(rd, image), openEnds: st.openEnds, touchesEdge: st.touchesEdge,
+        conns: orbits.map(i => pairForLineKey(table, table.entries[i].key)),
+    };
+}
+function _regRingItem(grid, table, rd, T, h, centre) {
+    const o = _regRingPattern(grid, table, rd, _regRingOrbits(T, h), h.image);
+    o.dir = h.dir > 0 ? 'denser' : 'lighter'; o.delta = o.value - centre.value; o.n = h.n;
+    o.mark = { kind: h.dir > 0 ? 'add' : 'remove', tokens: h.diff.map(id => table.entries[id].token), conns: h.diff.map(id => pairForLineKey(table, table.entries[id].key)) };
+    return o;
+}
+// the order of the closeness: the nearest in the Messwert first, a tie by the register order of the orbit that changed (rank = rd.rank)
+const _regRingQ = v => Math.round(v * 1e9);
+function _regRingSide(rd, list, dir) {
+    return list.filter(h => h.dir === dir).sort((a, b) => dir * (_regRingQ(a.value) - _regRingQ(b.value)) || rd.rank[a.rep] - rd.rank[b.rep]);   // REG_RING_TIE
+}
+function _regRingBegin(spec, group, file, sel) {
+    if (group !== 'main') return { ok: false, reason: 'group' };   // the main group only (323a)
+    const grid = regNetSpec(spec.shape, spec.ordnung, spec.lage), table = getLineKeyTable(grid), rd = regRingEnsure(grid);
+    _regCacheTouch(_regGridKey(grid));
+    const T = _regRingSel(grid, table, rd, file, sel);
+    if (!T) return { ok: false, reason: 'sel' };
+    const nb = _regRingNeighbours(rd, T), centre = _regRingPattern(grid, table, rd, T, nb.IS);
+    return { ok: true, grid, table, rd, T, nb, centre };
+}
+// the ring of a centre: the centre, up to 2 * REG_RING_SIDE neighbours (the nearest lighter and the nearest denser, the other side fills up, a small net gives fewer), the number of all neighbours
+function regRingPlain(spec, group, file, sel) {
+    const b = _regRingBegin(spec, group, file, sel);
+    if (!b.ok) return b;
+    const L = _regRingSide(b.rd, b.nb.list, -1), D = _regRingSide(b.rd, b.nb.list, 1), S = REG_RING_SIDE;
+    const takeL = Math.min(L.length, S + Math.max(0, S - D.length)), takeD = Math.min(D.length, S + Math.max(0, S - L.length));   // REG_RING_SIDES
+    const ring = L.slice(0, takeL).concat(D.slice(0, takeD)).map(h => _regRingItem(b.grid, b.table, b.rd, b.T, h, b.centre));
+    ring.forEach((o, i) => { o.rank = o.dir === 'lighter' ? i + 1 : i - takeL + 1; });
+    return { ok: true, key: _regGridKey(b.grid), group: 'main', centre: b.centre, ring, total: b.nb.list.length, lighter: L.length, denser: D.length, pageSize: REG_RING_PAGE, pageCount: Math.max(1, Math.ceil(b.nb.list.length / REG_RING_PAGE)) };
+}
+// one page of the list of ALL neighbours: from the lightest to the densest Messwert, a tie by the register order of the orbit that changed. Every neighbour is on exactly one page.
+function regRingListPlain(spec, group, file, sel, page) {
+    const b = _regRingBegin(spec, group, file, sel);
+    if (!b.ok) return b;
+    const all = b.nb.list.slice().sort((x, y) => _regRingQ(x.value) - _regRingQ(y.value) || b.rd.rank[x.rep] - b.rd.rank[y.rep]), count = Math.max(1, Math.ceil(all.length / REG_RING_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
+    const items = all.slice(p * REG_RING_PAGE, (p + 1) * REG_RING_PAGE).map(h => _regRingItem(b.grid, b.table, b.rd, b.T, h, b.centre));
+    return { ok: true, key: _regGridKey(b.grid), group: 'main', page: p, pageCount: count, pageSize: REG_RING_PAGE, total: all.length, items };
+}
 
 
 // =====================================================================================================================================================================
@@ -865,7 +1118,7 @@ let _regSyncMax = REG_SYNC_MAX;           // the limit of the local answers (a t
 const REG_LOADING_MS = 100;               // a page that takes longer shows "Loading …" (once, through the notices and #reg-live)
 const REG_WORKER_SLICE_MS = 12;           // the worker gives the browser back after this much work
 const REG_MSG_WORKER = 'Large nets need a browser with web workers.';
-const _REG_OPS = { view: regViewPage, find: regFindPlain, sel: regSelPlain, stats: regCacheStats, dup: regDupPlain };
+const _REG_OPS = { view: regViewPage, find: regFindPlain, sel: regSelPlain, stats: regCacheStats, dup: regDupPlain, ring: regRingPlain, ringList: regRingListPlain };
 const _regBk = { mode: 'local', worker: null, seq: 0, wait: new Map(), latest: {} };
 function _regOrderOfText(raw) {   // the order of a net a search text would build (heads that pass the gate only, no parser), 0 when none: a text over the core limit is refused as before ("Order too large")
     const t = regNormalizeInput(raw);
@@ -876,7 +1129,7 @@ function _regOrderOfText(raw) {   // the order of a net a search text would buil
 }
 function _regOrderOfCall(op, args) {
     if (op === 'view') return args[0].spec.ordnung;
-    if (op === 'sel' || op === 'dup') return args[0] ? args[0].ordnung : 0;
+    if (op === 'sel' || op === 'dup' || op === 'ring' || op === 'ringList') return args[0] ? args[0].ordnung : 0;
     if (op === 'find') return _regOrderOfText(args[0]);
     return 0;
 }
@@ -935,10 +1188,10 @@ function _regStartWorker() {
 // the worker side: called by gallery-register-worker.js after it loaded the core and this file. One queue; a view of a net that is not built yet builds it in steps
 // (_regBuildSteps, REG_WORKER_SLICE_MS each); a newer wish of the same channel drops the older one, and a build nobody waits for any more is dropped with its core tables.
 function regWorkerMain(scope) {
-    const queue = [], latest = {}, dupWait = [];   // dupWait: the asked-for classes of a built net whose job is not done (task 320b)
-    let build = null, dupJob = null, timer = null;
+    const queue = [], latest = {}, dupWait = [], ringWait = [];   // dupWait: the asked-for classes of a built net whose job is not done (task 320b); ringWait: the same for the ring data (task 323a)
+    let build = null, dupJob = null, ringJob = null, timer = null;
     const live = m => !m.chan || m.id >= (latest[m.chan] || 0);
-    const specOf = m => m.op === 'view' ? m.args[0].spec : (m.op === 'dup' ? m.args[0] : null);
+    const specOf = m => m.op === 'view' ? m.args[0].spec : (m.op === 'dup' || m.op === 'ring' || m.op === 'ringList' ? m.args[0] : null);
     const keyOf = m => { const sp = specOf(m); return sp ? _regGridKey(regNetSpec(sp.shape, sp.ordnung, sp.lage)) : null; };
     const answer = m => { let result = null, error = null; try { result = _REG_OPS[m.op].apply(null, m.args); } catch (e) { error = String(e && e.message || e); } scope.postMessage({ id: m.id, result: result, error: error }); };
     const later = () => { if (timer === null) timer = setTimeout(pump, 0); };
@@ -961,6 +1214,25 @@ function regWorkerMain(scope) {
             if (Date.now() - t0 >= REG_WORKER_SLICE_MS) return false;
         }
     }
+    // task 323a: the elementary decomposition of a net for the ring (res.ring) runs ONLY after the first ring was asked for, and only while the queue is empty, in the same slices. Never part of the build of the first page.
+    function ringWork(t0) {
+        for (;;) {
+            for (let i = ringWait.length - 1; i >= 0; i--) if (!live(ringWait[i])) ringWait.splice(i, 1);   // REG_RING_ABANDON: nobody waits any more
+            if (!ringWait.length) { ringJob = null; return true; }
+            const m = ringWait[ringWait.length - 1], k = keyOf(m), res = _REG_CACHE.get(k);
+            if (!res) { ringWait.splice(ringWait.indexOf(m), 1); ringJob = null; queue.unshift(m); return false; }   // the net fell out of the cache: build it again first
+            if (!res.ring) {
+                if (!ringJob || ringJob.key !== k) { const sp = specOf(m), g = regNetSpec(sp.shape, sp.ordnung, sp.lage); ringJob = { key: k, it: _regRingSteps(g, getLineKeyTable(g), res) }; }
+                let r;
+                try { do { r = ringJob.it.next(); } while (!r.done && Date.now() - t0 < REG_WORKER_SLICE_MS); }
+                catch (e) { ringJob = null; ringWait.splice(0).forEach(w => scope.postMessage({ id: w.id, result: null, error: String(e && e.message || e) })); return true; }
+                if (!r.done) return false;
+                res.ring = r.value; ringJob = null;
+            }
+            for (let i = ringWait.length - 1; i >= 0; i--) if (keyOf(ringWait[i]) === k) { const w = ringWait.splice(i, 1)[0]; answer(w); }
+            if (Date.now() - t0 >= REG_WORKER_SLICE_MS) return false;
+        }
+    }
     function pump() {
         timer = null;
         const t0 = Date.now();
@@ -969,7 +1241,7 @@ function regWorkerMain(scope) {
             if (!queue.length) {
                 if (build && _regLru.indexOf(build.key) < 0) _regEvict(build.key);
                 build = null;
-                if (!dupWork(t0)) later();
+                if (!(ringWork(t0) && dupWork(t0))) later();
                 return;
             }
             const m = queue[0], k = keyOf(m);
@@ -987,6 +1259,7 @@ function regWorkerMain(scope) {
             }
             queue.shift();
             if (m.op === 'dup' && !_REG_CACHE.get(k).dup) { if (m.chan) for (let i = dupWait.length - 1; i >= 0; i--) if (dupWait[i].chan === m.chan) dupWait.splice(i, 1); dupWait.push(m); }   // not done: wait for the job
+            else if ((m.op === 'ring' || m.op === 'ringList') && !_REG_CACHE.get(k).ring) ringWait.push(m);   // task 323a: the decomposition is not done: wait for the job (it runs when the queue is empty)
             else answer(m);
             if (Date.now() - t0 >= REG_WORKER_SLICE_MS) { later(); return; }
         }
