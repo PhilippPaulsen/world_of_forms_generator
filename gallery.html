@@ -131,6 +131,7 @@
     /* task 323b: the Form organ (gallery-organ.js): a modal <dialog> over the register. Tokens and classes of style.css only; layout values are this page's own. */
     .organ { --organ-tile: 92px; box-sizing: border-box; width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; background: var(--color-bg); color: var(--color-text); border: 2px solid var(--color-text); border-radius: var(--radius); font-size: var(--size-base); line-height: var(--lh-caption); }
     .organ::backdrop { background: transparent; backdrop-filter: brightness(0.55); }
+    .reg-play { display: inline-flex; align-items: center; gap: 6px; }   /* task 323b: the icon beside the word, the bar keeps its row */
     .organ-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--gap); padding: 6px 10px 6px 16px; background: var(--color-bg); border-bottom: 1px solid var(--color-hairline); }
     .organ-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--size-base); font-weight: var(--weight-strong); line-height: var(--lh-caption); }
     .organ-title:focus { outline: none; }
