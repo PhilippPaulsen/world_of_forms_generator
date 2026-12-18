@@ -63,7 +63,7 @@ var UI_ICONS = {
     // Centre open: the frame and lines only in the corners, the middle stays empty
     critCentreOpen: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5 H19.5 V19.5 H4.5 Z"/><path d="M4.5 9 L9 4.5 M19.5 9 L15 4.5 M4.5 15 L9 19.5 M19.5 15 L15 19.5"/></svg>',
     // task 323d: the criteria about the ADDED line. No frame (the frame marks the criteria about the cell). Family: two nodes joined by two lines (one straight, one bent): two lines between the same node numbers
-    critFamily: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="14" r="1.5"/><circle cx="18" cy="14" r="1.5"/><path d="M7.5 14 H16.5"/><path d="M7 12.5 Q12 4 17 12.5"/></svg>',
+    critFamily: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="14" r="2"/><circle cx="18" cy="14" r="2"/><path d="M8 14 H16"/><path d="M7 12 Q12 4 17 12"/></svg>',
     // Shares a node: two lines that meet in one node
     critNode: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="1.5"/><path d="M5 19 L11 10.2 M13 10.2 L19 19"/></svg>',
     // Parallel: two parallel diagonals, the short one half as long as the long one, side by side (a line beside a line; no frame, no node)

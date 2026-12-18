@@ -11,6 +11,7 @@
 //  8. the error state
 //  9. layout at 1100 x 800 and 1440 x 800: one row head, three columns that do not overlap, the grid scrolls while the centre and the blocks stay, tooltips on all icon buttons
 // 10. Open in Studio: a combination of 5+ orbits opens in the studio with the same orbits and picture (sigFingerprint), the canvas the same after a reload (MT-1: toDataURL)
+// 13. the tops of Chosen, the drawing and Add are level (+-1 px) at 1100 and 1440, with "No form matches." and with the hint (323d)
 // 12. the criteria about the added line (323d): aria-pressed, filtered list, the tile is the spelling that is added, keys, the head keeps its height, one hairline
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
@@ -325,6 +326,34 @@ async function scenario(h, parts, big) {
         R.p12 = bad.length === 0 && kbd[0] === 'true' && kbd[1] === 'false' && Math.abs(h0 - hAll) < 0.5 && sep.n === 1 && sep.hidden && sep.between && /^closed,centreDense,centreOpen,\|,edge,/.test(sep.btnAfter) && allOn.pressed.split(',').slice(4).every(v => v === 'true');
         check('(12) each criterion of the added line: aria-pressed, the list is the filtered list (never longer than all), the tiles are orbits that are not blocks, a click adds THAT orbit (the block, the studio link), off again = all; Space and Enter toggle; with all on the head keeps its height (' + h0 + ' / ' + hAll + '); one hidden hairline between the two groups', R.p12, JSON.stringify([bad, kbd, h0, hAll, sep, allOn.pressed, allOn.total]));
     }
+    // ---- 13: the tops are level (323d): the first tile of Chosen, the drawing and the first tile of Add (or the grid, when it is empty) start at the same height (+-1 px), also with "No form matches." and with a hint
+    if (want(13)) {
+        const tops = () => ev(`(() => { const t = e => e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null, q = s => document.querySelector(s), n = q('#organ-empty'), rg = document.createRange(); let tr = null; if (n.firstChild) { rg.selectNodeContents(n); const r = rg.getBoundingClientRect(); tr = { h: r.height, top: r.top, inside: r.top + r.height / 2 >= q('#organ-grid').getBoundingClientRect().top }; }
+            return { chosen: t(q('.organ-block')), art: t(q('#organ-centre-art')), add: t(q('.organ-cand')) !== null ? t(q('.organ-cand')) : t(q('#organ-grid')), cands: document.querySelectorAll('.organ-cand').length, emptyH: n.getBoundingClientRect().height, text: n.textContent, tr, narrow: q('#organ-narrow').textContent, dlgScroll: q('#organ').scrollHeight - q('#organ').clientHeight }; })()`);
+        const lvl = t => Math.abs(t.chosen - t.art) <= 1 && Math.abs(t.add - t.art) <= 1;
+        const bad = [], seen = [];
+        for (const w of [1100, 1440]) {
+            await fresh(w, 800);
+            const f = await firstFile(); await play(f);
+            const a = await tops();
+            await h.click('#organ-crit-closed'); await ready(); await h.click('#organ-crit-edge'); await ready(); await h.click('#organ-crit-centreOpen'); await ready();
+            const b = await tops();
+            await ev(`organClose()`); await sleep(60);
+            await ev(`regSetNet('hex', 6, 2)`); await sleep(100); await waitFor(`document.getElementById('reg-list').getAttribute('aria-busy') === 'false'`, 60000);
+            await play(await firstFile());
+            for (let i = 0; i < 60 && (await info()).pages < 10; i++) { await ev(`(() => { const g = document.getElementById('organ-grid'); g.scrollTop = g.scrollHeight; })()`); await sleep(120); }
+            await ev(`(() => { const g = document.getElementById('organ-grid'); g.scrollTop = g.scrollHeight; })()`); await sleep(300);
+            const c = await tops();
+            await ev(`document.getElementById('organ-grid').scrollTop = 0`); await sleep(100);
+            const d = await tops();
+            seen.push([w, a.chosen, a.art, a.add, b.add, c.add, d.add]);
+            if (!(lvl(a) && a.cands > 0 && a.emptyH === 0)) bad.push(w + ' normal ' + JSON.stringify(a));
+            if (!(lvl(b) && b.cands === 0 && b.text === 'No form matches.' && b.emptyH === 0 && b.tr && b.tr.h > 10 && b.tr.inside && b.dlgScroll <= 1)) bad.push(w + ' empty ' + JSON.stringify(b));
+            if (!(lvl(d) && c.narrow === 'Narrow with the criteria.' && d.narrow === 'Narrow with the criteria.' && d.dlgScroll <= 1)) bad.push(w + ' hint ' + JSON.stringify([c, d]));
+        }
+        R.p13 = bad.length === 0;
+        check('(13) at 1100 and 1440: the first tile of Chosen, the drawing and the first tile of Add start at the same height (+-1 px); also with "No form matches." (its note takes no height above the grid and stays visible inside it) and with the hint "Narrow with the criteria." at the end of the grid', R.p13, bad.join(' ; ') || JSON.stringify(seen));
+    }
     return R;
 }
 
@@ -336,7 +365,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -369,6 +398,9 @@ async function scenario(h, parts, big) {
             ['the dialog is taller than the window', 'HTML', 'height: calc(100vh - 32px); max-height: calc(100vh - 32px);', 'height: 1400px; max-height: none;', [9]],
             ['the criteria wrap onto a second row', 'HTML', '.organ-gap { flex: 1 1 auto; }', '.organ-head { flex-wrap: wrap; } .organ-crit { flex: 0 0 100%; order: 5; } .organ-gap { flex: 1 1 auto; }', [9]],
             ['the studio link loses an orbit', 'ORG', "tokens: st.centre.orbits })", "tokens: st.centre.orbits.slice(0, 2) })", [10]],
+            ['Add starts 80 px lower than the drawing', 'HTML', '.organ-spacer { flex: none; }', '.organ-spacer { flex: none; } .organ-grid { margin-top: 80px; }', [13]],
+            ['the drawing starts above the tiles of Chosen (no spacer)', 'ORG', "c2.appendChild(spacer); c2.appendChild(fig);", "c2.appendChild(fig);", [13]],
+            ['the note "No form matches." takes its line above the grid again', 'HTML', 'height: 0; min-height: 0; margin: 0 0 -8px; overflow: visible; }', 'overflow: visible; }', [13]],
             ['a line criterion does not filter', 'REG', "if (!on.length) return { list, pick: null };", "return { list, pick: null };", [12]],
             ['the hairline between the groups can be focused', 'ORG', "sep.setAttribute('aria-hidden', 'true');", "sep.tabIndex = 0;", [12]],
             ['more pages without a limit', 'ORG', "st.pagesLoaded < ORGAN_PAGES_MAX; }\nfunction organNarrow", "true; }\nfunction organNarrow", [11]],

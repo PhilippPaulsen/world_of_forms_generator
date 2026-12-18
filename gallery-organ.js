@@ -126,7 +126,8 @@ function _organBuild() {
     nav.appendChild(_organButton('icon-btn', 'chevronRight', 'Next candidate', 'organ-next'));
     const studio = mk('a', 'reg-btn reg-link organ-studio', 'organ-studio'); studio.setAttribute('target', '_blank'); studio.setAttribute('rel', 'noopener'); studio.textContent = 'Open in Studio'; studio.hidden = true;   // the whole combination as the v2 link of the studio, like the bar
     const note = mk('p', 'organ-note', 'organ-note');
-    c2.appendChild(fig); c2.appendChild(nav); c2.appendChild(studio); c2.appendChild(note);
+    const spacer = mk('p', 'organ-h organ-spacer'); spacer.setAttribute('aria-hidden', 'true'); spacer.innerHTML = '&nbsp;';   // task 323d: the heading line the middle column does not have: the drawing starts at the height of the first tile of Chosen and Add
+    c2.appendChild(spacer); c2.appendChild(fig); c2.appendChild(nav); c2.appendChild(studio); c2.appendChild(note);
     const c3 = mk('section', 'organ-col'); c3.setAttribute('aria-labelledby', 'organ-h-add');
     const h3 = mk('h3', 'organ-h', 'organ-h-add'); h3.textContent = 'Add';
     const empty = mk('p', 'organ-empty', 'organ-empty');

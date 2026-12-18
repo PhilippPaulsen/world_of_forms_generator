@@ -65,7 +65,7 @@ T('new icons', () => {
         && ['critEdge', 'critCentreDense', 'critCentreOpen'].every(n => /d="M4\.5 4\.5 H19\.5 V19\.5 H4\.5 Z"/.test(UI_ICONS[n])) && /M8 16 L19\.5 8\.5/.test(UI_ICONS.critEdge)
         && /M12 7\.5 V16\.5 M7\.5 12 H16\.5/.test(UI_ICONS.critCentreDense) && /M4\.5 9 L9 4\.5/.test(UI_ICONS.critCentreOpen) && !/12 7\.5|7\.5 12/.test(UI_ICONS.critCentreOpen));
     check('task 323d: the line criteria carry NO frame (the frame marks the cell criteria); critFamily is two nodes (circles) joined by a straight line and a bent one (Q), critNode is one node (circle) and two lines meeting under it',
-        ['critFamily', 'critNode'].every(n => !/4\.5 4\.5 H19\.5/.test(UI_ICONS[n])) && (UI_ICONS.critFamily.match(/<circle/g) || []).length === 2 && /M7\.5 14 H16\.5/.test(UI_ICONS.critFamily) && /Q12 4 17 12\.5/.test(UI_ICONS.critFamily)
+        ['critFamily', 'critNode'].every(n => !/4\.5 4\.5 H19\.5/.test(UI_ICONS[n])) && (UI_ICONS.critFamily.match(/<circle/g) || []).length === 2 && /M8 14 H16/.test(UI_ICONS.critFamily) && /Q12 4 17 12"/.test(UI_ICONS.critFamily) && (UI_ICONS.critFamily.match(/r="2"/g) || []).length === 2
         && (UI_ICONS.critNode.match(/<circle/g) || []).length === 1 && /M5 19 L11 10\.2 M13 10\.2 L19 19/.test(UI_ICONS.critNode));
     check('task 323d: critParallel is two parallel diagonals, the second twice as long as the first, no frame and no node',
         !/4\.5 4\.5 H19\.5/.test(UI_ICONS.critParallel) && (UI_ICONS.critParallel.match(/<path/g) || []).length === 2 && !/<circle/.test(UI_ICONS.critParallel) && /M4 12 L10 6/.test(UI_ICONS.critParallel) && /M8 20 L20 8/.test(UI_ICONS.critParallel));
