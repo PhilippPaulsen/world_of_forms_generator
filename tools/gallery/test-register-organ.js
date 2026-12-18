@@ -1,4 +1,4 @@
-// Task 323b / 323c (Form organ): tests of the data (pos, side lists of 323b, which stay in gallery-register.js; the candidate list `ringList` with opts { mode: 'add', filter } of 323c) and of the state machine of gallery-organ.js, headless (vm, the real files).
+// Task 323b / 323c / 323d (Form organ; 323d: the criteria Same family, Shares a node, Parallel, Same turn on the added line): tests of the data (pos, side lists of 323b, which stay in gallery-register.js; the candidate list `ringList` with opts { mode: 'add', filter } of 323c) and of the state machine of gallery-organ.js, headless (vm, the real files).
 //   node tools/gallery/test-register-organ.js
 //  1. pos / side lists (323b): against a brute force over all entries
 //  2. candidates (323c): the pictures 'centre + one orbit' (truth: core/signature.js), pages, the filters (closed, edge of the ADDED line, qMid dense / open against an independent calculation), the internal order, no repeat

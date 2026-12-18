@@ -2,7 +2,7 @@
 //   node tools/gallery/test-register-organ-chrome.js
 // All waits are for the page's own state (aria-busy of the dialog), never for a fixed time.
 //  1. Play: in the bar of a main form; in the rotation forms the button stays, locked (aria-disabled) with the note "Only in main forms.", the bar keeps its height, no dialog opens
-//  2. open: a modal dialog, the four criteria icon buttons in a group "Criteria" (title + aria-label, aria-pressed false), only the headings "Chosen" and "Add", the Chosen block, candidates in the grid, "Open in Studio", no Messwert / rank / density word, #reg-live inside, nothing stored
+//  2. open: a modal dialog, the eight criteria icon buttons (two groups, a hairline between; task 323d) in a group "Criteria" (title + aria-label, aria-pressed false), only the headings "Chosen" and "Add", the Chosen block, candidates in the grid, "Open in Studio", no Messwert / rank / density word, #reg-live inside, nothing stored
 //  3. Add and Remove: a click on a candidate adds its orbit (a block more, the name follows, the history grows, "Added ..." said), a click on a block removes it ("Removed ..."), the last block stays ("The last orbit stays."); a late answer never shows
 //  4. criteria: AND, Centre dense and Centre open exclude each other (aria-pressed), "No form matches." in a note of fixed place, not stored (closing resets), the dice throws a visible candidate
 //  5. hover and focus: a candidate shows its line dashed over the centre, a block its line solid; reduced motion stands still
