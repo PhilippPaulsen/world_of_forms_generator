@@ -1,9 +1,9 @@
 import Engine, {ColorSpace} from '../../core/farborgel-engine.mjs'; // Group D Phase B4: see core/farborgel-engine.mjs's own docblock
-// Task 326 S1: 'ostwaldK' (exact opposites, linear hue steps between the anchors) and 'ostwaldKbalanced' (same anchors, steps
-// equalised by Oklab distance; a DRAFT for the calibration page only) are drafts next to the three older ones; the default stays.
-export const HUE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware','ostwaldK','ostwaldKbalanced','ostwaldKbalanced105','ostwaldKbalanced107','ostwaldKbalanced110']);
+// Task 326: 'ostwaldK' is the default full-color calibration (ring K: exact Ostwald opposites, yellow 107 deg, red 27 deg).
+// 'gamutAware' (the earlier default) stays for the comparison on ?calibration=1.
+export const HUE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware','ostwaldK']);
 const BASE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware']);
-export const DEFAULT_HUE_MAPPING = 'gamutAware';
+export const DEFAULT_HUE_MAPPING = 'ostwaldK';
 export const GAMUT_EPSILON = 1e-9;
 const GAMUT_FRACTION = .92;
 const old = Engine.hueCircle();
@@ -57,7 +57,7 @@ const cache=Object.fromEntries(BASE_MAPPINGS.map(mapping=>[mapping,angles.map((h
 // second half of the circle from the first; only the yellow and the red anchor are free. Full colors sit at the sRGB
 // cusp of their hue (largest chroma, L from the cusp), at 92 % of it - the same policy as gamutAware, without its
 // L smoothing, because a smoothed L would move the exact opposites. Contemporary screen policy, no historical measure.
-export const K_YELLOW_DEG=98, K_RED_DEG=27, K_CHROMA_FRACTION=.92;
+export const K_YELLOW_DEG=107, K_RED_DEG=27, K_CHROMA_FRACTION=.92;
 const norm360=h=>((h%360)+360)%360;
 function linearToOklab([r,g,b]) {
   const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
@@ -99,34 +99,23 @@ export function oppositeHueK(h) {
   }
   return hit;
 }
-/** The 24 hue angles of ring K: hues 1, 7 are the free anchors, 13 is the opposite of 1, 14..24 the opposites of 2..12.
- * steps 'linear': equal hue angle steps in 1..7 and 7..13. 'balanced': DRAFT, angles 2..6 and 8..12 from a descent that minimises the
- * spread of the 24 neighbour distances in Oklab (326-messung/opt.mjs; anchors 1, 7, 13 fixed). Stored values, not recomputed. */
-export function ostwaldKAngles({yellow=K_YELLOW_DEG,red=K_RED_DEG,steps='linear'}={}) {
-  const h13=oppositeHueK(yellow);let end=h13;while(end>red)end-=360;while(end<red-360)end+=360;
-  const H=[];
-  if(steps==='linear'){for(let i=1;i<=13;i++)H[i]=i<=7?yellow+(red-yellow)*(i-1)/6:red+(end-red)*(i-7)/6;}
-  else if(steps==='balanced'){const warm=K_BALANCED_WARM[yellow];if(!warm||red!==K_RED_DEG)throw new RangeError('No stored balanced steps for this anchor pair');for(let i=1;i<=12;i++)H[i]=warm[i-1];H[1]=yellow;H[7]=red;H[13]=end;
-  } else throw new RangeError('Unknown ring-K step rule');
-  for(let i=1;i<=12;i++)H[i+12]=oppositeHueK(H[i]);
-  return H.slice(1).map(norm360);
+// Hues 1..12 in degrees (unwrapped, decreasing): 1 = yellow and 7 = red are the two free anchors; 2..6 and 8..12 come from a descent
+// that minimises the spread of the 24 neighbour distances in Oklab (326-messung/opt.mjs <worktree> 107; stored, not recomputed).
+const K_WARM=Object.freeze([107,101.82,93.3,79.91,61.73,43.08,27,-1.56,-21.91,-38.82,-52.73,-71.17]);
+/** The 24 hue angles of ring K in degrees: 1..12 from K_WARM, 13 = exact opposite of 1, 14..24 = exact opposites of 2..12. */
+export function ostwaldKAngles() {
+  const H=K_WARM.slice();H[12]=oppositeHueK(K_YELLOW_DEG);
+  for(let i=1;i<=11;i++)H[i+12]=oppositeHueK(H[i]);
+  return H.map(norm360);
 }
-// Hues 1..12 (degrees, unwrapped) per yellow anchor; red (7) = 27. Found by 326-messung/opt.mjs <worktree> <yellow>.
-const K_BALANCED_WARM=Object.freeze({
-  98:Object.freeze([98,90.35,79.8,66.47,52.04,38.96,27,-1.29,-21.58,-38.12,-51.06,-68.2]),
-  105:Object.freeze([105,99.13,89.88,76.19,58.84,41.84,27,-1.53,-21.87,-38.86,-52.67,-70.95]),
-  107:Object.freeze([107,101.82,93.3,79.91,61.73,43.08,27,-1.56,-21.91,-38.82,-52.73,-71.17]),
-  110:Object.freeze([110,104.26,96.58,83.75,64.95,44.52,27,1.15,-18.51,-30.17,-45.42,-65.18])
-});
-function buildRingK(mapping,options) {
-  const hues=ostwaldKAngles(options);
+function buildRingK(mapping) {
+  const hues=ostwaldKAngles();
   return hues.map((h,i)=>{const {L,C,lab}=fullColorK(h);
     return {...hueIdentity(i+1),mapping,lab,oklch:[L,C,h],rgb:ColorSpace.oklabToRgb(lab),inGamut:inGamut(lab),linearRgb:ColorSpace.oklabToLinear(lab),calibrated:false,source:'reference'};});
 }
-const KINDS={ostwaldK:{steps:'linear'},ostwaldKbalanced:{steps:'balanced',yellow:98},ostwaldKbalanced105:{steps:'balanced',yellow:105},ostwaldKbalanced107:{steps:'balanced',yellow:107},ostwaldKbalanced110:{steps:'balanced',yellow:110}};
 /** Fresh records; historical index identity is independent of replaceable display anchors. */
 export function fullColorAnchors(mapping=DEFAULT_HUE_MAPPING) {
   if(!HUE_MAPPINGS.includes(mapping))throw new RangeError('Unknown hue calibration');
-  const list=cache[mapping]||(cache[mapping]=buildRingK(mapping,KINDS[mapping]));
+  const list=cache[mapping]||(cache[mapping]=buildRingK(mapping));
   return list.map(x=>({...x,lab:x.lab.slice(),oklch:x.oklch.slice(),rgb:x.rgb.slice(),linearRgb:x.linearRgb.slice()}));
 }

@@ -1,12 +1,12 @@
 import {el,svg} from '../components/dom.mjs';
 import {t} from '../i18n.mjs';
 import {fieldAt,atlas,letters} from '../state.mjs';
-import {fullColorAnchors,HUE_MAPPINGS} from '../FullColorCalibration.mjs';
+import {fullColorAnchors,HUE_MAPPINGS,DEFAULT_HUE_MAPPING} from '../FullColorCalibration.mjs';
 import {MAPPINGS,grayDiagnostic,historicalToDisplay} from '../DisplayCalibration.mjs';
 
-const K_COMPARE=['ostwaldKbalanced105','ostwaldKbalanced107','ostwaldKbalanced110','gamutAware'],K_TRIANGLES='ostwaldKbalanced107';
+const K_COMPARE=['ostwaldK','gamutAware'];
 const point=(angle,r)=>[160+Math.sin(angle)*r,160-Math.cos(angle)*r];
-/** Task 326 S1: circle and triangles in the three full-color calibrations, as the studio draws them (drafts only). */
+/** Task 326: circle and triangles of ring K (default) and of the former ring, as the studio draws them. */
 function ringChart(mapping,locale) {
   const anchors=fullColorAnchors(mapping);
   const ring=svg('svg',{viewBox:'0 0 320 320',class:'k-ring','aria-label':t(mapping,locale)});
@@ -19,19 +19,21 @@ function ringChart(mapping,locale) {
 }
 function ringComparison(locale) {
   const section=el('section',{class:'k-compare'},el('h2',{},t('kCompare',locale)),el('p',{},t('kCompareNote',locale)));
-  section.append(el('div',{class:'k-compare-columns k-four'},K_COMPARE.map(mapping=>el('div',{},el('h3',{},t(mapping,locale)),ringChart(mapping,locale)))));
-  const mapping=K_TRIANGLES,triangles=el('div',{class:'k-triangles k-four'});
-  for(const hue of [1,7,13,19]) {
-    const chart=svg('svg',{viewBox:'85 10 550 525',class:'k-triangle','aria-label':`${t(mapping,locale)} · ${hue}`});
-    for(const field of atlas[hue-1]) {
-      const pair=field.label.replace(/^\d+/,''),white=letters.indexOf(pair[0]),black=letters.indexOf(pair[1]);
-      const row=6-(white-black-1),cx=360+(black-row/2)*79,cy=65+row*70,rgb=historicalToDisplay(field,'endpoint',mapping).rgb;
-      chart.append(svg('circle',{cx,cy,r:30,fill:`rgb(${rgb.join(' ')})`}));
+  const columns=el('div',{class:'k-compare-columns'});
+  for(const mapping of K_COMPARE) {
+    const triangles=el('div',{class:'k-triangles'});
+    for(const hue of [1,7,13,19]) {
+      const chart=svg('svg',{viewBox:'85 10 550 525',class:'k-triangle','aria-label':`${t(mapping,locale)} · ${hue}`});
+      for(const field of atlas[hue-1]) {
+        const pair=field.label.replace(/^\d+/,''),white=letters.indexOf(pair[0]),black=letters.indexOf(pair[1]);
+        const row=6-(white-black-1),cx=360+(black-row/2)*79,cy=65+row*70,rgb=historicalToDisplay(field,'endpoint',mapping).rgb;
+        chart.append(svg('circle',{cx,cy,r:30,fill:`rgb(${rgb.join(' ')})`}));
+      }
+      triangles.append(el('figure',{class:'k-fig'},el('figcaption',{class:'k-cap'},String(hue)),chart));
     }
-    chart.append(svg('text',{x:110,y:40,class:'k-num'},String(hue)));
-    triangles.append(chart);
+    columns.append(el('div',{},el('h3',{},t(mapping,locale)),ringChart(mapping,locale),triangles));
   }
-  section.append(el('h3',{},t(mapping,locale)),triangles);return section;
+  section.append(columns);return section;
 }
 
 /** Development-only side-by-side display diagnostic, with original field identities. */
@@ -50,7 +52,7 @@ export function CalibrationView(state) {
     table.append(el('tbody',{},rows.map(row=>el('tr',{},[row.letter,row.historicalValue.toFixed(4),row.lab[0].toFixed(4),row.deltaL?.toFixed(4)??'—',row.deltaE?.toFixed(4)??'—'].map(value=>el('td',{},value))))));
     section.append(table,el('h3',{},t('chromaticComparison',locale)));
     for(const hue of [1,5,9,13,17,21])section.append(el('div',{class:'calibration-chromatic'},['ca','ic','nl','pn'].map(register=>{
-      const field=fieldAt(hue,register),display=historicalToDisplay(field,mapping,'gamutAware');
+      const field=fieldAt(hue,register),display=historicalToDisplay(field,mapping,DEFAULT_HUE_MAPPING);
       return el('div',{},el('div',{class:'calibration-tile',style:`background:rgb(${display.rgb.join(' ')})`}),
         el('span',{},field.label),el('span',{class:'status'},`${t('displayL',locale)} ${display.lab[0].toFixed(4)} · ${t(display.gamutMapped?'mapped':'inGamut',locale)}`));
     })));

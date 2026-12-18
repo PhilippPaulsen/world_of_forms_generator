@@ -184,6 +184,53 @@ are not reconstructed. Future measured per-hue anchors, observer trials and moni
 profiles can replace the two calibration layers without changing historical identity
 or harmony APIs. RGB-byte distinctness is not a guarantee of perceptual discrimination.
 
+## Ring K — selected hue anchors (task 326)
+
+`FullColorCalibration.mjs`, option `ostwaldK`, now the default (`DEFAULT_HUE_MAPPING`); `gamutAware` stays selectable and is
+shown beside it on `?calibration=1`. The historical identities, atlas values, letters and harmony grammar are unchanged.
+
+- **Opposites are exact.** Ostwald's circle is built so that no. i and i+12 give gray when mixed as rotating discs (additive,
+  linear light). Ring K fixes only two free anchors, yellow (1) at 107° and red (7) at 27° (Oklch hue); no. 13 is the
+  exact disc opposite of 1, and 14..24 are the exact opposites of 2..12. The smallest chroma of the disc line of every pair
+  is below 0.0002 (gamutAware: up to 0.048; pair 4/16 was about 26° off the true opposite).
+  Opposite hues are therefore not 180° apart in Oklch (1 = 107°, 13 = 263.8°, 19 = 194.8°); no. 19 follows red only
+  (red 20° gives 192.0°, red 36° gives 199.7°), so a sea-green at 165° would break the opposite rule.
+- **Colours.** Each hue sits at the sRGB cusp (lightness of the largest chroma, found by golden section) at 92 % of that
+  chroma; radial gamut limit, no channel clipping, no lightness smoothing (a smoothed L would move the opposites).
+- **Steps.** Hues 2..6 and 8..12 come from a descent that minimises the spread of the 24 neighbour distances (Oklab ΔE);
+  the 12 values are stored in the module (`326-messung/opt.mjs` regenerates them). Neighbour ΔE 2.9 to 12.0 (spread 2.64;
+  gamutAware 4.1 to 15.2, 2.19), largest neighbour lightness step 0.089, step 12→13 ΔE 11.5. The blue cusp is dark and very
+  saturated, no. 13 as the opposite of yellow is lighter: that jump cannot be removed without loosening the opposite rule.
+- **Not claimed.** Contemporary screen policy, not measured pigments; the angles 107° and 27° were chosen on the screen
+  (rounds S1 to S1c), not derived.
+
+| Index | Oklch (L / C / h) | RGB | Hex | previous default (gamutAware) hex | ΔE to it |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.9494 / 0.1873 / 107.00 | 253/246/63 | #fdf63f | #e4f63e | 3.4 |
+| 2 | 0.9190 / 0.1769 / 101.82 | 253/231/60 | #fde73c | #f9e03a | 2.0 |
+| 3 | 0.8777 / 0.1654 / 93.30 | 252/211/56 | #fcd338 | #fbc234 | 4.2 |
+| 4 | 0.8249 / 0.1572 / 79.91 | 251/185/50 | #fbb932 | #faa62f | 4.4 |
+| 5 | 0.7624 / 0.1618 / 61.73 | 249/151/44 | #f9972c | #f8892a | 3.2 |
+| 6 | 0.6941 / 0.1889 / 43.08 | 248/108/37 | #f86c25 | #f86326 | 1.7 |
+| 7 | 0.6290 / 0.2358 / 27.00 | 247/42/45 | #f72a2d | #f73d42 | 2.3 |
+| 8 | 0.6493 / 0.2430 / 358.44 | 248/43/141 | #f82b8d | #f72b6b | 5.0 |
+| 9 | 0.6788 / 0.2737 / 338.09 | 248/46/208 | #f82ed0 | #f82c98 | 8.5 |
+| 10 | 0.6548 / 0.2873 / 321.18 | 218/45/247 | #da2df7 | #f62dc7 | 9.4 |
+| 11 | 0.5823 / 0.2749 / 307.27 | 167/40/245 | #a728f5 | #e02ded | 11.4 |
+| 12 | 0.5141 / 0.2696 / 288.83 | 110/36/243 | #6e24f3 | #b130f5 | 13.2 |
+| 13 | 0.5019 / 0.2574 / 263.80 | 11/73/243 | #0b49f3 | #812af4 | 14.6 |
+| 14 | 0.5909 / 0.2065 / 258.58 | 27/119/245 | #1b77f5 | #5427f3 | 14.6 |
+| 15 | 0.6742 / 0.1669 / 247.97 | 39/156/247 | #279cf7 | #1e4ef3 | 18.9 |
+| 16 | 0.7496 / 0.1424 / 232.98 | 48/188/249 | #30bcf9 | #228ce7 | 13.1 |
+| 17 | 0.8140 / 0.1338 / 217.01 | 56/215/250 | #38d7fa | #2fb6f6 | 9.1 |
+| 18 | 0.8651 / 0.1357 / 204.06 | 62/236/251 | #3eecfb | #36d1f9 | 7.5 |
+| 19 | 0.9054 / 0.1422 / 194.77 | 67/253/253 | #43fdfd | #3de8f9 | 5.7 |
+| 20 | 0.8953 / 0.1505 / 178.93 | 66/253/222 | #42fdde | #41f7ee | 3.1 |
+| 21 | 0.8799 / 0.1932 / 156.88 | 64/252/162 | #40fca2 | #41fbd5 | 6.8 |
+| 22 | 0.8938 / 0.2400 / 134.97 | 144/253/59 | #90fd3b | #40fbad | 10.8 |
+| 23 | 0.9291 / 0.2113 / 123.66 | 204/254/62 | #ccfe3e | #61fc71 | 9.5 |
+| 24 | 0.9538 / 0.1987 / 114.93 | 237/254/64 | #edfe40 | #aefd3c | 7.6 |
+
 ## Manual QA — requested review questions
 
 These are local desktop/mobile browser observations plus the cited numeric checks,

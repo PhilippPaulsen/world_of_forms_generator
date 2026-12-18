@@ -45,7 +45,7 @@ mutated. The builder consumes trusted reducer state, not arbitrary imported JSON
   activeMemberIndex: 0,
   displayColors: [[207, 137, 87]],
   displayModel: {
-    mixingSpace: 'Oklab', hueMapping: 'gamutAware', grayMapping: 'endpoint',
+    mixingSpace: 'Oklab', hueMapping: 'ostwaldK', grayMapping: 'endpoint',
     historicallyCalibrated: false
   },
   classification: {
