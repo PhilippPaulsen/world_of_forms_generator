@@ -36,6 +36,8 @@
   const T = {
     get 'reason.fill.off'() { return tr('farbe.reason.fillOff', null, 'Fläche füllen einschalten'); },
     get 'reason.farborgel.loading'() { return tr('farbe.reason.organLoading', null, 'Farborgel lädt noch.'); },
+    get 'reason.lightness.series'() { return tr('farbe.reason.lightnessSeries', null, 'Nur für 2, 3, 4 und V: eine Reihe in einem Farbton lebt von ihren Helligkeitsstufen.'); },
+    get 'reason.lightness.noAnchor'() { return tr('farbe.reason.lightnessNoAnchor', null, 'Nur für eine Harmonie aus dem Anker (nicht für Unbunt und nicht für eine Auswahl aus der Farborgel).'); },
     'anchor.hue.title': function (n) { return tr('farbe.anchor.hueTitle', { n: n }, 'Farbton ' + n); },
     'anchor.hue.context': function (n) { return tr('farbe.anchor.hueContext', { n: n }, 'für Farbton ' + n + '/24'); },
     'organ.error': function (message) { return tr('farbe.organ.error', { message: message }, 'Farborgel: ' + message); },
@@ -387,17 +389,35 @@
     // drops the stored selection for every type but 'custom'.
     neutralMemo = null; { const an = anchorFor(activeLayer); if (an && an.neutral) delete an.neutral; }   // task 154: any harmony applied (key, handoff, dropdown) ends the neutral state and drops the remembered type
     setLastHarmonyTypeFor(activeLayer, type);
+    matchedFor.set(activeLayer, { type: type, matched: pendingMatched }); pendingMatched = false;   // task 327: what THIS application did, for farborgelSelectionFor()
     if (type === CUSTOM_HARMONY_TYPE) setLastSelectionFor(activeLayer, JSON.parse(JSON.stringify(selection)));
     renderFaceColorsPanel();
     redraw();
     return { ok: true, sheet: activeLayer };
+  }
+  // Task 327 "helligkeitsgleich": ONE global switch (in memory only, off at load, never saved), applied to the types 2, 3, 4 and V of the ACTIVE
+  // sheet at once and to every later (re)application. buildSelection() is the one place a selection is made from (anchor, type): the real
+  // Farborgel selection, then - when the switch is on and the type applies - the equal-lightness step (color-harmony/ui/LightnessMatch.mjs).
+  // matchedFor remembers per sheet what the LAST application did ({ type, matched }), so the per-trail stepper (farborgelSelectionFor())
+  // rebuilds exactly the colors that were painted, whatever the switch says now; a sheet restored from a session has no entry: not matched.
+  let lightnessOn = false;
+  let pendingMatched = false;   // set by applyHarmony() just before applySelection(), consumed there on success (a handed-back selection never matches)
+  const matchedFor = new Map();
+  const lightnessBtn = $('#btn-lightness-match');
+  function lightnessReady() { return typeof window.farborgelMatchLightness === 'function' && typeof window.farborgelLightnessApplies === 'function'; }
+  function lightnessApplies(type) { return lightnessReady() && window.farborgelLightnessApplies(type); }
+  function buildSelection(anchor, type, match) {
+    const selection = window.farborgelBuildHarmonySelection(anchor, type);
+    if (!match || !lightnessApplies(type)) return { selection: selection, matched: false, report: null };
+    const r = window.farborgelMatchLightness(selection);
+    return { selection: r.selection, matched: true, report: r.report };
   }
   function applyHarmony(type) {
     if (typeof window.farborgelBuildHarmonySelection !== 'function') return; // the module script hasn't finished loading yet (rare)
     const a = anchorFor(activeLayer);
     if (!a) return;
     let selection;
-    try { selection = window.farborgelBuildHarmonySelection(a, type); }
+    try { const built = buildSelection(a, type, lightnessOn); selection = built.selection; pendingMatched = built.matched; }
     catch (e) { UI.toast(T['organ.error'](e.message)); return; }
     applySelection(selection, type);
   }
@@ -411,7 +431,8 @@
     if (type === CUSTOM_HARMONY_TYPE) return lastSelectionFor(sheet);
     const anchor = anchorFor(sheet);
     if (!anchor || typeof window.farborgelBuildHarmonySelection !== 'function') return null;
-    try { return window.farborgelBuildHarmonySelection(anchor, type); } catch (e) { return null; }
+    const rec = matchedFor.get(sheet);
+    try { return buildSelection(anchor, type, !!(rec && rec.type === type && rec.matched)).selection; } catch (e) { return null; }
   }
   window.farborgelSelectionFor = farborgelSelectionFor;
   // Phase B-Farbstrategien follow-up (gray-as-selection round): the gray-default sibling of
@@ -578,6 +599,27 @@
     // below toggles, the same helper .layer-btn's own active-invert buttons would use for a real toggle.
     UI.pressed(b);
   });
+  // Task 327: the switch itself. Locked (aria-disabled + reason, see lightnessWhy()) for the series B/W/S, neutral, a handed-back selection, fill off and
+  // while the modules load; a click then shows the reason (UI.guard). Otherwise it flips the state and, when the active sheet holds a 2/3/4/V harmony,
+  // applies it again at once (the strategy and any per-trail overrides survive: the same re-application an anchor change makes).
+  function lightnessWhy(why) {
+    if (why) return why;
+    if (!farborgelReady() || !lightnessReady()) return T['reason.farborgel.loading'];
+    if (isNeutral()) return T['reason.lightness.noAnchor'];
+    const type = lastHarmonyTypeFor(activeLayer);
+    if (type === CUSTOM_HARMONY_TYPE) return T['reason.lightness.noAnchor'];
+    if (type !== null && type !== undefined && !lightnessApplies(type)) return T['reason.lightness.series'];
+    return null;
+  }
+  if (lightnessBtn) {
+    UI.guard(lightnessBtn, function () {
+      lightnessOn = !lightnessOn;
+      const type = lastHarmonyTypeFor(activeLayer);
+      if (type !== null && type !== undefined && lightnessApplies(type)) applyHarmony(type);
+      sync();
+    });
+    UI.pressed(lightnessBtn);
+  }
   if (harmonySelect) {
     harmonySelect.addEventListener('change', function () {
       if (!harmonySelect.value) return;
@@ -699,6 +741,12 @@
     [anchorKreisGroup, anchorDreieckGroup].forEach(function (g) {
       if (g) g.radios.forEach(function (r) { UI.setDisabled(r, moduleWhy(true)); });
     });
+    if (lightnessBtn) {   // task 327: the pressed look is the EFFECTIVE state (on and not locked), the state itself stays in lightnessOn
+      const lw = lightnessWhy(why);
+      UI.setDisabled(lightnessBtn, lw);
+      const on = lightnessOn && !lw;
+      if (lightnessBtn.classList.contains('active') !== on) lightnessBtn.classList.toggle('active', on);
+    }
     if (harmonySelect && harmonySelect.disabled !== !!loadingAny) harmonySelect.disabled = !!loadingAny;   // task 084: only when it changes
     if (strategyGroup) strategyGroup.radios.forEach(function (r) { UI.setDisabled(r, loadingSheet); });
     // Reset Color keeps sketch.js's own, untouched click handler (a DOM relocation, not new logic) - this
@@ -719,6 +767,7 @@
   // The Farborgel module is ready (core/farborgel-selection.mjs dispatches this once): clear the locks above. Before the first draw there is
   // nothing to clear - that draw's own sync() sees the module - and sync() would run before setup() has built the state, so wait for it.
   window.addEventListener('farborgel-selection-ready', function () { if (typeof frameCount !== 'undefined' && frameCount > 0) sync(); });
+  window.addEventListener('farborgel-lightness-ready', function () { if (typeof frameCount !== 'undefined' && frameCount > 0) sync(); });   // task 327: the equal-lightness module is the second one to arrive
 
   UI.onSync(sync);
 })();

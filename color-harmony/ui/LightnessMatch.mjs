@@ -44,3 +44,11 @@ export function matchLightness(selection,refIndex=selection?.activeMemberIndex) 
   });
   return {selection:out,report:{reference:refIndex,L:La,chromaBefore,chromaAfter,kept,pale}};
 }
+
+// Browser bridge for the generator (ui-farbe.js is a classic script): the same pattern as core/farborgel-selection.mjs. Guarded so Node
+// (tools/color/test-lightness-match.js) never touches `window`. The event fires once; ui-farbe.js unlocks its switch on it.
+if(typeof window!=='undefined'){
+  window.farborgelMatchLightness=matchLightness;
+  window.farborgelLightnessApplies=lightnessMatchApplies;
+  window.dispatchEvent(new Event('farborgel-lightness-ready'));
+}
