@@ -106,10 +106,10 @@ async function main() {
 
     console.log('\n== 3. reference member, V and reports ==');
     const v7 = buildHarmonySelection({ hueIndex: 7, registerIndex: pa }, 'V');
-    check('V at hue 7: the anchor is member 6, not 0 (the reference is activeMemberIndex)', v7.activeMemberIndex === 6 && v7.members.length === 24);
+    check('V at hue 7: the series BEGINS with the anchor (member 0, hue 7, then 8 ... 24, 1 ... 6); the reference is still activeMemberIndex, never a hard-coded position', v7.activeMemberIndex === 0 && v7.members.length === 24 && v7.members[0].analyticalCoordinate.hueIndex === 7 && v7.members[23].analyticalCoordinate.hueIndex === 6);
     const rv = LM.matchLightness(v7);
-    check('report.reference = activeMemberIndex; all 24 members have the anchor L', rv.report.reference === 6 && rv.selection.members.every(m => Math.abs(m.displayOklab[0] - v7.members[6].displayOklab[0]) < 1e-6));
-    check('an explicit reference member is honoured', (() => { const r = LM.matchLightness(v7, 0); return r.report.reference === 0 && Math.abs(r.selection.members[5].displayOklab[0] - v7.members[0].displayOklab[0]) < 1e-6; })());
+    check('report.reference = activeMemberIndex; all 24 members have the anchor L', rv.report.reference === 0 && rv.selection.members.every(m => Math.abs(m.displayOklab[0] - v7.members[0].displayOklab[0]) < 1e-6));
+    check('an explicit reference member is honoured', (() => { const r = LM.matchLightness(v7, 5); return r.report.reference === 5 && Math.abs(r.selection.members[0].displayOklab[0] - v7.members[5].displayOklab[0]) < 1e-6; })());
     let paleOk = true;
     for (const { sel } of sels.filter(x => x.r === pa || x.r === labels.indexOf('ca'))) {
         const r = LM.matchLightness(sel).report;
@@ -132,7 +132,7 @@ async function main() {
     const clone = s => JSON.parse(JSON.stringify(s));
     const mutants = {
         'matching switched off': s => ({ selection: clone(s), report: {} }),
-        'reference is member 0 instead of the anchor': s => real2(s) && LM.matchLightness(s, 0),
+        'reference is the last member instead of the anchor': s => LM.matchLightness(s, s.members.length - 1),
         'channels clipped instead of cutting chroma': s => {
             const o = clone(s), La = s.members[s.activeMemberIndex].displayOklab[0];
             o.members.forEach((m, i) => { if (i === s.activeMemberIndex) return; const C = chromaOf(m.displayOklab), h = hueOf(m.displayOklab); const l = lab(La, C, h); const rgb = encode(oklabToLinear(l)); m.displayOklab = l; m.srgb = rgb; m.displayColor = { space: 'srgb', channels: rgb.slice() }; o.displayColors[i] = rgb.slice(); });
