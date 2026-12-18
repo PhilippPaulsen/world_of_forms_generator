@@ -600,9 +600,12 @@ function _regOrganFilter(list, f) {
 //   family    a spelling has the same family (z1 AND z2, whole numbers of the line table) as a building block
 //   node      a spelling shares at least one node number (z1 or z2) with a building block
 //   parallel  a spelling has a line (a pair of its table entry, whole, not cut) that runs parallel and NOT collinear to a line of a building block, the length ratio 1:2 or 2:3 (either way; 1:1 does not count)
+//   turn      the swing of a spelling is the swing of the building blocks (the majority of those that swing; an equal number or none that swing: either way, as long as it swings). The swing of an entry is the SIGN of the cross product
+//             (the end nearer the centre x the other end) of its lines in the wedge (the half-sector +1 of mainGroupSectorType: rotations join them, so one sign); no line there, mixed signs, equal distances or a line through the centre: 0 (does not swing)
+//             The main group holds every picture with its mirror image, so 'all lines swing the same way' is never true: the wedge is what one sees as ONE swing (report 323d, 1.4)
 // A criterion holds when ONE spelling holds it; with several line criteria on, the SAME spelling must hold all of them. That spelling is the added orbit of the tile (name, add, studio link).
 // All data is lazy: rd.lk (per table entry, once per net) and memo.sp (the spellings of a centre) are made only when a line criterion is on. The order of the list and the memo key do not change.
-const REG_ORGAN_LINE_KEYS = ['family', 'node', 'parallel'];
+const REG_ORGAN_LINE_KEYS = ['family', 'node', 'parallel', 'turn'];
 const REG_ORGAN_RATIOS = [4, 2.25];   // the ratios of the squared lengths: 1:2 and 2:3 (a ratio of 1 is left out)
 const REG_ORGAN_CLUSTER = 1e-7;       // directions (rad) and offsets closer than this are the same class (the lattice has none closer than 1e-3; measured: 1e-6 and 1e-9 give the same classes)
 const REG_ORGAN_FAM = 65536;   // z1 * REG_ORGAN_FAM + z2: node numbers are whole numbers far below this
@@ -640,6 +643,25 @@ function _regOrganPar(table, rd) {
     rd.lkp = { dirs, len2 };
     return rd.lkp;
 }
+// rd.lkt (lazy, on the first turn criterion): per table entry the swing in the wedge, -1 / 0 / +1
+function _regOrganTurn(table, rd) {
+    if (rd.lkt) return rd.lkt;
+    const P = table._pts, shape = table.grid.shape, n = table.entries.length, wedge = new Int8Array(n);
+    for (let e = 0; e < n; e++) {
+        let seen = 0, w = 0;   // seen: bit 1 = a plus, 2 = a minus, 4 = a zero
+        for (const [a, b] of table.entries[e].pairs) {
+            const A = P.get(a), B = P.get(b);
+            if (mainGroupSectorType(shape, (A.x + B.x) / 2, (A.y + B.y) / 2) !== 1) continue;
+            const ra = Math.hypot(A.x, A.y), rb = Math.hypot(B.x, B.y);
+            let s = 0;
+            if (Math.abs(ra - rb) > 1e-9) { const I = ra < rb ? A : B, O = ra < rb ? B : A, c = I.x * O.y - I.y * O.x; s = Math.abs(c) < 1e-9 ? 0 : (c > 0 ? 1 : -1); }
+            seen |= s > 0 ? 1 : s < 0 ? 2 : 4;
+        }
+        wedge[e] = seen === 1 ? 1 : seen === 2 ? -1 : 0;
+    }
+    rd.lkt = wedge;
+    return wedge;
+}
 const _regOrganRatio = (a, b) => { const r = a > b ? a / b : b / a; return REG_ORGAN_RATIOS.some(q => Math.abs(r - q) < q * 1e-9); };
 const _regOrganDk = h => h.dk || (h.dk = h.diff.map(x => x + ',').join(''));
 // memo.sp: the key of A -> the spellings (register orbits, in the register order)
@@ -667,6 +689,13 @@ function _regOrganLineTests(table, rd, T, on) {
         const pr = _regOrganPar(table, rd), idx = new Map();   // the lines of the building blocks by direction class: [squared length, offset class, ...]
         for (const t of T) { const L = pr.dirs[t]; for (let i = 0; i < L.length; i += 2) { let a = idx.get(L[i]); if (!a) idx.set(L[i], a = []); a.push(pr.len2[t], L[i + 1]); } }
         tests.push(o => { const L = pr.dirs[o]; for (let i = 0; i < L.length; i += 2) { const a = idx.get(L[i]); if (a) for (let j = 0; j < a.length; j += 2) if (a[j + 1] !== L[i + 1] && _regOrganRatio(pr.len2[o], a[j])) return true; } return false; });
+    }
+    if (on.includes('turn')) {
+        const wedge = _regOrganTurn(table, rd);
+        let p = 0, q = 0;
+        for (const t of T) { if (wedge[t] > 0) p++; else if (wedge[t] < 0) q++; }
+        const tau = Math.sign(p - q);   // the majority of the blocks that swing; 0 = none or an equal number: either way
+        tests.push(tau ? o => wedge[o] === tau : o => wedge[o] !== 0);
     }
     return tests;
 }

@@ -83,7 +83,7 @@ function truthNet(w, grid) {
     TR.set(k, t);
     return t;
 }
-const LFILTERS = [{ parallel: true }, { closed: true, parallel: true }, { family: true, parallel: true }, { node: true, parallel: true }, { edge: true, parallel: true, node: true }, { family: true }, { node: true }, { family: true, node: true }, { closed: true, family: true }, { edge: true, node: true }, { closed: true, edge: true, family: true, node: true }, { centreDense: true, node: true }, { centreOpen: true, family: true }];
+const LFILTERS = [{ turn: true }, { closed: true, turn: true }, { family: true, turn: true }, { turn: true, parallel: true }, { parallel: true }, { closed: true, parallel: true }, { family: true, parallel: true }, { node: true, parallel: true }, { edge: true, parallel: true, node: true }, { family: true }, { node: true }, { family: true, node: true }, { closed: true, family: true }, { edge: true, node: true }, { closed: true, edge: true, family: true, node: true }, { centreDense: true, node: true }, { centreOpen: true, family: true }];
 const FILTERS = [{}, { closed: true }, { edge: true }, { centreDense: true }, { centreOpen: true }, { closed: true, edge: true }, { closed: true, centreDense: true }, { edge: true, centreOpen: true }, { closed: true, edge: true, centreDense: true }, { centreDense: true, centreOpen: true }];
 function addChecks(w, label) {
     const list = w.get('regRingListPlain'), nets = w.get('regNetSpec'), fk = w.get('sigFormFromKeys'), seg = w.get('sigElementarySegments'), gc = w.get('gridCodeFor');
@@ -129,6 +129,12 @@ function addChecks(w, label) {
                 const P = t.table._pts, prsC = new Map(), prsOf = i => { if (!prsC.has(i)) prsC.set(i, t.table.byToken.get(tok(i)).pairs.map(([a, b]) => [P.get(a), P.get(b)])); return prsC.get(i); };
                 // parallel, independent: the cross product of the directions, the distance of the lines, the ratio of the lengths (squared 4 or 9/4, either way; 1:1 and collinear do not count)
                 const parOf = (o, bs) => { for (const [a, b] of prsOf(o)) for (const bt of bs) for (const [c, d] of prsOf(bt)) { const v = [b.x - a.x, b.y - a.y], u = [d.x - c.x, d.y - c.y], l1 = Math.hypot(v[0], v[1]), l2 = Math.hypot(u[0], u[1]); if (Math.abs(v[0] * u[1] - v[1] * u[0]) > 1e-9 * l1 * l2) continue; if (Math.abs((a.x - c.x) * u[1] - (a.y - c.y) * u[0]) / l2 < 1e-7) continue; const r = Math.pow(Math.max(l1, l2) / Math.min(l1, l2), 2); if (Math.abs(r - 4) < 1e-7 || Math.abs(r - 2.25) < 1e-7) return true; } return false; };
+                // the swing, independent: the half-sector +1 from mainGroupSpec (alpha0, w), the sign of the cross product of the two ends ordered by their distance from the centre
+                const MS = w.get('mainGroupSpec')(spec.shape), wedgeC = new Map(), wedgeOf = i => { if (wedgeC.has(i)) return wedgeC.get(i); let plus = false, minus = false, zero = false;
+                    for (const [a, b] of prsOf(i)) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (Math.hypot(mx, my) < 1e-9) continue; const u = (((Math.atan2(my, mx) - MS.alpha0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) % (2 * MS.w); if (!(u > 1e-9 && u < MS.w - 1e-9)) continue;
+                        const [n1, n2] = Math.hypot(a.x, a.y) <= Math.hypot(b.x, b.y) ? [a, b] : [b, a], cr = n1.x * n2.y - n1.y * n2.x; if (Math.abs(Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)) < 1e-9 || Math.abs(cr) < 1e-9) zero = true; else if (cr > 0) plus = true; else minus = true; }
+                    const r = plus && !minus && !zero ? 1 : minus && !plus && !zero ? -1 : 0; wedgeC.set(i, r); return r; };
+                const nPlus = T.filter(i => wedgeOf(i) > 0).length, nMinus = T.filter(i => wedgeOf(i) < 0).length, tau = Math.sign(nPlus - nMinus);
                 const zOf = i => { const k = w.get('parseLineKey')(tok(i)); return [k.z1, k.z2]; }, famT = new Set(T.map(i => zOf(i).join())), numT = new Set(T.flatMap(zOf));
                 for (const f of LFILTERS) {
                     const r = allPages(spec, sel, f), keep = [];
@@ -136,8 +142,8 @@ function addChecks(w, label) {
                         const ids = cb(x), u = t.union(ids), q = t.q(u);
                         if (!((!f.closed || x.openEnds === 0) && (!f.edge || t.touches(u, cu)) && (!f.centreDense || q > 1.2) && (!f.centreOpen || q < 0.5))) continue;
                         const S = groups.get(picHash(ids)).slice().sort((a, b) => t.rank.get(tok(a)) - t.rank.get(tok(b)));
-                        const hit = S.find(o => (!f.family || famT.has(zOf(o).join())) && (!f.node || zOf(o).some(v => numT.has(v))) && (!f.parallel || parOf(o, T)));
-                        if (hit !== undefined) keep.push({ x, add: tok(hit), anyLine: f.family || f.node || f.parallel });
+                        const hit = S.find(o => (!f.family || famT.has(zOf(o).join())) && (!f.node || zOf(o).some(v => numT.has(v))) && (!f.parallel || parOf(o, T)) && (!f.turn || (tau ? wedgeOf(o) === tau : wedgeOf(o) !== 0)));
+                        if (hit !== undefined) keep.push({ x, add: tok(hit), anyLine: f.family || f.node || f.parallel || f.turn });
                     }
                     const same = r.items && r.items.length === keep.length && r.items.every((y, i) => y.name === keep[i].x.name && y.value === keep[i].x.value && (keep[i].anyLine ? y.add === keep[i].add : y.add === keep[i].x.add) && [...sel, y.add].every(tk => y.orbits.includes(tk)) && y.orbits.length === sel.length + 1);
                     check(nn + ' line filter ' + JSON.stringify(f) + ' = the criteria on the added line (one spelling holds them all), the tile is that spelling, the order kept', same, r.items ? r.items.length + ' vs ' + keep.length : JSON.stringify(r.a));
@@ -162,6 +168,14 @@ function addChecks(w, label) {
       check(label + ' parallel pins: 21a + 32a (1:2) and 22k + 52d (2:3) are parallel', a.base && a.shown && b.base && b.shown, JSON.stringify([a, b]));
       check(label + ' parallel pin: 21a + 41a is collinear, not parallel', c.base && !c.shown, JSON.stringify(c));
       check(label + ' parallel is a part of the list of Same line criteria: a parallel candidate is never a block', allPages(spec, ['21a'], { parallel: true }).items.every(x => x.orbits.includes('21a') && x.orbits.length === 2)); }
+    // 323d: hand-pinned swings in 4q1: 32a swings one way (the wedge), 52a the same way, 42d the other; 21a does not swing (a line through the centre?), then any swing counts
+    { const g = nets('square', 4, 1), spec = { shape: 'square', ordnung: 4, lage: 1 };
+      const has = (centre, cand, f) => { const base = allPages(spec, [centre], null).items.find(x => x.add === cand), r = allPages(spec, [centre], f); return { base: !!base, shown: !!base && r.items.some(x => x.name === base.name) }; };
+      const a = has('32a', '52a', { turn: true }), b = has('32a', '42d', { turn: true }), c = has('21a', '42d', { turn: true }), d = has('21a', '52a', { turn: true });
+      { const sel = ['42d', '53g', '54a'], r = allPages(spec, sel, { turn: true }), minus = '32a,52a,53g,54a,54d,62a,62g,63d,64a,65a,65d'.split(','), plus = '42d,43a,53a,54g'.split(',');
+        check(label + ' turn pin: a mixed centre 42d (+) 53g (-) 54a (-): the majority decides (only the swing -: ' + (r.items && r.items.length) + ')', r.items && r.items.length > 0 && r.items.every(x => minus.includes(x.add)) && !r.items.some(x => plus.includes(x.add)), r.items && r.items.map(x => x.add).join()); }
+      check(label + ' turn pins: 32a + 52a swing the same way', a.base && a.shown, JSON.stringify(a));
+      check(label + ' turn pins: 32a + 42d swing the other way (not shown); 21a does not swing, so 42d and 52a both count', b.base && !b.shown && c.base && c.shown && d.base && d.shown, JSON.stringify([b, c, d])); }
     // 323d: lazy (rd.lk and the spellings only with a line criterion) and the remembered list (a change of a switch replaces only the filtered list)
     { const g = nets('square', 4, 1), rd = w.get('regRingEnsure')(g), spec = { shape: 'square', ordnung: 4, lage: 1 }, sel = [{ file: truthNet(w, g).main[3].file }];
       rd.lk = undefined; rd.addMemo = null;
@@ -185,8 +199,8 @@ function stateChecks(w, O, label, src) {
     check(label + ' criteria: several at once (AND), toggled off again', f.closed && f.edge && !O.organToggle(f, 'edge').edge && O.organFilterOn(f));
     f = O.organToggle(f, 'centreDense');
     check(label + ' criteria: Centre dense released by Centre open and back', f.centreDense && !f.centreOpen && (g => g.centreOpen && !g.centreDense)(O.organToggle(f, 'centreOpen')) && (g => g.centreDense && !g.centreOpen)(O.organToggle(O.organToggle(f, 'centreOpen'), 'centreDense')));
-    check(label + ' criteria: in order, two groups (result | added line), with their tooltips', O.ORGAN_CRITS.map(c => c.id).join() === 'closed,centreDense,centreOpen,edge,family,node,parallel' && O.ORGAN_CRITS.map(c => c.group).join() === 'result,result,result,line,line,line,line' && O.ORGAN_CRITS.map(c => c.name).join('|') === 'Closed: no loose ends|Centre dense: lines gather towards the centre|Centre open: the centre stays empty|Touches edge: the added line reaches the cell edge|Same family: the added line joins the same node numbers as a chosen orbit|Shares a node: the added line shares a node number with a chosen orbit|Parallel: the added line runs beside a chosen line, half or two thirds as long');
-    check(label + ' criteria: the new switches are in the filter, off, and several at once (AND)', ['family', 'node', 'parallel'].every(k => O.organFilter()[k] === false) && (g => g.family && g.node && g.closed)(O.organToggle(O.organToggle(O.organToggle(O.organFilter(), 'family'), 'node'), 'closed')) && O.organFilterOn(O.organToggle(O.organFilter(), 'node')) && !O.organFilterOn(O.organToggle(O.organToggle(O.organFilter(), 'node'), 'node')));
+    check(label + ' criteria: in order, two groups (result | added line), with their tooltips', O.ORGAN_CRITS.map(c => c.id).join() === 'closed,centreDense,centreOpen,edge,family,node,parallel,turn' && O.ORGAN_CRITS.map(c => c.group).join() === 'result,result,result,line,line,line,line,line' && O.ORGAN_CRITS.map(c => c.name).join('|') === 'Closed: no loose ends|Centre dense: lines gather towards the centre|Centre open: the centre stays empty|Touches edge: the added line reaches the cell edge|Same family: the added line joins the same node numbers as a chosen orbit|Shares a node: the added line shares a node number with a chosen orbit|Parallel: the added line runs beside a chosen line, half or two thirds as long|Same turn: the added line swings the same way as the chosen lines');
+    check(label + ' criteria: the new switches are in the filter, off, and several at once (AND)', ['family', 'node', 'parallel', 'turn'].every(k => O.organFilter()[k] === false) && (g => g.family && g.node && g.closed)(O.organToggle(O.organToggle(O.organToggle(O.organFilter(), 'family'), 'node'), 'closed')) && O.organFilterOn(O.organToggle(O.organFilter(), 'node')) && !O.organFilterOn(O.organToggle(O.organToggle(O.organFilter(), 'node'), 'node')));
     // Remove: the last one stays
     check(label + ' remove: the last orbit stays, the text', O.organRemoveCheck(['a'], 'a').blocked === 'The last orbit stays.' && O.ORGAN_MSG.lastStays === 'The last orbit stays.');
     const r = O.organRemoveCheck(['a', 'b', 'c'], 'b');
@@ -271,6 +285,11 @@ sabA('Parallel counts collinear lines too', 'if (a) for (let j = 0; j < a.length
 sabA('Parallel counts 1:1', 'const REG_ORGAN_RATIOS = [4, 2.25];', 'const REG_ORGAN_RATIOS = [4, 2.25, 1];');
 sabA('Parallel forgets 2:3', 'const REG_ORGAN_RATIOS = [4, 2.25];', 'const REG_ORGAN_RATIOS = [4];');
 sabA('Parallel takes the ratio one way only', 'const r = a > b ? a / b : b / a; return REG_ORGAN_RATIOS', 'const r = a / b; return REG_ORGAN_RATIOS');
+sabA('Same turn from the hand h of the name, not the cross product', 'c = I.x * O.y - I.y * O.x; s = Math.abs(c) < 1e-9 ? 0 : (c > 0 ? 1 : -1); }', 'c = I.x * O.y - I.y * O.x; s = rotationHandedness(shape, A, B, table._zahl.get(a), table._zahl.get(b)); }');
+sabA('Same turn over all lines, not the wedge (every orbit is mixed)', 'if (mainGroupSectorType(shape, (A.x + B.x) / 2, (A.y + B.y) / 2) !== 1) continue;', '');
+sabA('Same turn: a centre that does not swing (or an equal number) shows nothing', 'tests.push(tau ? o => wedge[o] === tau : o => wedge[o] !== 0);', 'tests.push(o => tau !== 0 && wedge[o] === tau);');
+sabA('Same turn: the opposite swing', 'tests.push(tau ? o => wedge[o] === tau : o => wedge[o] !== 0);', 'tests.push(tau ? o => wedge[o] === -tau : o => wedge[o] !== 0);');
+sabA('Same turn: the first block decides, not the majority', 'const tau = Math.sign(p - q);', 'const tau = p ? 1 : q ? -1 : 0;');
 sabO('the last orbit can be removed', 'orbits.length <= 1', 'orbits.length < 1');
 sabO('history of 31', 'slice(0, ORGAN_HISTORY_MAX)', 'slice(0, ORGAN_HISTORY_MAX + 1)');
 sabO('history repeats a revisit', 'st.history.filter(x => x.key !== k)', 'st.history');

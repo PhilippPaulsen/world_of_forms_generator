@@ -31,10 +31,11 @@ const ORGAN_CRITS = [
     { id: 'family', icon: 'critFamily', group: 'line', name: 'Same family: the added line joins the same node numbers as a chosen orbit' },
     { id: 'node', icon: 'critNode', group: 'line', name: 'Shares a node: the added line shares a node number with a chosen orbit' },
     { id: 'parallel', icon: 'critParallel', group: 'line', name: 'Parallel: the added line runs beside a chosen line, half or two thirds as long' },
+    { id: 'turn', icon: 'critTurn', group: 'line', name: 'Same turn: the added line swings the same way as the chosen lines' },
 ];
 
 // ---- the state machine (pure) ---------------------------------------------------------------------------------------------------------------------------------------
-function organFilter() { return { closed: false, edge: false, centreDense: false, centreOpen: false, family: false, node: false, parallel: false }; }
+function organFilter() { return { closed: false, edge: false, centreDense: false, centreOpen: false, family: false, node: false, parallel: false, turn: false }; }
 function organState() {
     return { open: false, spec: null, centre: null, orbits: [], filter: organFilter(), items: [], total: 0, totalAll: 0, pageCount: 1, pagesLoaded: 0, cursor: -1, status: 'idle', gen: 0, history: [], note: '', error: '' };
 }

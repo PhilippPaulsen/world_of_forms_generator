@@ -68,5 +68,7 @@ var UI_ICONS = {
     critNode: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="1.5"/><path d="M5 19 L11 10.2 M13 10.2 L19 19"/></svg>',
     // Parallel: two parallel diagonals, the short one half as long as the long one, side by side (a line beside a line; no frame, no node)
     critParallel: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 L10 6"/><path d="M8 20 L20 8"/></svg>',
+    // Same turn: four bent wings from one point that all bend the same way (a pinwheel); no frame, no arrow head (symRotation has one), the strokes are curves (Q), not the straight strokes of critCentreDense
+    critTurn: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 Q12 5 18 5"/><path d="M12 12 Q12 19 6 19"/><path d="M12 12 Q19 12 19 18"/><path d="M12 12 Q5 12 5 6"/></svg>',
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;
