@@ -231,6 +231,12 @@ shown beside it on `?calibration=1`. The historical identities, atlas values, le
 | 23 | 0.9291 / 0.2113 / 123.66 | 204/254/62 | #ccfe3e | #61fc71 | 9.5 |
 | 24 | 0.9538 / 0.1987 / 114.93 | 237/254/64 | #edfe40 | #aefd3c | 7.6 |
 
+## Equal lightness ("helligkeitsgleich", task 327)
+
+`LightnessMatch.mjs` is a pure step on a finished HarmonySelection (version 1): every member except the reference (the anchor) takes the Oklab L of the reference's *displayed* color (`displayOklab[0]`, before the 8-bit rounding), keeps its hue, and keeps its chroma unless that does not fit sRGB at the new L; then only the chroma is cut, radially (`mapToGamut`, no channel clipping, no 0.92 reserve - that reserve belongs to the 24 full-color anchors). The anchor stays byte-identical; w/s/v, labels, identities, classification and provenance are not touched, only `displayOklab`, `srgb`, `displayColor`, `displayColors` and `gamutMapped`. It is screen policy, not a historical measure, and not Ostwald's "Wertgleiche" (equal white and black content, harmony type V). It applies to the types 2, 3, 4 and V; B, W and S are lightness series and would collapse (e.g. W at register `lg`, yellow anchor: smallest distance between two members dE 12.5 -> 0.0).
+
+Chroma kept by the opposite color (two-chord), Ring K, register `pa`: yellow 1 **11 %**, red 7 80 %, ultramarine 13 62 %, sea green 19 23 %. At the middle registers `ie`, `lg`, `ni` every member keeps 100 % in 2, 3, 4 and V. A member counts as too pale when it keeps less than 30 % of a chroma of at least 0.04 (`PALE_KEPT_FRACTION`, `PALE_MIN_CHROMA`; reported in `report.pale`, the generator shows a toast). Over all 24 hues x 28 registers: 41 of 672 members of the two-chord fall under 30 % (6 %), 484 of 15 456 in V (3 %). Measurements: `Berichte-Truchet/327-messung/`; check: `tools/color/test-lightness-match.js` (independent Oklab calculation, 2688 selections, 7 sabotages).
+
 ## Manual QA — requested review questions
 
 These are local desktop/mobile browser observations plus the cited numeric checks,
