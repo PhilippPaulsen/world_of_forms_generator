@@ -171,7 +171,7 @@
     .organ-note, .organ-empty { margin: 0; min-height: calc(1em * var(--lh-caption)); font-size: var(--size-base); line-height: var(--lh-caption); font-weight: var(--weight-strong); }
     .organ-note { text-align: center; }
     .organ-empty { flex: none; height: 0; min-height: 0; margin: 0 0 -8px; overflow: visible; }   /* task 323d: the note "No form matches." takes NO height above the grid (the -8px takes back the gap of the column): it is drawn over the empty top of the grid, so the first tiles of Chosen, the drawing and Add start at the same height */
-    .organ-spacer { flex: none; }
+    .organ-spacer { margin: 0; flex: none; font-size: var(--size-secondary); line-height: var(--lh-caption); }
     .organ-narrow { margin: 0; flex: none; min-height: calc(1em * var(--lh-caption)); font-size: var(--size-secondary); line-height: var(--lh-caption); color: var(--color-secondary); }
     .organ [aria-disabled="true"] { opacity: 0.4; cursor: default; }
     .organ-skel { box-sizing: border-box; width: 100%; aspect-ratio: 1 / 1; border: 1px solid var(--color-hairline); border-radius: var(--radius); visibility: hidden; }
