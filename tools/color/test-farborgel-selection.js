@@ -53,7 +53,8 @@ async function main() {
         // directly here (not through anchorDisplayColor), against the real atlas field.
         const expected = historicalToDisplay(anchorField(anchor)).rgb;
         check('matches historicalToDisplay(anchorField(anchor)).rgb, computed independently', same(rgb, expected), `got ${JSON.stringify(rgb)}, expected ${JSON.stringify(expected)}`);
-        check('matches the known real value from the muted-appearance investigation (hue=1/"pa")', same(rgb, [226, 243, 75]), JSON.stringify(rgb));
+        // task 326 S2: pinned value of hue 1 / "pa" under ring K (yellow 107). Before (gamutAware, the muted-appearance investigation): [226, 243, 75].
+        check('matches the pinned value for hue=1/"pa" under ring K (was [226,243,75] under gamutAware)', same(rgb, [250, 243, 77]), JSON.stringify(rgb));
         // Cross-check against a REAL HarmonySelection built from the same field: an isotint (W) series'
         // active member IS the anchor field itself (per section 3 below), so its srgb must be identical -
         // proves anchorDisplayColor() uses the exact same calibration pipeline a real harmony member does,
