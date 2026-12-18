@@ -700,8 +700,10 @@ button:disabled { opacity:.35; cursor:default; }
 .anchor-comparison table { min-width:980px; }
 .k-compare { margin-top:32px; }
 .k-compare-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+.k-four { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .k-ring { width:100%; max-width:360px; display:block; }
 .k-triangles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:16px; }
+.k-triangles.k-four { grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; }
 .k-triangle { width:100%; }
 .k-num { font-size:var(--text-meta); fill:currentColor; }
 .k-triangle .k-num { font-size:40px; }

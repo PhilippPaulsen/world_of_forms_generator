@@ -4,7 +4,7 @@ import {fieldAt,atlas,letters} from '../state.mjs';
 import {fullColorAnchors,HUE_MAPPINGS} from '../FullColorCalibration.mjs';
 import {MAPPINGS,grayDiagnostic,historicalToDisplay} from '../DisplayCalibration.mjs';
 
-const K_COMPARE=['ostwaldKbalanced','ostwaldKbalanced105','gamutAware'];
+const K_COMPARE=['ostwaldKbalanced105','ostwaldKbalanced107','ostwaldKbalanced110','gamutAware'],K_TRIANGLES='ostwaldKbalanced107';
 const point=(angle,r)=>[160+Math.sin(angle)*r,160-Math.cos(angle)*r];
 /** Task 326 S1: circle and triangles in the three full-color calibrations, as the studio draws them (drafts only). */
 function ringChart(mapping,locale) {
@@ -19,23 +19,19 @@ function ringChart(mapping,locale) {
 }
 function ringComparison(locale) {
   const section=el('section',{class:'k-compare'},el('h2',{},t('kCompare',locale)),el('p',{},t('kCompareNote',locale)));
-  const columns=el('div',{class:'k-compare-columns'});
-  for(const mapping of K_COMPARE) {
-    const ring=ringChart(mapping,locale);
-    const triangles=el('div',{class:'k-triangles'});
-    for(const hue of [1,7,13,19]) {
-      const chart=svg('svg',{viewBox:'85 10 550 525',class:'k-triangle','aria-label':`${t(mapping,locale)} · ${hue}`});
-      for(const field of atlas[hue-1]) {
-        const pair=field.label.replace(/^\d+/,''),white=letters.indexOf(pair[0]),black=letters.indexOf(pair[1]);
-        const row=6-(white-black-1),cx=360+(black-row/2)*79,cy=65+row*70,rgb=historicalToDisplay(field,'endpoint',mapping).rgb;
-        chart.append(svg('circle',{cx,cy,r:30,fill:`rgb(${rgb.join(' ')})`}));
-      }
-      chart.append(svg('text',{x:110,y:40,class:'k-num'},String(hue)));
-      triangles.append(chart);
+  section.append(el('div',{class:'k-compare-columns k-four'},K_COMPARE.map(mapping=>el('div',{},el('h3',{},t(mapping,locale)),ringChart(mapping,locale)))));
+  const mapping=K_TRIANGLES,triangles=el('div',{class:'k-triangles k-four'});
+  for(const hue of [1,7,13,19]) {
+    const chart=svg('svg',{viewBox:'85 10 550 525',class:'k-triangle','aria-label':`${t(mapping,locale)} · ${hue}`});
+    for(const field of atlas[hue-1]) {
+      const pair=field.label.replace(/^\d+/,''),white=letters.indexOf(pair[0]),black=letters.indexOf(pair[1]);
+      const row=6-(white-black-1),cx=360+(black-row/2)*79,cy=65+row*70,rgb=historicalToDisplay(field,'endpoint',mapping).rgb;
+      chart.append(svg('circle',{cx,cy,r:30,fill:`rgb(${rgb.join(' ')})`}));
     }
-    columns.append(el('div',{},el('h3',{},t(mapping,locale)),ring,triangles));
+    chart.append(svg('text',{x:110,y:40,class:'k-num'},String(hue)));
+    triangles.append(chart);
   }
-  section.append(columns,el('div',{class:'k-compare-columns'},el('div',{},el('h3',{},t('ostwaldKbalanced110',locale)),ringChart('ostwaldKbalanced110',locale))));return section;
+  section.append(el('h3',{},t(mapping,locale)),triangles);return section;
 }
 
 /** Development-only side-by-side display diagnostic, with original field identities. */

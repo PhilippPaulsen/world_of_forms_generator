@@ -1,7 +1,7 @@
 import Engine, {ColorSpace} from '../../core/farborgel-engine.mjs'; // Group D Phase B4: see core/farborgel-engine.mjs's own docblock
 // Task 326 S1: 'ostwaldK' (exact opposites, linear hue steps between the anchors) and 'ostwaldKbalanced' (same anchors, steps
 // equalised by Oklab distance; a DRAFT for the calibration page only) are drafts next to the three older ones; the default stays.
-export const HUE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware','ostwaldK','ostwaldKbalanced','ostwaldKbalanced105','ostwaldKbalanced110']);
+export const HUE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware','ostwaldK','ostwaldKbalanced','ostwaldKbalanced105','ostwaldKbalanced107','ostwaldKbalanced110']);
 const BASE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware']);
 export const DEFAULT_HUE_MAPPING = 'gamutAware';
 export const GAMUT_EPSILON = 1e-9;
@@ -115,6 +115,7 @@ export function ostwaldKAngles({yellow=K_YELLOW_DEG,red=K_RED_DEG,steps='linear'
 const K_BALANCED_WARM=Object.freeze({
   98:Object.freeze([98,90.35,79.8,66.47,52.04,38.96,27,-1.29,-21.58,-38.12,-51.06,-68.2]),
   105:Object.freeze([105,99.13,89.88,76.19,58.84,41.84,27,-1.53,-21.87,-38.86,-52.67,-70.95]),
+  107:Object.freeze([107,101.82,93.3,79.91,61.73,43.08,27,-1.56,-21.91,-38.82,-52.73,-71.17]),
   110:Object.freeze([110,104.26,96.58,83.75,64.95,44.52,27,1.15,-18.51,-30.17,-45.42,-65.18])
 });
 function buildRingK(mapping,options) {
@@ -122,7 +123,7 @@ function buildRingK(mapping,options) {
   return hues.map((h,i)=>{const {L,C,lab}=fullColorK(h);
     return {...hueIdentity(i+1),mapping,lab,oklch:[L,C,h],rgb:ColorSpace.oklabToRgb(lab),inGamut:inGamut(lab),linearRgb:ColorSpace.oklabToLinear(lab),calibrated:false,source:'reference'};});
 }
-const KINDS={ostwaldK:{steps:'linear'},ostwaldKbalanced:{steps:'balanced',yellow:98},ostwaldKbalanced105:{steps:'balanced',yellow:105},ostwaldKbalanced110:{steps:'balanced',yellow:110}};
+const KINDS={ostwaldK:{steps:'linear'},ostwaldKbalanced:{steps:'balanced',yellow:98},ostwaldKbalanced105:{steps:'balanced',yellow:105},ostwaldKbalanced107:{steps:'balanced',yellow:107},ostwaldKbalanced110:{steps:'balanced',yellow:110}};
 /** Fresh records; historical index identity is independent of replaceable display anchors. */
 export function fullColorAnchors(mapping=DEFAULT_HUE_MAPPING) {
   if(!HUE_MAPPINGS.includes(mapping))throw new RangeError('Unknown hue calibration');
