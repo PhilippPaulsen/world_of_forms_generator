@@ -53,5 +53,14 @@ var UI_ICONS = {
     history: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="12" r="7"/><path d="M13 8 V12 L16 14"/><path d="M3 5 V9 H7"/></svg>',
     chevronLeft: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 L9 12 L15 18"/></svg>',
     chevronRight: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 L15 12 L9 18"/></svg>',
+    // task 323c: the four criteria of the Form organ. Square frames are paths (M4.5 4.5 H19.5 V19.5 H4.5 Z), as everywhere in this file: only path and circle, no fill, no stroke attribute
+    // Closed: a closed loop (a rhombus) with one node on it, no open end
+    critClosed: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 L19.5 12 L12 19.5 L4.5 12 Z"/><circle cx="19.5" cy="12" r="1.5"/></svg>',
+    // Touches edge: the frame and one line that ends on it
+    critEdge: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5 H19.5 V19.5 H4.5 Z"/><path d="M8 16 L19.5 8.5"/></svg>',
+    // Centre dense: the frame and many lines crossing in the middle
+    critCentreDense: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5 H19.5 V19.5 H4.5 Z"/><path d="M12 7.5 V16.5 M7.5 12 H16.5 M8.8 8.8 L15.2 15.2 M15.2 8.8 L8.8 15.2"/></svg>',
+    // Centre open: the frame and lines only in the corners, the middle stays empty
+    critCentreOpen: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5 H19.5 V19.5 H4.5 Z"/><path d="M4.5 9 L9 4.5 M19.5 9 L15 4.5 M4.5 15 L9 19.5 M19.5 15 L15 19.5"/></svg>',
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;

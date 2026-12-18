@@ -517,7 +517,8 @@ function regRingPlain(spec, group, file, sel) {
 }
 // one page of the list of ALL neighbours: from the lightest to the densest Messwert, a tie by the register order of the orbit that changed. Every neighbour is on exactly one page.
 // task 323b: with side = 'lighter' | 'denser' the list of that side only, the nearest first (the order of the ring), WITHOUT the neighbours the ring shows (the "Further lighter / denser" of the Formorgel)
-function regRingListPlain(spec, group, file, sel, page, side) {
+function regRingListPlain(spec, group, file, sel, page, side, opts) {
+    if (opts && opts.mode === 'add') return _regOrganPage(spec, group, file, sel, page, opts);   // task 323c
     const b = _regRingBegin(spec, group, file, sel);
     if (!b.ok) return b;
     let all;
@@ -532,6 +533,80 @@ function regRingListPlain(spec, group, file, sel, page, side) {
     return out;
 }
 
+
+// ---- task 323c: the Form organ as a tool to combine. The candidates of a centre = its "add" neighbours (one whole register orbit more, the same picture = one candidate), filtered by the criteria and in an
+// internal order, page by page: ringList with opts { mode: 'add', filter: { closed, edge, centreDense, centreOpen } }. Without opts nothing changes (323a / 323b).
+//   closed       openEnds of the RESULT (centre + the orbit) = 0
+//   edge         the ADDED line (the elementary orbits of the result that the centre does not have) has a piece that touches the edge of the cell or lies on it
+//   centreDense  qMid of the result > REG_ORGAN_DENSE;   centreOpen  qMid < REG_ORGAN_OPEN (the two exclude each other: both = no candidate)
+//   qMid = (length inside the inner cell, half as large and similar to the cell, / all length) / (1/4). Per elementary orbit once (rd.qm), a pattern sums them up. A line exactly on the border of the inner cell
+//   counts half (the mean of a slightly smaller and a slightly larger inner cell), a piece on the edge of the cell counts half in the total (REG_RING_HALF); an overlap counts once (elementary orbits are sets).
+//   internal order (never shown): closed first, then the added line touches the edge, then the Messwert ascending, a tie by the register order of the orbit that was added (REG_ORGAN_ORDER)
+const REG_ORGAN_PAGE = 48;     // candidates of one page
+const REG_ORGAN_DENSE = 1.2, REG_ORGAN_OPEN = 0.5;   // the thresholds of qMid (report 324, section 5)
+const REG_ORGAN_INNER = 0.5, REG_ORGAN_EPS = 1e-7;
+function _regOrganClip(A, B, poly) {   // the length of the segment AB inside a convex polygon (counter-clockwise), Cyrus-Beck
+    let t0 = 0, t1 = 1; const dx = B.x - A.x, dy = B.y - A.y;
+    for (let i = 0; i < poly.length; i++) {
+        const P0 = poly[i], P1 = poly[(i + 1) % poly.length], nx = -(P1.y - P0.y), ny = P1.x - P0.x;
+        const num = nx * (A.x - P0.x) + ny * (A.y - P0.y), den = nx * dx + ny * dy;
+        if (Math.abs(den) < 1e-15) { if (num < 0) return 0; continue; }
+        const t = -num / den; if (den > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+        if (t0 > t1) return 0;
+    }
+    return (t1 - t0) * Math.hypot(dx, dy);
+}
+// rd.qm = { inner, tot } per elementary orbit (Float64Array, by the index of the table): made once per net, when the first candidate list is asked for (never part of the build or of the decomposition)
+function _regOrganInner(grid, table, rd) {
+    if (rd.qm) return rd.qm;
+    const P = table._pts, ids = [...P.keys()], cell = _regRingCell(grid.shape, grid.ordnung), n = table.entries.length, inner = new Float64Array(n), tot = new Float64Array(n);
+    let cx = 0, cy = 0;
+    for (const c of cell.poly) { cx += c.x / cell.poly.length; cy += c.y / cell.poly.length; }
+    const scaled = f => cell.poly.map(c => ({ x: cx + (c.x - cx) * f, y: cy + (c.y - cy) * f })), lo = scaled(REG_ORGAN_INNER - REG_ORGAN_EPS), hi = scaled(REG_ORGAN_INNER + REG_ORGAN_EPS);
+    for (let e = 0; e < n; e++) {
+        const pr = rd.pieces[e];
+        if (!pr) continue;
+        for (let i = 0; i < pr.length; i += 2) {
+            const A = P.get(ids[pr[i]]), B = P.get(ids[pr[i + 1]]);
+            inner[e] += (_regOrganClip(A, B, lo) + _regOrganClip(A, B, hi)) / 2;
+            tot[e] += Math.hypot(A.x - B.x, A.y - B.y) * ((rd.g.mask[pr[i]] & rd.g.mask[pr[i + 1]]) ? 0.5 : 1);
+        }
+    }
+    rd.qm = { inner, tot };
+    return rd.qm;
+}
+function _regOrganQ(qm, image) { let a = 0, b = 0; for (const e of image) { a += qm.inner[e]; b += qm.tot[e]; } return b > 1e-12 ? (a / b) / 0.25 : 0; }
+function _regOrganTouch(rd, ids) { for (const id of ids) { const pr = rd.pieces[id]; for (let i = 0; i < pr.length; i++) if (rd.g.bnd[pr[i]]) return true; } return false; }
+// the sorted list of ALL candidates of a centre (one entry per picture), made once per centre: { key, T, centre, list: [{ h, closed, edge, q, v, r }] }
+function _regOrganMemo(grid, table, rd, T) {
+    const key = T.join(',');
+    if (rd.addMemo && rd.addMemo.key === key) return rd.addMemo;
+    const nb = _regRingNeighbours(rd, T), qm = _regOrganInner(grid, table, rd), list = [];
+    for (const h of nb.list) {
+        if (h.dir < 0) continue;
+        const st = _regRingStats(rd.g, _regRingFlat(rd, h.image));
+        list.push({ h, closed: st.openEnds === 0, edge: _regOrganTouch(rd, h.diff), q: _regOrganQ(qm, h.image), v: _regRingQ(h.value), r: rd.rank[h.rep] });
+    }
+    list.sort((a, b) => (b.closed - a.closed) || (b.edge - a.edge) || (a.v - b.v) || (a.r - b.r));   // REG_ORGAN_ORDER
+    rd.addMemo = { key, T, centre: _regRingPattern(grid, table, rd, T, nb.IS), list, filtered: null };
+    return rd.addMemo;
+}
+function _regOrganFilter(list, f) {
+    if (!f || !(f.closed || f.edge || f.centreDense || f.centreOpen)) return list;
+    return list.filter(x => (!f.closed || x.closed) && (!f.edge || x.edge) && (!f.centreDense || x.q > REG_ORGAN_DENSE) && (!f.centreOpen || x.q < REG_ORGAN_OPEN));
+}
+function _regOrganPage(spec, group, file, sel, page, opts) {
+    if (group !== 'main') return { ok: false, reason: 'group' };
+    const grid = regNetSpec(spec.shape, spec.ordnung, spec.lage), table = getLineKeyTable(grid), rd = regRingEnsure(grid);
+    _regCacheTouch(_regGridKey(grid));
+    const T = _regRingSel(grid, table, rd, file, sel);
+    if (!T) return { ok: false, reason: 'sel' };
+    const memo = _regOrganMemo(grid, table, rd, T), f = opts && opts.filter || null, fk = f ? [!!f.closed, !!f.edge, !!f.centreDense, !!f.centreOpen].join() : '';
+    if (!memo.filtered || memo.filtered.key !== fk) memo.filtered = { key: fk, list: _regOrganFilter(memo.list, f) };
+    const all = memo.filtered.list, count = Math.max(1, Math.ceil(all.length / REG_ORGAN_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
+    const items = all.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map(x => _regRingItem(grid, table, rd, T, x.h, memo.centre));
+    return { ok: true, key: _regGridKey(grid), group: 'main', mode: 'add', page: p, pageCount: count, pageSize: REG_ORGAN_PAGE, total: all.length, totalAll: memo.list.length, items, centre: memo.centre };
+}
 
 // =====================================================================================================================================================================
 // View (task 304, P6a part 1): the register view of gallery.html. Everything above this line is the data part (task 303) and stays as it is.

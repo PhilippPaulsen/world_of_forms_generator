@@ -41,11 +41,11 @@ function pageSvg(anchor) {
 }
 const STUDIO = { triangle: 'data-shape="triangle"', square: 'data-shape="square"', hex: 'data-shape="hex"', order: 'id="nav-node-stepper"', chevronUp: 'title="Ordnung höher"', chevronDown: 'title="Ordnung niedriger"',
     symRotation: 'id="btn-sym-rotation"', symMirror: 'id="btn-sym-mirror"', size: 'id="nav-size-stepper"', net: 'id="net-art-stepper"' };
-const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close', 'onePerPicture', 'play', 'dice', 'history', 'chevronLeft', 'chevronRight'];
+const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close', 'onePerPicture', 'play', 'dice', 'history', 'chevronLeft', 'chevronRight', 'critClosed', 'critEdge', 'critCentreDense', 'critCentreOpen'];
 
 T('names', () => {
     const want = Object.keys(STUDIO).concat(NEW), have = Object.keys(UI_ICONS);
-    check('UI_ICONS has exactly the 23 icons (ten of the studio, thirteen new; task 319f: close, task 320c: onePerPicture, task 323b: play, dice, history, chevronLeft, chevronRight), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
+    check('UI_ICONS has exactly the 27 icons (ten of the studio, seventeen new; task 319f: close, task 320c: onePerPicture, task 323b: play, dice, history, chevronLeft, chevronRight, task 323c: critClosed, critEdge, critCentreDense, critCentreOpen), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
     check('every icon is ONE <svg class="ico" ...> element with aria-hidden="true", no <title>, no id, no script', have.every(n => { const s = UI_ICONS[n]; return typeof s === 'string' && /^<svg class="ico( stepper-icon)?" /.test(s) && /<\/svg>$/.test(s) && (s.match(/<svg/g) || []).length === 1 && /aria-hidden="true"/.test(s) && !/<title|\sid=|<script/.test(s); }));
 });
 
@@ -60,6 +60,10 @@ T('new icons', () => {
     check('task 323b: play is the triangle M8 5 L19 12 L8 19 Z; chevronLeft M15 6 L9 12 L15 18 and chevronRight M9 6 L15 12 L9 18 are mirror images; the dice has three eyes (circles) and a rounded-square path; history has a circle and the clock hands',
         /d="M8 5 L19 12 L8 19 Z"/.test(UI_ICONS.play || '') && /d="M15 6 L9 12 L15 18"/.test(UI_ICONS.chevronLeft || '') && /d="M9 6 L15 12 L9 18"/.test(UI_ICONS.chevronRight || '')
         && (UI_ICONS.dice.match(/<circle/g) || []).length === 3 && /<path d="M7 4.5 H17 A2.5/.test(UI_ICONS.dice) && /<circle cx="13" cy="12" r="7"\/>/.test(UI_ICONS.history) && /M13 8 V12 L16 14/.test(UI_ICONS.history));
+    check('task 323c: the criteria icons: critClosed is a closed rhombus (ends in Z) with one node (one circle); critEdge, critCentreDense and critCentreOpen share the square frame, critEdge has a line ending ON the frame (x 19.5), critCentreDense has four strokes crossing in the middle (12,12), critCentreOpen has four corner strokes and nothing at 12,12',
+        /M12 4\.5 L19\.5 12 L12 19\.5 L4\.5 12 Z/.test(UI_ICONS.critClosed) && (UI_ICONS.critClosed.match(/<circle/g) || []).length === 1
+        && ['critEdge', 'critCentreDense', 'critCentreOpen'].every(n => /d="M4\.5 4\.5 H19\.5 V19\.5 H4\.5 Z"/.test(UI_ICONS[n])) && /M8 16 L19\.5 8\.5/.test(UI_ICONS.critEdge)
+        && /M12 7\.5 V16\.5 M7\.5 12 H16\.5/.test(UI_ICONS.critCentreDense) && /M4\.5 9 L9 4\.5/.test(UI_ICONS.critCentreOpen) && !/12 7\.5|7\.5 12/.test(UI_ICONS.critCentreOpen));
     check('mesh (task 319c) is the square with a cross of the net icon (M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20) as a plain .ico: no stepper-icon class', /d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/.test(UI_ICONS.mesh || '') && !/stepper-icon/.test(UI_ICONS.mesh || ''));
     for (const name of NEW) {
         const s = UI_ICONS[name] || '', head = (/^<svg[^>]*>/.exec(s) || [''])[0];
