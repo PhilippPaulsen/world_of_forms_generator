@@ -11,6 +11,7 @@
 //  8. the error state
 //  9. layout at 1100 x 800 and 1440 x 800: one row head, three columns that do not overlap, the grid scrolls while the centre and the blocks stay, tooltips on all icon buttons
 // 10. Open in Studio: a combination of 5+ orbits opens in the studio with the same orbits and picture (sigFingerprint), the canvas the same after a reload (MT-1: toDataURL)
+// 12. the criteria about the added line (323d): aria-pressed, filtered list, the tile is the spelling that is added, keys, the head keeps its height, one hairline
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
 const fs = require('fs'), path = require('path');
@@ -66,13 +67,13 @@ async function scenario(h, parts, big) {
         // ---- 2: open
         if (want(2)) {
             const g = await ev(`(() => { const d = document.getElementById('organ'), txt = d.innerText, cr = [...d.querySelectorAll('#organ-crit button')]; return { modal: d.matches(':modal'), title: document.getElementById('organ-title').textContent, role: document.getElementById('organ-crit').getAttribute('role'), grp: document.getElementById('organ-crit').getAttribute('aria-label'),
-                crit: cr.map(b => [b.title, b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), !!b.querySelector('svg'), b.textContent.trim()]), heads: [...d.querySelectorAll('.organ-h')].map(e => e.textContent), txt, studio: (() => { const a = document.getElementById('organ-studio'); return { href: a.getAttribute('href'), target: a.target, hidden: a.hidden, text: a.textContent }; })(),
+                sep: d.querySelectorAll('.organ-crit-sep[aria-hidden="true"]').length, crit: cr.map(b => [b.title, b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), !!b.querySelector('svg'), b.textContent.trim()]), heads: [...d.querySelectorAll('.organ-h')].map(e => e.textContent), txt, studio: (() => { const a = document.getElementById('organ-studio'); return { href: a.getAttribute('href'), target: a.target, hidden: a.hidden, text: a.textContent }; })(),
                 inertLive: document.querySelectorAll('[aria-live]').length, live: document.getElementById('reg-live').parentNode.id, skel: [...d.querySelectorAll('.organ-skel')].filter(e => getComputedStyle(e).visibility !== 'hidden').length, keys: JSON.stringify(Object.keys(localStorage).sort().map(k => localStorage.getItem(k))) }; })()`);
-            const tips = ['Closed: no loose ends', 'Touches edge: the added line reaches the cell edge', 'Centre dense: lines gather towards the centre', 'Centre open: the centre stays empty'];
-            R.p2 = g.modal && /^Form organ · Square · order 4 · position 1$/.test(g.title) && g.role === 'group' && g.grp === 'Criteria' && g.crit.length === 4 && g.crit.every((c, i) => c[0] === tips[i] && c[1] === tips[i] && c[2] === 'false' && c[3] && c[4] === '')
+            const tips = ['Closed: no loose ends', 'Centre dense: lines gather towards the centre', 'Centre open: the centre stays empty', 'Touches edge: the added line reaches the cell edge', 'Same family: the added line joins the same node numbers as a chosen orbit', 'Shares a node: the added line shares a node number with a chosen orbit'];
+            R.p2 = g.modal && /^Form organ · Square · order 4 · position 1$/.test(g.title) && g.role === 'group' && g.grp === 'Criteria' && g.crit.length === tips.length && g.sep === 1 && g.crit.every((c, i) => c[0] === tips[i] && c[1] === tips[i] && c[2] === 'false' && c[3] && c[4] === '')
                 && g.heads.join() === 'Chosen,Add' && o.status === 'ready' && o.blocks === 1 && o.cands === 32 && o.total === 32 && g.studio.target === '_blank' && !g.studio.hidden && /^index\.html\?v=2&shape=square&ordnung=4&lage=1&group=4\*&lines=/.test(g.studio.href) && g.studio.text === 'Open in Studio'
                 && !/\d\.\d\d|lighter|denser|line length|area|rank|further/i.test(g.txt.replace(/4q1\/4\* \S+/, '')) && g.live === 'organ' && g.inertLive === 1 && g.skel === 0 && g.keys === keys0;
-            check('(2) Play opens a modal dialog: four icon buttons in the group "Criteria" with their tooltips (title = aria-label, aria-pressed false, no text), only the headings "Chosen" and "Add", one block, 32 candidates, "Open in Studio" (a link in a new tab), no Messwert, rank or density word, #reg-live inside, nothing stored', R.p2, JSON.stringify([o, g]).slice(0, 700));
+            check('(2) Play opens a modal dialog: the icon buttons (two groups, a hairline between) in the group "Criteria" with their tooltips (title = aria-label, aria-pressed false, no text), only the headings "Chosen" and "Add", one block, 32 candidates, "Open in Studio" (a link in a new tab), no Messwert, rank or density word, #reg-live inside, nothing stored', R.p2, JSON.stringify([o, g]).slice(0, 700));
         }
         // ---- 3: add and remove
         if (want(3)) {
@@ -125,9 +126,9 @@ async function scenario(h, parts, big) {
             await h.click('#organ-crit-centreDense'); await ready();
             await ev(`organClose()`); await sleep(60); await play(f0);
             const re = await info(), keys = await ev(`JSON.stringify(Object.keys(localStorage).sort().map(k => localStorage.getItem(k)))`);
-            R.p4 = n0 === 32 && c1.pressed === 'true,false,false,false' && c1.total < n0 && c2.pressed === 'true,true,false,false' && c2.total <= c1.total && c3.pressed === 'true,true,true,false' && c4.pressed === 'true,true,false,true' && c5.pressed === 'true,true,true,false' && cls && ne.t === 'No form matches.' && ne.grid === 0 && c4.total === truth && truth === 0
-                && /No form matches/.test(diceNote.live + diceNote.note) && re.pressed === 'false,false,false,false' && re.total === 32 && !/crit|filter/i.test(keys);
-            check('(4) the criteria are AND (32 -> ' + c1.total + ' -> ' + c2.total + '); Centre dense and Centre open release each other (aria-pressed, .active); with Closed + Touches edge + Centre open nothing matches: "No form matches." in its note, an empty grid, said; the dice has nothing; closing resets all four, nothing stored', R.p4, JSON.stringify([c1.total, c2.total, c3.total, c4.pressed, ne, diceNote.note, re.pressed, keys]).slice(0, 500));
+            R.p4 = n0 === 32 && c1.pressed === 'true,false,false,false,false,false' && c1.total < n0 && c2.pressed === 'true,false,false,true,false,false' && c2.total <= c1.total && c3.pressed === 'true,true,false,true,false,false' && c4.pressed === 'true,false,true,true,false,false' && c5.pressed === 'true,true,false,true,false,false' && cls && ne.t === 'No form matches.' && ne.grid === 0 && c4.total === truth && truth === 0
+                && /No form matches/.test(diceNote.live + diceNote.note) && re.pressed === 'false,false,false,false,false,false' && re.total === 32 && !/crit|filter/i.test(keys);
+            check('(4) the criteria are AND (32 -> ' + c1.total + ' -> ' + c2.total + '); Centre dense and Centre open release each other (aria-pressed, .active); with Closed + Touches edge + Centre open nothing matches: "No form matches." in its note, an empty grid, said; the dice has nothing; closing resets all, nothing stored', R.p4, JSON.stringify([c1.total, c2.total, c3.total, c4.pressed, ne, diceNote.note, re.pressed, keys]).slice(0, 500));
         }
         // ---- 5: hover and focus
         if (want(5)) {
@@ -292,6 +293,38 @@ async function scenario(h, parts, big) {
             check('(11) 9*2: Play at a cold worker answers in ' + Math.round(cold) + ' ms (< 3000), 48 candidates of ' + o.totalAll, R.p11b, JSON.stringify([o.cands, o.totalAll]));
         }
     }
+
+    // ---- 12: the criteria about the added line (323d)
+    if (want(12)) {
+        await fresh(1280, 900);
+        const f = await firstFile(); await play(f);
+        const ids = await ev(`ORGAN_CRITS.filter(c => c.group === 'line' && c.id !== 'edge').map(c => c.id)`), n0 = (await info()).total, bad = [];
+        const headH = () => ev(`document.querySelector('.organ-head').getBoundingClientRect().height`);
+        const h0 = await headH();
+        for (const id of ids) {
+            await h.click('#organ-crit-' + id); await ready();
+            const a = await info(), want_ = await ev(`regRingListPlain(_organSt.spec, 'main', null, _organSt.orbits, 0, null, { mode: 'add', filter: { ${id}: true } }).total`);
+            const adds = await ev(`[...document.querySelectorAll('.organ-cand')].map(b => b.getAttribute('data-add'))`);
+            if (!(a.pressed.split(',')[await ev(`ORGAN_CRITS.findIndex(c => c.id === '${id}')`)] === 'true' && a.total === want_ && a.total < a.totalAll && a.totalAll === n0 && a.cands === Math.min(a.total, 48) && new Set(adds).size === adds.length && !a.orbits.some(t => adds.includes(t)))) bad.push(id + ' on ' + JSON.stringify([a.pressed, a.total, want_, a.totalAll]));
+            if (a.total > 0) {
+                const add = adds[0];
+                await h.click('#organ-grid li:nth-child(1) button'); await ready();
+                const b = await info(), href = await ev(`document.getElementById('organ-studio').getAttribute('href')`);
+                if (!(b.orbits.includes(add) && b.blocks === 2 && href.includes(add))) bad.push(id + ' add ' + add + ' ' + JSON.stringify(b.orbits));
+                await h.click('#organ-chosen li:nth-child(2) button'); await ready();
+            }
+            await h.click('#organ-crit-' + id); await ready();
+            const z = await info();
+            if (!(z.total === n0 && z.pressed.indexOf('true') < 0)) bad.push(id + ' off ' + z.total);
+        }
+        // the keyboard: focus, Space, Enter
+        const kbd = await (async () => { const id = ids[0]; await ev(`document.getElementById('organ-crit-' + ${JSON.stringify(id)}).focus()`); await h.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32, text: ' ' }); await h.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 }); await ready(); const a = await ev(`document.getElementById('organ-crit-' + ${JSON.stringify(id)}).getAttribute('aria-pressed')`); await h.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r' }); await h.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }); await ready(); return [a, await ev(`document.getElementById('organ-crit-' + ${JSON.stringify(id)}).getAttribute('aria-pressed')`)]; })();
+        for (const id of ids) { await h.click('#organ-crit-' + id); await ready(); }
+        const hAll = await headH(), allOn = await info();
+        const sep = await ev(`(() => { const s = [...document.querySelectorAll('.organ-crit-sep')]; return { n: s.length, hidden: s.every(e => e.getAttribute('aria-hidden') === 'true' && e.tabIndex < 0), between: s.every(e => e.previousElementSibling && e.nextElementSibling && e.previousElementSibling.tagName === 'BUTTON' && e.nextElementSibling.tagName === 'BUTTON'), btnAfter: [...document.querySelectorAll('#organ-crit > *')].map(e => e.tagName === 'SPAN' ? '|' : e.id.replace('organ-crit-', '')).join() }; })()`);
+        R.p12 = bad.length === 0 && kbd[0] === 'true' && kbd[1] === 'false' && Math.abs(h0 - hAll) < 0.5 && sep.n === 1 && sep.hidden && sep.between && /^closed,centreDense,centreOpen,\|,edge,/.test(sep.btnAfter) && allOn.pressed.split(',').slice(4).every(v => v === 'true');
+        check('(12) each criterion of the added line: aria-pressed, the list is the filtered list (never longer than all), the tiles are orbits that are not blocks, a click adds THAT orbit (the block, the studio link), off again = all; Space and Enter toggle; with all on the head keeps its height (' + h0 + ' / ' + hAll + '); one hidden hairline between the two groups', R.p12, JSON.stringify([bad, kbd, h0, hAll, sep, allOn.pressed, allOn.total]));
+    }
     return R;
 }
 
@@ -303,7 +336,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -336,6 +369,8 @@ async function scenario(h, parts, big) {
             ['the dialog is taller than the window', 'HTML', 'height: calc(100vh - 32px); max-height: calc(100vh - 32px);', 'height: 1400px; max-height: none;', [9]],
             ['the criteria wrap onto a second row', 'HTML', '.organ-gap { flex: 1 1 auto; }', '.organ-head { flex-wrap: wrap; } .organ-crit { flex: 0 0 100%; order: 5; } .organ-gap { flex: 1 1 auto; }', [9]],
             ['the studio link loses an orbit', 'ORG', "tokens: st.centre.orbits })", "tokens: st.centre.orbits.slice(0, 2) })", [10]],
+            ['a line criterion does not filter', 'REG', "if (!on.length) return { list, pick: null };", "return { list, pick: null };", [12]],
+            ['the hairline between the groups can be focused', 'ORG', "sep.setAttribute('aria-hidden', 'true');", "sep.tabIndex = 0;", [12]],
             ['more pages without a limit', 'ORG', "st.pagesLoaded < ORGAN_PAGES_MAX; }\nfunction organNarrow", "true; }\nfunction organNarrow", [11]],
         ];
         console.log('-- sabotage');

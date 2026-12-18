@@ -595,16 +595,71 @@ function _regOrganFilter(list, f) {
     if (!f || !(f.closed || f.edge || f.centreDense || f.centreOpen)) return list;
     return list.filter(x => (!f.closed || x.closed) && (!f.edge || x.edge) && (!f.centreDense || x.q > REG_ORGAN_DENSE) && (!f.centreOpen || x.q < REG_ORGAN_OPEN));
 }
+
+// ---- task 323d: criteria about the ADDED line (round 2). A candidate is one A = the elementary orbits it brings; the added line is one SPELLING of it (a register orbit that is not a building block and brings exactly A).
+//   family    a spelling has the same family (z1 AND z2, whole numbers of the line table) as a building block
+//   node      a spelling shares at least one node number (z1 or z2) with a building block
+// A criterion holds when ONE spelling holds it; with several line criteria on, the SAME spelling must hold all of them. That spelling is the added orbit of the tile (name, add, studio link).
+// All data is lazy: rd.lk (per table entry, once per net) and memo.sp (the spellings of a centre) are made only when a line criterion is on. The order of the list and the memo key do not change.
+const REG_ORGAN_LINE_KEYS = ['family', 'node'];
+const REG_ORGAN_FAM = 65536;   // z1 * REG_ORGAN_FAM + z2: node numbers are whole numbers far below this
+function _regOrganLK(table, rd) {
+    if (rd.lk) return rd.lk;
+    const n = table.entries.length, z1 = new Int32Array(n), z2 = new Int32Array(n);
+    for (let e = 0; e < n; e++) { z1[e] = table.entries[e].key.z1; z2[e] = table.entries[e].key.z2; }
+    rd.lk = { z1, z2 };
+    return rd.lk;
+}
+const _regOrganDk = h => h.dk || (h.dk = h.diff.map(x => x + ',').join(''));
+// memo.sp: the key of A -> the spellings (register orbits, in the register order)
+function _regOrganSpell(rd, memo) {
+    if (memo.sp) return memo.sp;
+    const E = rd.E, inT = new Set(memo.T), IS = new Set(_regRingUnion(memo.T.map(t => E[t]))), by = new Map();
+    for (let o = 0; o < E.length; o++) {
+        if (inT.has(o)) continue;
+        let k = '';
+        for (const x of E[o]) if (!IS.has(x)) k += x + ',';
+        if (!k) continue;
+        const l = by.get(k);
+        if (l) l.push(o); else by.set(k, [o]);
+    }
+    for (const l of by.values()) if (l.length > 1) l.sort((a, b) => rd.rank[a] - rd.rank[b]);
+    memo.sp = by;
+    return by;
+}
+// the tests of the pressed line criteria: functions of a spelling (a register orbit)
+function _regOrganLineTests(table, rd, T, on) {
+    const lk = _regOrganLK(table, rd), tests = [];
+    if (on.includes('family')) { const fam = new Set(T.map(t => lk.z1[t] * REG_ORGAN_FAM + lk.z2[t])); tests.push(o => fam.has(lk.z1[o] * REG_ORGAN_FAM + lk.z2[o])); }
+    if (on.includes('node')) { const num = new Set(); for (const t of T) { num.add(lk.z1[t]); num.add(lk.z2[t]); } tests.push(o => num.has(lk.z1[o]) || num.has(lk.z2[o])); }
+    return tests;
+}
+// -> { list, pick }: pick[i] = the spelling that holds every pressed line criterion for list[i] (null without a line criterion: the tile keeps the first spelling in the register order)
+function _regOrganLineFilter(table, rd, memo, list, f) {
+    const on = REG_ORGAN_LINE_KEYS.filter(k => f && f[k]);
+    if (!on.length) return { list, pick: null };
+    const tests = _regOrganLineTests(table, rd, memo.T, on), sp = _regOrganSpell(rd, memo), out = [], pick = [];
+    for (const x of list) {
+        const S = sp.get(_regOrganDk(x.h)) || [x.h.rep];
+        let hit = -1;
+        for (const o of S) { let ok = true; for (const t of tests) if (!t(o)) { ok = false; break; } if (ok) { hit = o; break; } }
+        if (hit >= 0) { out.push(x); pick.push(hit); }
+    }
+    return { list: out, pick };
+}
 function _regOrganPage(spec, group, file, sel, page, opts) {
     if (group !== 'main') return { ok: false, reason: 'group' };
     const grid = regNetSpec(spec.shape, spec.ordnung, spec.lage), table = getLineKeyTable(grid), rd = regRingEnsure(grid);
     _regCacheTouch(_regGridKey(grid));
     const T = _regRingSel(grid, table, rd, file, sel);
     if (!T) return { ok: false, reason: 'sel' };
-    const memo = _regOrganMemo(grid, table, rd, T), f = opts && opts.filter || null, fk = f ? [!!f.closed, !!f.edge, !!f.centreDense, !!f.centreOpen].join() : '';
-    if (!memo.filtered || memo.filtered.key !== fk) memo.filtered = { key: fk, list: _regOrganFilter(memo.list, f) };
-    const all = memo.filtered.list, count = Math.max(1, Math.ceil(all.length / REG_ORGAN_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
-    const items = all.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map(x => { const o = _regRingItem(grid, table, rd, T, x.h, memo.centre); o.add = table.entries[x.h.rep].token; o.qMid = x.q; return o; });   // add = the orbit that comes in (the name of the candidate)
+    const memo = _regOrganMemo(grid, table, rd, T), f = opts && opts.filter || null, fk = f ? [!!f.closed, !!f.edge, !!f.centreDense, !!f.centreOpen].concat(REG_ORGAN_LINE_KEYS.map(k => !!f[k])).join() : '';
+    if (!memo.filtered || memo.filtered.key !== fk) memo.filtered = Object.assign({ key: fk }, _regOrganLineFilter(table, rd, memo, _regOrganFilter(memo.list, f), f));
+    const all = memo.filtered.list, pick = memo.filtered.pick, count = Math.max(1, Math.ceil(all.length / REG_ORGAN_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
+    const items = all.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map((x, j) => {
+        const sp = pick ? pick[p * REG_ORGAN_PAGE + j] : -1, h = sp >= 0 && sp !== x.h.rep ? Object.assign({}, x.h, { rep: sp }) : x.h;   // the tile is the spelling that holds the criteria
+        const o = _regRingItem(grid, table, rd, T, h, memo.centre); o.add = table.entries[h.rep].token; o.qMid = x.q; return o;   // add = the orbit that comes in (the name of the candidate)
+    });
     return { ok: true, key: _regGridKey(grid), group: 'main', mode: 'add', page: p, pageCount: count, pageSize: REG_ORGAN_PAGE, total: all.length, totalAll: memo.list.length, items, centre: memo.centre };
 }
 

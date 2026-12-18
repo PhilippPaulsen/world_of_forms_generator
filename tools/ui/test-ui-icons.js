@@ -41,11 +41,11 @@ function pageSvg(anchor) {
 }
 const STUDIO = { triangle: 'data-shape="triangle"', square: 'data-shape="square"', hex: 'data-shape="hex"', order: 'id="nav-node-stepper"', chevronUp: 'title="Ordnung höher"', chevronDown: 'title="Ordnung niedriger"',
     symRotation: 'id="btn-sym-rotation"', symMirror: 'id="btn-sym-mirror"', size: 'id="nav-size-stepper"', net: 'id="net-art-stepper"' };
-const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close', 'onePerPicture', 'play', 'dice', 'history', 'chevronLeft', 'chevronRight', 'critClosed', 'critEdge', 'critCentreDense', 'critCentreOpen'];
+const NEW = ['search', 'mirrorEqual', 'length1', 'length2', 'length3', 'mesh', 'close', 'onePerPicture', 'play', 'dice', 'history', 'chevronLeft', 'chevronRight', 'critClosed', 'critEdge', 'critCentreDense', 'critCentreOpen', 'critFamily', 'critNode'];
 
 T('names', () => {
     const want = Object.keys(STUDIO).concat(NEW), have = Object.keys(UI_ICONS);
-    check('UI_ICONS has exactly the 27 icons (ten of the studio, seventeen new; task 319f: close, task 320c: onePerPicture, task 323b: play, dice, history, chevronLeft, chevronRight, task 323c: critClosed, critEdge, critCentreDense, critCentreOpen), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
+    check('UI_ICONS has exactly the 29 icons (ten of the studio, nineteen new; task 319f: close, task 320c: onePerPicture, task 323b: play, dice, history, chevronLeft, chevronRight, task 323c: critClosed, critEdge, critCentreDense, critCentreOpen, task 323d: critFamily, critNode), in no other names', want.length === have.length && want.every(n => have.includes(n)), have.join(','));
     check('every icon is ONE <svg class="ico" ...> element with aria-hidden="true", no <title>, no id, no script', have.every(n => { const s = UI_ICONS[n]; return typeof s === 'string' && /^<svg class="ico( stepper-icon)?" /.test(s) && /<\/svg>$/.test(s) && (s.match(/<svg/g) || []).length === 1 && /aria-hidden="true"/.test(s) && !/<title|\sid=|<script/.test(s); }));
 });
 
@@ -64,6 +64,9 @@ T('new icons', () => {
         /M12 4\.5 L19\.5 12 L12 19\.5 L4\.5 12 Z/.test(UI_ICONS.critClosed) && (UI_ICONS.critClosed.match(/<circle/g) || []).length === 1
         && ['critEdge', 'critCentreDense', 'critCentreOpen'].every(n => /d="M4\.5 4\.5 H19\.5 V19\.5 H4\.5 Z"/.test(UI_ICONS[n])) && /M8 16 L19\.5 8\.5/.test(UI_ICONS.critEdge)
         && /M12 7\.5 V16\.5 M7\.5 12 H16\.5/.test(UI_ICONS.critCentreDense) && /M4\.5 9 L9 4\.5/.test(UI_ICONS.critCentreOpen) && !/12 7\.5|7\.5 12/.test(UI_ICONS.critCentreOpen));
+    check('task 323d: the line criteria carry NO frame (the frame marks the cell criteria); critFamily is two nodes (circles) joined by a straight line and a bent one (Q), critNode is one node (circle) and two lines meeting under it',
+        ['critFamily', 'critNode'].every(n => !/4\.5 4\.5 H19\.5/.test(UI_ICONS[n])) && (UI_ICONS.critFamily.match(/<circle/g) || []).length === 2 && /M7\.5 14 H16\.5/.test(UI_ICONS.critFamily) && /Q12 4 17 12\.5/.test(UI_ICONS.critFamily)
+        && (UI_ICONS.critNode.match(/<circle/g) || []).length === 1 && /M5 19 L11 10\.2 M13 10\.2 L19 19/.test(UI_ICONS.critNode));
     check('mesh (task 319c) is the square with a cross of the net icon (M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20) as a plain .ico: no stepper-icon class', /d="M4 4 H20 V20 H4 Z M4 12 H20 M12 4 V20"/.test(UI_ICONS.mesh || '') && !/stepper-icon/.test(UI_ICONS.mesh || ''));
     for (const name of NEW) {
         const s = UI_ICONS[name] || '', head = (/^<svg[^>]*>/.exec(s) || [''])[0];

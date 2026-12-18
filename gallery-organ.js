@@ -22,16 +22,18 @@ const ORGAN_MSG = {
     noWorker: 'Large nets need a browser with web workers.',
     tooMany: 'At most ' + ORGAN_STUDIO_MAX + ' orbits.',
 };
-// the criteria, in the order of the head. Texts as the tooltips of the buttons (title + aria-label).
+// the criteria, in the order of the head, two groups (the result | the added line, a hairline between). Texts as the tooltips of the buttons (title + aria-label).
 const ORGAN_CRITS = [
-    { id: 'closed', icon: 'critClosed', name: 'Closed: no loose ends' },
-    { id: 'edge', icon: 'critEdge', name: 'Touches edge: the added line reaches the cell edge' },
-    { id: 'centreDense', icon: 'critCentreDense', name: 'Centre dense: lines gather towards the centre' },
-    { id: 'centreOpen', icon: 'critCentreOpen', name: 'Centre open: the centre stays empty' },
+    { id: 'closed', icon: 'critClosed', group: 'result', name: 'Closed: no loose ends' },
+    { id: 'centreDense', icon: 'critCentreDense', group: 'result', name: 'Centre dense: lines gather towards the centre' },
+    { id: 'centreOpen', icon: 'critCentreOpen', group: 'result', name: 'Centre open: the centre stays empty' },
+    { id: 'edge', icon: 'critEdge', group: 'line', name: 'Touches edge: the added line reaches the cell edge' },
+    { id: 'family', icon: 'critFamily', group: 'line', name: 'Same family: the added line joins the same node numbers as a chosen orbit' },
+    { id: 'node', icon: 'critNode', group: 'line', name: 'Shares a node: the added line shares a node number with a chosen orbit' },
 ];
 
 // ---- the state machine (pure) ---------------------------------------------------------------------------------------------------------------------------------------
-function organFilter() { return { closed: false, edge: false, centreDense: false, centreOpen: false }; }
+function organFilter() { return { closed: false, edge: false, centreDense: false, centreOpen: false, family: false, node: false }; }
 function organState() {
     return { open: false, spec: null, centre: null, orbits: [], filter: organFilter(), items: [], total: 0, totalAll: 0, pageCount: 1, pagesLoaded: 0, cursor: -1, status: 'idle', gen: 0, history: [], note: '', error: '' };
 }
@@ -44,7 +46,7 @@ function organToggle(f, id) {
     if (g[id] && id === 'centreOpen') g.centreDense = false;
     return g;
 }
-function organFilterOn(f) { return !!f && (f.closed || f.edge || f.centreDense || f.centreOpen); }
+function organFilterOn(f) { return !!f && Object.keys(organFilter()).some(k => f[k]); }
 // the identity of a combination in the history: its picture (the decomposed name), else its orbits
 function organKey(p) { return p ? (p.name || (p.orbits || []).join('+')) : ''; }
 // the history: the last ORGAN_HISTORY_MAX combinations visited, the newest first, one entry per picture (a revisit moves it to the top). The session only, never stored
@@ -99,7 +101,8 @@ function _organBuild() {
     const head = mk('div', 'organ-head');
     const h = mk('h2', 'organ-title', 'organ-title'); h.tabIndex = -1;
     const crit = mk('div', 'organ-crit', 'organ-crit'); crit.setAttribute('role', 'group'); crit.setAttribute('aria-label', 'Criteria');
-    for (const c of ORGAN_CRITS) { const b = _organButton('icon-btn', c.icon, c.name, 'organ-crit-' + c.id); b.setAttribute('data-crit', c.id); b.setAttribute('aria-pressed', 'false'); crit.appendChild(b); }
+    let lastGroup = null;
+    for (const c of ORGAN_CRITS) { if (lastGroup && c.group !== lastGroup) { const sep = mk('span', 'organ-crit-sep'); sep.setAttribute('aria-hidden', 'true'); crit.appendChild(sep); } lastGroup = c.group; const b = _organButton('icon-btn', c.icon, c.name, 'organ-crit-' + c.id); b.setAttribute('data-crit', c.id); b.setAttribute('aria-pressed', 'false'); crit.appendChild(b); }
     const tools = mk('div', 'organ-tools');
     tools.appendChild(_organButton('icon-btn', 'dice', 'Dice: add a random candidate', 'organ-dice'));
     const hb = _organButton('icon-btn', 'history', 'History', 'organ-hist'); hb.setAttribute('aria-expanded', 'false'); hb.setAttribute('aria-controls', 'organ-hist-list'); hb.setAttribute('aria-haspopup', 'true');

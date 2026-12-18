@@ -133,10 +133,11 @@
     .organ[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
     .organ::backdrop { background: transparent; backdrop-filter: brightness(0.55); }
     .reg-play { display: inline-flex; align-items: center; gap: 6px; }   /* task 323b: the icon beside the word, the bar keeps its row */
-    .organ-head { display: flex; align-items: center; gap: var(--gap); padding: 6px 10px 6px 16px; background: var(--color-bg); border-bottom: 1px solid var(--color-hairline); }
+    .organ-head { box-sizing: border-box; min-height: 53px; display: flex; align-items: center; gap: var(--gap); padding: 6px 10px 6px 16px; background: var(--color-bg); border-bottom: 1px solid var(--color-hairline); }
     .organ-title { flex: 0 0 auto; margin: 0; font-size: var(--size-base); font-weight: var(--weight-strong); line-height: var(--lh-caption); white-space: nowrap; }
     .organ-title:focus { outline: none; }
     .organ-crit { display: flex; align-items: center; gap: var(--gap); flex: 0 0 auto; margin-left: 12px; }
+    .organ-crit-sep { flex: none; align-self: stretch; width: 1px; margin: 4px 0; background: var(--color-hairline); }   /* task 323d: the hairline between the criteria of the result and those of the added line */
     .organ-gap { flex: 1 1 auto; }
     .organ-tools { position: relative; display: flex; align-items: center; gap: var(--gap); flex: none; }
     .organ-body { display: grid; grid-template-columns: var(--organ-tile) clamp(300px, 32vw, 440px) minmax(0, 1fr); column-gap: 32px; padding: 12px 16px 16px; min-height: 0; }

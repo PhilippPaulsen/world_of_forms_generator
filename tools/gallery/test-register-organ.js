@@ -83,6 +83,7 @@ function truthNet(w, grid) {
     TR.set(k, t);
     return t;
 }
+const LFILTERS = [{ family: true }, { node: true }, { family: true, node: true }, { closed: true, family: true }, { edge: true, node: true }, { closed: true, edge: true, family: true, node: true }, { centreDense: true, node: true }, { centreOpen: true, family: true }];
 const FILTERS = [{}, { closed: true }, { edge: true }, { centreDense: true }, { centreOpen: true }, { closed: true, edge: true }, { closed: true, centreDense: true }, { edge: true, centreOpen: true }, { closed: true, edge: true, centreDense: true }, { centreDense: true, centreOpen: true }];
 function addChecks(w, label) {
     const list = w.get('regRingListPlain'), nets = w.get('regNetSpec'), fk = w.get('sigFormFromKeys'), seg = w.get('sigElementarySegments'), gc = w.get('gridCodeFor');
@@ -98,7 +99,8 @@ function addChecks(w, label) {
             const items = base.items, own = picHash(T), set = new Set(T);
             // truth: the pictures "centre + one orbit" other than the picture of the centre
             const want = new Map();
-            for (let o = 0; o < N; o++) if (!set.has(o)) { const h = picHash(T.concat([o])); if (h !== own && !want.has(h)) want.set(h, T.concat([o])); }
+            const groups = new Map();   // 323d: the picture -> its spellings (the orbits that bring exactly this picture)
+            for (let o = 0; o < N; o++) if (!set.has(o)) { const h = picHash(T.concat([o])); if (h !== own && !want.has(h)) want.set(h, T.concat([o])); if (h !== own) { if (!groups.has(h)) groups.set(h, []); groups.get(h).push(o); } }
             const got = new Map(items.map(x => [picHash(x.orbits.map(tk => t.main.findIndex(e => tok(e && t.main.indexOf(e)) === tk))), x]));
             check(nn + ' count = pictures centre + one orbit', items.length === want.size && base.first.totalAll === want.size && base.first.total === want.size, items.length + ' vs ' + want.size);
             check(nn + ' every picture once, none the picture of the centre', got.size === items.length && !got.has(own) && [...want.keys()].every(h => got.has(h)));
@@ -122,6 +124,25 @@ function addChecks(w, label) {
                 check(nn + ' filter ' + JSON.stringify(f) + ' = AND of the criteria, the order kept', same, r.items ? r.items.length + ' vs ' + keep.length : JSON.stringify(r.a));
                 if (r.first) check(nn + ' filter ' + JSON.stringify(f) + ' totals', r.first.total === keep.length && r.first.totalAll === items.length);
             }
+            // 323d: the criteria about the added line, against an independent calculation (the spellings of a picture from the picture hash, the numbers from the tokens)
+            if (N <= 60 || T.length === 1) {
+                const zOf = i => { const k = w.get('parseLineKey')(tok(i)); return [k.z1, k.z2]; }, famT = new Set(T.map(i => zOf(i).join())), numT = new Set(T.flatMap(zOf));
+                for (const f of LFILTERS) {
+                    const r = allPages(spec, sel, f), keep = [];
+                    for (const x of items) {
+                        const ids = cb(x), u = t.union(ids), q = t.q(u);
+                        if (!((!f.closed || x.openEnds === 0) && (!f.edge || t.touches(u, cu)) && (!f.centreDense || q > 1.2) && (!f.centreOpen || q < 0.5))) continue;
+                        const S = groups.get(picHash(ids)).slice().sort((a, b) => t.rank.get(tok(a)) - t.rank.get(tok(b)));
+                        const hit = S.find(o => (!f.family || famT.has(zOf(o).join())) && (!f.node || zOf(o).some(v => numT.has(v))));
+                        if (hit !== undefined) keep.push({ x, add: tok(hit), anyLine: f.family || f.node });
+                    }
+                    const same = r.items && r.items.length === keep.length && r.items.every((y, i) => y.name === keep[i].x.name && y.value === keep[i].x.value && (keep[i].anyLine ? y.add === keep[i].add : y.add === keep[i].x.add) && [...sel, y.add].every(tk => y.orbits.includes(tk)) && y.orbits.length === sel.length + 1);
+                    check(nn + ' line filter ' + JSON.stringify(f) + ' = the criteria on the added line (one spelling holds them all), the tile is that spelling, the order kept', same, r.items ? r.items.length + ' vs ' + keep.length : JSON.stringify(r.a));
+                    if (r.first) check(nn + ' line filter ' + JSON.stringify(f) + ' totals', r.first.total === keep.length && r.first.totalAll === items.length);
+                }
+                const fam = allPages(spec, sel, { family: true }), node = allPages(spec, sel, { node: true });
+                check(nn + ' Same family is a part of Shares a node', fam.items && node.items && fam.items.every(y => node.items.some(z => z.name === y.name)));
+            }
         }
     }
     // a net with more than one page of candidates: 4d2 (94 entries): the pages join without a gap or a repeat
@@ -131,6 +152,17 @@ function addChecks(w, label) {
     // without opts nothing changed: the old call still answers (side lists / pages of 323a)
     const old = list({ shape: 'square', ordnung: 4, lage: 1 }, 'main', null, [{ file: truthNet(w, nets('square', 4, 1)).main[0].file }], 0);
     check(label + ' without opts: the old list (all neighbours, 24 a page)', old.ok && old.pageSize === 24 && !old.mode);
+    // 323d: lazy (rd.lk and the spellings only with a line criterion) and the remembered list (a change of a switch replaces only the filtered list)
+    { const g = nets('square', 4, 1), rd = w.get('regRingEnsure')(g), spec = { shape: 'square', ordnung: 4, lage: 1 }, sel = [{ file: truthNet(w, g).main[3].file }];
+      rd.lk = undefined; rd.addMemo = null;
+      list(spec, 'main', null, sel, 0, null, { mode: 'add', filter: { closed: true, centreDense: true } });
+      check(label + ' lazy: no line criterion, no rd.lk and no spellings', rd.lk === undefined && rd.addMemo && rd.addMemo.sp === undefined);
+      const a = list(spec, 'main', null, sel, 0, null, { mode: 'add', filter: { family: true } }), memo = rd.addMemo, listRef = memo.list;
+      check(label + ' lazy: the first line criterion makes rd.lk and the spellings', !!rd.lk && !!memo.sp);
+      const b = list(spec, 'main', null, sel, 0, null, { mode: 'add', filter: {} }), c = list(spec, 'main', null, sel, 0, null, { mode: 'add', filter: { family: true } });
+      check(label + ' remembered list: a change of a switch keeps the sorted list and replaces the filtered one (the key has the line switches)', rd.addMemo === memo && memo.list === listRef && b.total === b.totalAll && JSON.stringify(c.items.map(x => x.add)) === JSON.stringify(a.items.map(x => x.add)) && a.total <= a.totalAll && list(spec, 'main', null, sel, 0, null, { mode: 'add', filter: { node: true } }).total !== undefined);
+      const nf = list(spec, 'main', null, sel, 0, null, { mode: 'add' });
+      check(label + ' no criteria: the list of 323c (no filter object, every candidate, the first spelling)', nf.total === nf.totalAll && nf.items.every((x, i) => x.add === b.items[i].add)); }
     check(label + ' rotation group: no candidates', list({ shape: 'square', ordnung: 4, lage: 1 }, 'rotation', null, null, 0, null, { mode: 'add' }).ok === false);
 }
 
@@ -143,7 +175,8 @@ function stateChecks(w, O, label, src) {
     check(label + ' criteria: several at once (AND), toggled off again', f.closed && f.edge && !O.organToggle(f, 'edge').edge && O.organFilterOn(f));
     f = O.organToggle(f, 'centreDense');
     check(label + ' criteria: Centre dense released by Centre open and back', f.centreDense && !f.centreOpen && (g => g.centreOpen && !g.centreDense)(O.organToggle(f, 'centreOpen')) && (g => g.centreDense && !g.centreOpen)(O.organToggle(O.organToggle(f, 'centreOpen'), 'centreDense')));
-    check(label + ' criteria: the four, in order, with their tooltips', O.ORGAN_CRITS.map(c => c.id).join() === 'closed,edge,centreDense,centreOpen' && O.ORGAN_CRITS.map(c => c.name).join('|') === 'Closed: no loose ends|Touches edge: the added line reaches the cell edge|Centre dense: lines gather towards the centre|Centre open: the centre stays empty');
+    check(label + ' criteria: in order, two groups (result | added line), with their tooltips', O.ORGAN_CRITS.map(c => c.id).join() === 'closed,centreDense,centreOpen,edge,family,node' && O.ORGAN_CRITS.map(c => c.group).join() === 'result,result,result,line,line,line' && O.ORGAN_CRITS.map(c => c.name).join('|') === 'Closed: no loose ends|Centre dense: lines gather towards the centre|Centre open: the centre stays empty|Touches edge: the added line reaches the cell edge|Same family: the added line joins the same node numbers as a chosen orbit|Shares a node: the added line shares a node number with a chosen orbit');
+    check(label + ' criteria: the new switches are in the filter, off, and several at once (AND)', ['family', 'node'].every(k => O.organFilter()[k] === false) && (g => g.family && g.node && g.closed)(O.organToggle(O.organToggle(O.organToggle(O.organFilter(), 'family'), 'node'), 'closed')) && O.organFilterOn(O.organToggle(O.organFilter(), 'node')) && !O.organFilterOn(O.organToggle(O.organToggle(O.organFilter(), 'node'), 'node')));
     // Remove: the last one stays
     check(label + ' remove: the last orbit stays, the text', O.organRemoveCheck(['a'], 'a').blocked === 'The last orbit stays.' && O.ORGAN_MSG.lastStays === 'The last orbit stays.');
     const r = O.organRemoveCheck(['a', 'b', 'c'], 'b');
@@ -216,6 +249,14 @@ sabA('the order: a tie reversed', '(a.v - b.v) || (a.r - b.r)', '(a.v - b.v) || 
 sabA('the lighter neighbours leak into the candidates', 'if (h.dir < 0) continue;\n        const st =', 'const st =');
 sabA('a page drops its last candidate', '.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map(x =>', '.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE - 1).map(x =>');
 sabotage('the studio link loses an orbit', () => studioChecks(world(rep(REG_SRC, 'return catalogLinkV2({ grid: form.grid, lines: form.tokens });', 'return catalogLinkV2({ grid: form.grid, lines: form.tokens.slice(0, 4) });')), 'sab'));
+sabA('Same family over one number only', 'tests.push(o => fam.has(lk.z1[o] * REG_ORGAN_FAM + lk.z2[o]));', 'tests.push(o => T.some(t => lk.z1[t] === lk.z1[o]));');
+sabA('Same family by the text of the token (12.3 = 1|23)', 'fam.has(lk.z1[o] * REG_ORGAN_FAM + lk.z2[o])', "fam.has(lk.z1[o] * 10 + lk.z2[o])");
+sabA('Shares a node through both numbers instead of at least one', 'num.has(lk.z1[o]) || num.has(lk.z2[o])', 'num.has(lk.z1[o]) && num.has(lk.z2[o])');
+sabA('the tile keeps the first spelling instead of the one that holds the criteria', 'h = sp >= 0 && sp !== x.h.rep ? Object.assign({}, x.h, { rep: sp }) : x.h;', 'h = x.h;');
+sabA('every line criterion picks its own spelling', 'for (const o of S) { let ok = true; for (const t of tests) if (!t(o)) { ok = false; break; } if (ok) { hit = o; break; } }', 'if (tests.every(t => S.some(o => t(o)))) hit = S[0];');
+sabA('the key of the remembered list lacks the line switches', '.concat(REG_ORGAN_LINE_KEYS.map(k => !!f[k]))', '.concat([])');
+sabA('the line data is made eagerly (not lazy)', 'const memo = _regOrganMemo(grid, table, rd, T), f = opts', 'const memo = (_regOrganLK(table, rd), _regOrganMemo(grid, table, rd, T)), f = opts');
+sabO('Same family does not combine with the others (a click releases them)', "if (g[id] && id === 'centreDense') g.centreOpen = false;", "if (g[id] && id === 'family') g.closed = false;");
 sabO('the last orbit can be removed', 'orbits.length <= 1', 'orbits.length < 1');
 sabO('history of 31', 'slice(0, ORGAN_HISTORY_MAX)', 'slice(0, ORGAN_HISTORY_MAX + 1)');
 sabO('history repeats a revisit', 'st.history.filter(x => x.key !== k)', 'st.history');
