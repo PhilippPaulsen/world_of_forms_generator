@@ -1,7 +1,7 @@
 import Engine, {ColorSpace} from '../../core/farborgel-engine.mjs'; // Group D Phase B4: see core/farborgel-engine.mjs's own docblock
 // Task 326 S1: 'ostwaldK' (exact opposites, linear hue steps between the anchors) and 'ostwaldKbalanced' (same anchors, steps
 // equalised by Oklab distance; a DRAFT for the calibration page only) are drafts next to the three older ones; the default stays.
-export const HUE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware','ostwaldK','ostwaldKbalanced']);
+export const HUE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware','ostwaldK','ostwaldKbalanced','ostwaldKbalanced105','ostwaldKbalanced110']);
 const BASE_MAPPINGS = Object.freeze(['current','fixedHigh','gamutAware']);
 export const DEFAULT_HUE_MAPPING = 'gamutAware';
 export const GAMUT_EPSILON = 1e-9;
@@ -106,18 +106,23 @@ export function ostwaldKAngles({yellow=K_YELLOW_DEG,red=K_RED_DEG,steps='linear'
   const h13=oppositeHueK(yellow);let end=h13;while(end>red)end-=360;while(end<red-360)end+=360;
   const H=[];
   if(steps==='linear'){for(let i=1;i<=13;i++)H[i]=i<=7?yellow+(red-yellow)*(i-1)/6:red+(end-red)*(i-7)/6;}
-  else if(steps==='balanced'){for(let i=1;i<=12;i++)H[i]=K_BALANCED_WARM[i-1];H[1]=yellow;H[7]=red;H[13]=end;
+  else if(steps==='balanced'){const warm=K_BALANCED_WARM[yellow];if(!warm||red!==K_RED_DEG)throw new RangeError('No stored balanced steps for this anchor pair');for(let i=1;i<=12;i++)H[i]=warm[i-1];H[1]=yellow;H[7]=red;H[13]=end;
   } else throw new RangeError('Unknown ring-K step rule');
   for(let i=1;i<=12;i++)H[i+12]=oppositeHueK(H[i]);
   return H.slice(1).map(norm360);
 }
-const K_BALANCED_WARM=Object.freeze([98,90.35,79.8,66.47,52.04,38.96,27,-1.29,-21.58,-38.12,-51.06,-68.2]);
+// Hues 1..12 (degrees, unwrapped) per yellow anchor; red (7) = 27. Found by 326-messung/opt.mjs <worktree> <yellow>.
+const K_BALANCED_WARM=Object.freeze({
+  98:Object.freeze([98,90.35,79.8,66.47,52.04,38.96,27,-1.29,-21.58,-38.12,-51.06,-68.2]),
+  105:Object.freeze([105,99.13,89.88,76.19,58.84,41.84,27,-1.53,-21.87,-38.86,-52.67,-70.95]),
+  110:Object.freeze([110,104.26,96.58,83.75,64.95,44.52,27,1.15,-18.51,-30.17,-45.42,-65.18])
+});
 function buildRingK(mapping,options) {
   const hues=ostwaldKAngles(options);
   return hues.map((h,i)=>{const {L,C,lab}=fullColorK(h);
     return {...hueIdentity(i+1),mapping,lab,oklch:[L,C,h],rgb:ColorSpace.oklabToRgb(lab),inGamut:inGamut(lab),linearRgb:ColorSpace.oklabToLinear(lab),calibrated:false,source:'reference'};});
 }
-const KINDS={ostwaldK:{steps:'linear'},ostwaldKbalanced:{steps:'balanced'}};
+const KINDS={ostwaldK:{steps:'linear'},ostwaldKbalanced:{steps:'balanced',yellow:98},ostwaldKbalanced105:{steps:'balanced',yellow:105},ostwaldKbalanced110:{steps:'balanced',yellow:110}};
 /** Fresh records; historical index identity is independent of replaceable display anchors. */
 export function fullColorAnchors(mapping=DEFAULT_HUE_MAPPING) {
   if(!HUE_MAPPINGS.includes(mapping))throw new RangeError('Unknown hue calibration');

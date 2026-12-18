@@ -4,20 +4,24 @@ import {fieldAt,atlas,letters} from '../state.mjs';
 import {fullColorAnchors,HUE_MAPPINGS} from '../FullColorCalibration.mjs';
 import {MAPPINGS,grayDiagnostic,historicalToDisplay} from '../DisplayCalibration.mjs';
 
-const K_COMPARE=['gamutAware','ostwaldK','ostwaldKbalanced'];
+const K_COMPARE=['ostwaldKbalanced','ostwaldKbalanced105','gamutAware'];
 const point=(angle,r)=>[160+Math.sin(angle)*r,160-Math.cos(angle)*r];
 /** Task 326 S1: circle and triangles in the three full-color calibrations, as the studio draws them (drafts only). */
+function ringChart(mapping,locale) {
+  const anchors=fullColorAnchors(mapping);
+  const ring=svg('svg',{viewBox:'0 0 320 320',class:'k-ring','aria-label':t(mapping,locale)});
+  anchors.forEach((a,i)=>{
+    const angle=i*Math.PI/12,s=angle-Math.PI/24+.012,e=angle+Math.PI/24-.012,[p1,p2,p3,p4]=[point(s,148),point(e,148),point(e,112),point(s,112)];
+    ring.append(svg('path',{d:`M${p1}A148 148 0 0 1 ${p2}L${p3}A112 112 0 0 0 ${p4}Z`,fill:`rgb(${a.rgb.join(' ')})`}));
+    const [x,y]=point(angle,96);ring.append(svg('text',{x,y:y+4,'text-anchor':'middle',class:'k-num'},String(i+1)));
+  });
+  return ring;
+}
 function ringComparison(locale) {
   const section=el('section',{class:'k-compare'},el('h2',{},t('kCompare',locale)),el('p',{},t('kCompareNote',locale)));
   const columns=el('div',{class:'k-compare-columns'});
   for(const mapping of K_COMPARE) {
-    const anchors=fullColorAnchors(mapping);
-    const ring=svg('svg',{viewBox:'0 0 320 320',class:'k-ring','aria-label':t(mapping,locale)});
-    anchors.forEach((a,i)=>{
-      const angle=i*Math.PI/12,s=angle-Math.PI/24+.012,e=angle+Math.PI/24-.012,[p1,p2,p3,p4]=[point(s,148),point(e,148),point(e,112),point(s,112)];
-      ring.append(svg('path',{d:`M${p1}A148 148 0 0 1 ${p2}L${p3}A112 112 0 0 0 ${p4}Z`,fill:`rgb(${a.rgb.join(' ')})`}));
-      const [x,y]=point(angle,96);ring.append(svg('text',{x,y:y+4,'text-anchor':'middle',class:'k-num'},String(i+1)));
-    });
+    const ring=ringChart(mapping,locale);
     const triangles=el('div',{class:'k-triangles'});
     for(const hue of [1,7,13,19]) {
       const chart=svg('svg',{viewBox:'85 10 550 525',class:'k-triangle','aria-label':`${t(mapping,locale)} · ${hue}`});
@@ -31,7 +35,7 @@ function ringComparison(locale) {
     }
     columns.append(el('div',{},el('h3',{},t(mapping,locale)),ring,triangles));
   }
-  section.append(columns);return section;
+  section.append(columns,el('div',{class:'k-compare-columns'},el('div',{},el('h3',{},t('ostwaldKbalanced110',locale)),ringChart('ostwaldKbalanced110',locale))));return section;
 }
 
 /** Development-only side-by-side display diagnostic, with original field identities. */
