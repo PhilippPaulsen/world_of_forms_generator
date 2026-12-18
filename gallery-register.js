@@ -604,7 +604,7 @@ function _regOrganPage(spec, group, file, sel, page, opts) {
     const memo = _regOrganMemo(grid, table, rd, T), f = opts && opts.filter || null, fk = f ? [!!f.closed, !!f.edge, !!f.centreDense, !!f.centreOpen].join() : '';
     if (!memo.filtered || memo.filtered.key !== fk) memo.filtered = { key: fk, list: _regOrganFilter(memo.list, f) };
     const all = memo.filtered.list, count = Math.max(1, Math.ceil(all.length / REG_ORGAN_PAGE)), p = Math.min(Math.max(0, page | 0), count - 1);
-    const items = all.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map(x => { const o = _regRingItem(grid, table, rd, T, x.h, memo.centre); o.add = table.entries[x.h.rep].token; return o; });   // add = the orbit that comes in (the name of the candidate)
+    const items = all.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map(x => { const o = _regRingItem(grid, table, rd, T, x.h, memo.centre); o.add = table.entries[x.h.rep].token; o.qMid = x.q; return o; });   // add = the orbit that comes in (the name of the candidate)
     return { ok: true, key: _regGridKey(grid), group: 'main', mode: 'add', page: p, pageCount: count, pageSize: REG_ORGAN_PAGE, total: all.length, totalAll: memo.list.length, items, centre: memo.centre };
 }
 

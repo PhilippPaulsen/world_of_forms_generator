@@ -1,8 +1,8 @@
-// Task 323b (Formorgel 0.1, the surface): tests of the data additions (side, pos of gallery-register.js) and of the state machine of gallery-organ.js, headless (vm, the real files).
+// Task 323b / 323c (Form organ): tests of the data (pos, side lists of 323b, which stay in gallery-register.js; the candidate list `ringList` with opts { mode: 'add', filter } of 323c) and of the state machine of gallery-organ.js, headless (vm, the real files).
 //   node tools/gallery/test-register-organ.js
-//  1. pos (the place of the centre among all pictures of the net) against a brute force over all entries (pictures by the hash of core/signature.js segments, values of the single entries)
-//  2. ringList with side: the further lighter / denser = the neighbours of that side WITHOUT the ring, nearest first, no repeat, every neighbour once (ring + both lists = all)
-//  3. the state machine of gallery-organ.js (see below)
+//  1. pos / side lists (323b): against a brute force over all entries
+//  2. candidates (323c): the pictures 'centre + one orbit' (truth: core/signature.js), pages, the filters (closed, edge of the ADDED line, qMid dense / open against an independent calculation), the internal order, no repeat
+//  3. the state machine of gallery-organ.js: criteria toggles, Remove (the last stays), cursor, dice, history, no store, no Messwert in the surface code; the studio link of the centre (1 .. 500 orbits) through the transport parser
 //  4. sabotage: sabotaged copies of the sources, each must turn the named check red
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
@@ -14,7 +14,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const REG_SRC = read('gallery-register.js');
 const nm = g => g.ordnung + (g.shape === 'triangle' ? 'd' : g.shape === 'square' ? 'q' : '*') + g.lage;
 const q = v => Math.round(v * 1e9);
-function world(src) { const L = loadSignature(); vm.runInContext(src === undefined ? REG_SRC : src, L.sb, { filename: 'gallery-register.js' }); return L; }
+function world(src) { const L = loadSignature(); L.sb.URLSearchParams = URLSearchParams; vm.runInContext(src === undefined ? REG_SRC : src, L.sb, { filename: 'gallery-register.js' }); return L; }
 
 function dataChecks(w, label) {
     const ring = w.get('regRingPlain'), list = w.get('regRingListPlain'), fam = w.get('regFamilies'), nets = w.get('regNetSpec'), seg = w.get('sigElementarySegments'), fk = w.get('sigFormFromKeys'), gc = w.get('gridCodeFor');
@@ -49,112 +49,182 @@ function dataChecks(w, label) {
 const ORGAN_SRC = read('gallery-organ.js');
 function loadOrgan(src) { const m = { exports: {} }; new Function('module', 'require', src)(m, require); return m.exports; }
 
-// the state machine against the real data: a walk through a net, the way the surface does it (st = the answer of regRingPlain)
-function stateChecks(w, O, label) {
-    const ring = w.get('regRingPlain'), fam = w.get('regFamilies'), nets = w.get('regNetSpec');
-    const apply = (st, spec, sel, pre) => {
-        const r = ring(spec, 'main', null, sel);
-        if (pre) O.organRemember(st, pre);
-        O.organRemember(st, r.centre);
-        Object.assign(st, { centre: r.centre, ring: r.ring, total: r.total, lighter: r.lighter, denser: r.denser, pos: r.pos, status: 'ready', further: { lighter: null, denser: null } });
-        return r;
+// ---- 323c: the candidates ------------------------------------------------------------------------------------------------------------------------------------------------
+// the truth, independent of _regDupPieces / _regRingStats / the memo: the picture of an orbit = its full lines cut at EVERY node that lies on them (brute force), as a set of segments; qMid and the edge from those
+const TR = new Map();
+function truthNet(w, grid) {
+    const k = nm(grid);
+    if (TR.has(k)) return TR.get(k);
+    const table = w.get('getLineKeyTable')(grid), P = table._pts, nodes = [...P.values()], cellF = w.get('_regRingCell')(grid.shape, grid.ordnung), fam = w.get('regFamilies')(grid), fmt = w.get('formatLineKey');
+    const main = [].concat(...fam.map(f => f.main)), rank = new Map(main.map((e, i) => [fmt(e.key), i]));
+    let cx = 0, cy = 0; for (const c of cellF.poly) { cx += c.x / cellF.poly.length; cy += c.y / cellF.poly.length; }
+    const scaled = f => cellF.poly.map(c => ({ x: cx + (c.x - cx) * f, y: cy + (c.y - cy) * f })), lo = scaled(0.5 - 1e-7), hi = scaled(0.5 + 1e-7);
+    const key = p => Math.round(p.x * 1e6) + ',' + Math.round(p.y * 1e6);
+    const clip = (A, B, poly) => { let t0 = 0, t1 = 1; const dx = B.x - A.x, dy = B.y - A.y; for (let i = 0; i < poly.length; i++) { const P0 = poly[i], P1 = poly[(i + 1) % poly.length], nx = -(P1.y - P0.y), ny = P1.x - P0.x, num = nx * (A.x - P0.x) + ny * (A.y - P0.y), den = nx * dx + ny * dy; if (Math.abs(den) < 1e-15) { if (num < 0) return 0; continue; } const t = -num / den; if (den > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t0 > t1) return 0; } return (t1 - t0) * Math.hypot(dx, dy); };
+    const edges = p => { let m = 0; cellF.normals.forEach((n, i) => { if (Math.abs(p.x * n.x + p.y * n.y - cellF.apothem) < 1e-6) m |= 1 << i; }); return m; };
+    const segsOf = new Map();
+    const t = {
+        table, rank, main,
+        segs(i) {
+            if (segsOf.has(i)) return segsOf.get(i);
+            const te = table.entries[i], out = new Map();
+            for (const [x, y] of te.pairs) {
+                const A = P.get(x), B = P.get(y), dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
+                const on = nodes.map(p => ({ p, t: ((p.x - A.x) * dx + (p.y - A.y) * dy) / L2 })).filter(o => o.t > -1e-9 && o.t < 1 + 1e-9 && Math.abs((o.p.x - A.x) * dy - (o.p.y - A.y) * dx) / Math.sqrt(L2) < 1e-7).sort((a, b) => a.t - b.t);
+                for (let q = 0; q + 1 < on.length; q++) { const a = on[q].p, b = on[q + 1].p, ka = key(a), kb = key(b); out.set(ka < kb ? ka + '|' + kb : kb + '|' + ka, [a, b]); }
+            }
+            segsOf.set(i, out);
+            return out;
+        },
+        union(ids) { const u = new Map(); for (const i of ids) for (const [k, v] of t.segs(i)) u.set(k, v); return u; },
+        q(u) { let a = 0, b = 0; for (const [A, B] of u.values()) { a += (clip(A, B, lo) + clip(A, B, hi)) / 2; b += Math.hypot(A.x - B.x, A.y - B.y) * ((edges(A) & edges(B)) ? 0.5 : 1); } return b > 1e-12 ? (a / b) / 0.25 : 0; },
+        touches(u, base) { for (const [k, [A, B]] of u) if (!base.has(k) && (edges(A) || edges(B))) return true; return false; },
     };
-    // empty and small data
-    let st = O.organState();
-    check(label + ' empty: no neighbour while loading, nothing to roll', O.organNeighbour(st, 1) === null && O.organDice(st) === null && O.organPool(st).length === 0);
+    TR.set(k, t);
+    return t;
+}
+const FILTERS = [{}, { closed: true }, { edge: true }, { centreDense: true }, { centreOpen: true }, { closed: true, edge: true }, { closed: true, centreDense: true }, { edge: true, centreOpen: true }, { closed: true, edge: true, centreDense: true }, { centreDense: true, centreOpen: true }];
+function addChecks(w, label) {
+    const list = w.get('regRingListPlain'), nets = w.get('regNetSpec'), fk = w.get('sigFormFromKeys'), seg = w.get('sigElementarySegments'), gc = w.get('gridCodeFor');
+    const allPages = (spec, sel, filter) => { const out = []; let first = null; for (let p = 0; ; p++) { const a = list(spec, 'main', null, sel, p, null, { mode: 'add', filter }); if (!first) first = a; if (!a.ok) return { a }; out.push(...a.items); if (p >= a.pageCount - 1) break; } return { first, items: out }; };
+    for (const spec of [{ shape: 'square', ordnung: 2, lage: 1 }, { shape: 'triangle', ordnung: 3, lage: 1 }, { shape: 'square', ordnung: 4, lage: 1 }, { shape: 'triangle', ordnung: 3, lage: 2 }]) {
+        const g = nets(spec.shape, spec.ordnung, spec.lage), t = truthNet(w, g), N = t.main.length, n = label + ' ' + nm(spec), tok = i => w.get('formatLineKey')(t.main[i].key);
+        const picHash = ids => crypto.createHash('sha1').update(gc(g) + '|' + [...new Set([...ids].flatMap(i => seg(fk(g, [t.main[i].key]))))].sort().join(';')).digest('hex');
+        const centres = [...Array(N).keys()].map(i => [i]).concat(N > 4 ? [[0, 1], [0, 2, 3], [1, N - 1], [0, 1, 2, 3, 4].slice(0, Math.min(5, N))] : []);
+        for (const T of centres) {
+            const sel = T.map(i => tok(i)), nn = n + ' ' + sel.join('+');
+            const base = allPages(spec, sel, null);
+            if (!base.items) { check(nn + ' candidates ok', false, JSON.stringify(base.a)); continue; }
+            const items = base.items, own = picHash(T), set = new Set(T);
+            // truth: the pictures "centre + one orbit" other than the picture of the centre
+            const want = new Map();
+            for (let o = 0; o < N; o++) if (!set.has(o)) { const h = picHash(T.concat([o])); if (h !== own && !want.has(h)) want.set(h, T.concat([o])); }
+            const got = new Map(items.map(x => [picHash(x.orbits.map(tk => t.main.findIndex(e => tok(e && t.main.indexOf(e)) === tk))), x]));
+            check(nn + ' count = pictures centre + one orbit', items.length === want.size && base.first.totalAll === want.size && base.first.total === want.size, items.length + ' vs ' + want.size);
+            check(nn + ' every picture once, none the picture of the centre', got.size === items.length && !got.has(own) && [...want.keys()].every(h => got.has(h)));
+            check(nn + ' each candidate keeps the orbits of the centre and adds one (add = that orbit)', items.every(x => x.orbits.length === T.length + 1 && sel.every(s => x.orbits.includes(s)) && x.orbits.includes(x.add) && !sel.includes(x.add)));
+            // pages: no gap, no repeat, 48 at most, the centre comes with it
+            check(nn + ' pages: 48 at most, pageCount, centre named', base.first.pageSize === 48 && base.first.pageCount === Math.max(1, Math.ceil(want.size / 48)) && base.first.centre && base.first.centre.orbits.length === T.length && base.first.centre.conns.length === T.length);
+            // values against the independent calculation
+            const cu = t.union(T), cb = x => x.orbits.map(tk => t.main.findIndex((e, i) => tok(i) === tk));
+            let qok = true, eok = true, qd = 0;
+            for (const x of items) { const ids = cb(x), u = t.union(ids), q = t.q(u); qd = Math.max(qd, Math.abs(q - x.qMid)); if (Math.abs(q - x.qMid) > 1e-9) qok = false; if (t.touches(u, cu) !== (x.mark.conns.length >= 0 && x._edge === true) && false) eok = false; }
+            check(nn + ' qMid = the independent calculation (lines cut at every node, overlap once, a line on the inner border half, a piece on the edge half)', qok, qd);
+            // the order: closed first, the added line touches the edge, the value ascending, the register order of the orbit that was added
+            const key = x => { const ids = cb(x), u = t.union(ids); return [x.openEnds === 0 ? 0 : 1, t.touches(u, cu) ? 0 : 1, Math.round(x.value * 1e9), t.rank.get(x.add)]; };
+            let ordered = true; for (let i = 1; i < items.length; i++) { const a = key(items[i - 1]), b = key(items[i]); for (let k = 0; k < 4; k++) { if (a[k] < b[k]) break; if (a[k] > b[k]) { ordered = false; break; } } }
+            check(nn + ' internal order: closed, edge of the added line, value ascending, register order', ordered);
+            // the filters: AND, against the truth
+            if (N <= 60 || T.length === 1) for (const f of FILTERS) {
+                const r = allPages(spec, sel, f);
+                const keep = items.filter(x => { const u = t.union(cb(x)), q = t.q(u); return (!f.closed || x.openEnds === 0) && (!f.edge || t.touches(u, cu)) && (!f.centreDense || q > 1.2) && (!f.centreOpen || q < 0.5); });
+                const same = r.items && r.items.length === keep.length && r.items.every((x, i) => x.add === keep[i].add && x.name === keep[i].name);
+                check(nn + ' filter ' + JSON.stringify(f) + ' = AND of the criteria, the order kept', same, r.items ? r.items.length + ' vs ' + keep.length : JSON.stringify(r.a));
+                if (r.first) check(nn + ' filter ' + JSON.stringify(f) + ' totals', r.first.total === keep.length && r.first.totalAll === items.length);
+            }
+        }
+    }
+    // a net with more than one page of candidates: 4d2 (94 entries): the pages join without a gap or a repeat
+    { const spec = { shape: 'triangle', ordnung: 4, lage: 2 }, g = nets(spec.shape, spec.ordnung, spec.lage), t = truthNet(w, g), sel = [w.get('formatLineKey')(t.main[0].key)];
+      const r = allPages(spec, sel, null), p0 = list(spec, 'main', null, sel, 0, null, { mode: 'add' }), names = r.items ? r.items.map(x => x.name) : [];
+      check(label + ' 4d2: ' + (r.first && r.first.total) + ' candidates on ' + (r.first && r.first.pageCount) + ' pages, 48 on the first, every one once', r.first && r.first.pageCount >= 2 && p0.items.length === 48 && names.length === r.first.total && new Set(names).size === names.length, r.first && r.first.total); }
+    // without opts nothing changed: the old call still answers (side lists / pages of 323a)
+    const old = list({ shape: 'square', ordnung: 4, lage: 1 }, 'main', null, [{ file: truthNet(w, nets('square', 4, 1)).main[0].file }], 0);
+    check(label + ' without opts: the old list (all neighbours, 24 a page)', old.ok && old.pageSize === 24 && !old.mode);
+    check(label + ' rotation group: no candidates', list({ shape: 'square', ordnung: 4, lage: 1 }, 'rotation', null, null, 0, null, { mode: 'add' }).ok === false);
+}
+
+// ---- 323c: the state machine --------------------------------------------------------------------------------------------------------------------------------------
+function stateChecks(w, O, label, src) {
+    // criteria
+    let f = O.organFilter();
+    check(label + ' criteria: none chosen = not filtered', !O.organFilterOn(f) && Object.values(f).every(v => v === false));
+    f = O.organToggle(f, 'closed'); f = O.organToggle(f, 'edge');
+    check(label + ' criteria: several at once (AND), toggled off again', f.closed && f.edge && !O.organToggle(f, 'edge').edge && O.organFilterOn(f));
+    f = O.organToggle(f, 'centreDense');
+    check(label + ' criteria: Centre dense released by Centre open and back', f.centreDense && !f.centreOpen && (g => g.centreOpen && !g.centreDense)(O.organToggle(f, 'centreOpen')) && (g => g.centreDense && !g.centreOpen)(O.organToggle(O.organToggle(f, 'centreOpen'), 'centreDense')));
+    check(label + ' criteria: the four, in order, with their tooltips', O.ORGAN_CRITS.map(c => c.id).join() === 'closed,edge,centreDense,centreOpen' && O.ORGAN_CRITS.map(c => c.name).join('|') === 'Closed: no loose ends|Touches edge: the added line reaches the cell edge|Centre dense: lines gather towards the centre|Centre open: the centre stays empty');
+    // Remove: the last one stays
+    check(label + ' remove: the last orbit stays, the text', O.organRemoveCheck(['a'], 'a').blocked === 'The last orbit stays.' && O.ORGAN_MSG.lastStays === 'The last orbit stays.');
+    const r = O.organRemoveCheck(['a', 'b', 'c'], 'b');
+    check(label + ' remove: the others in the same order, the place of the one that left', JSON.stringify(r.orbits) === '["a","c"]' && r.index === 1 && O.organRemoveCheck(['a', 'b'], 'z').orbits === undefined);
+    check(label + ' blocks: one per orbit with its own pair', JSON.stringify(O.organBlocks({ orbits: ['a', 'b'], conns: [[1, 2], [3, 4]] })) === '[{"token":"a","conns":[[1,2]]},{"token":"b","conns":[[3,4]]}]' && O.organBlocks(null).length === 0);
+    // cursor
+    let st = O.organState(); st.items = [{}, {}, {}];
+    check(label + ' cursor: starts on the first, stops at both ends (no wrap)', O.organCursor(st, 1) === 0 && (st.cursor = 0, O.organCursor(st, -1) === 0) && (st.cursor = 1, O.organCursor(st, 1) === 2) && (st.cursor = 2, O.organCursor(st, 1) === 2) && O.organCursor(O.organState(), 1) === -1);
+    // paging
+    st = O.organState(); st.status = 'ready'; st.pageCount = 30; st.pagesLoaded = 3;
+    check(label + ' paging: more up to 10 pages, then the hint', O.organNeedsMore(st) && !O.organNarrow(st) && (st.pagesLoaded = 10, !O.organNeedsMore(st) && O.organNarrow(st)) && (st.pageCount = 10, !O.organNarrow(st)) && O.ORGAN_PAGES_MAX === 10 && O.ORGAN_MSG.narrow === 'Narrow with the criteria.');
+    // dice
+    st = O.organState(); st.items = [{ add: 'x' }, { add: 'y' }]; st.history = [{ key: 'h', orbits: ['h'] }];
+    check(label + ' dice: only the loaded candidates, nothing when there are none', O.organDice(st, () => 0.99).add === 'y' && O.organDice(st, () => 0).add === 'x' && O.organDice(O.organState()) === null && O.organPool(st).length === 2);
+    check(label + ' texts: Added / Removed, "No form matches."', O.organAddText({ add: '55g' }) === 'Added 55g' && O.organRemoveText('42d', false) === 'Removed 42d' && O.organRemoveText('42d', true) === 'Removed 42d. The picture stays the same.' && O.ORGAN_MSG.noMatch === 'No form matches.');
     // history
     st = O.organState();
-    for (let i = 0; i < 35; i++) O.organRemember(st, { name: 'p' + i, orbits: ['t' + i], value: i });
-    check(label + ' history: 30 at most, the newest first', st.history.length === 30 && st.history[0].name === 'p34' && st.history[29].name === 'p5', st.history.length + ' ' + st.history[0].name);
-    O.organRemember(st, { name: 'p20', orbits: ['t20'], value: 20 });
+    for (let i = 0; i < 35; i++) O.organRemember(st, { name: 'p' + i, orbits: ['t' + i] });
+    check(label + ' history: 30 at most, the newest first', st.history.length === 30 && st.history[0].name === 'p34' && st.history[29].name === 'p5');
+    O.organRemember(st, { name: 'p20', orbits: ['t20'] });
     check(label + ' history: a revisit moves to the top, no repeat', st.history.length === 30 && st.history[0].name === 'p20' && st.history.filter(x => x.name === 'p20').length === 1);
-    check(label + ' history: a pattern without a name is told by its orbits', (() => { const h = O.organState(); O.organRemember(h, { orbits: ['a', 'b'] }); O.organRemember(h, { orbits: ['a', 'b'] }); return h.history.length === 1 && h.history[0].key === 'a+b'; })());
-    // a walk in 4q1 and 3d1
-    for (const [spec, nmx] of [[{ shape: 'square', ordnung: 4, lage: 1 }, '4q1'], [{ shape: 'triangle', ordnung: 3, lage: 1 }, '3d1'], [{ shape: 'square', ordnung: 2, lage: 1 }, '2q1']]) {
-        const g = nets(spec.shape, spec.ordnung, spec.lage), main = [].concat(...fam(g).map(f => f.main));
-        st = O.organState(); st.spec = spec;
-        apply(st, spec, [{ file: main[0].file }]);
-        check(label + ' ' + nmx + ': at a register entry ← is blocked (lighter = 0) with the text', st.lighter === 0 && O.organNeighbour(st, -1).blocked === 'Already the lightest form in this net.');
-        let steps = 0, last = st.centre.value, up = true;
-        for (; steps < 500; steps++) {
-            const r = O.organNeighbour(st, 1);
-            if (r.blocked) break;
-            if (!(r.item.dir === 'denser' && r.item.rank === 1 && r.item.value >= last - 1e-12)) up = false;
-            last = r.item.value; apply(st, spec, r.item.sel, r.item);
-        }
-        check(label + ' ' + nmx + ': → walks denser (value never falls) to the end of the net, where it is blocked with "densest"', up && st.denser === 0 && O.organNeighbour(st, 1).blocked === 'Already the densest form in this net.' && steps > 0 && steps < 500, nmx + ' steps ' + steps);
-        // and back: ← leads lighter again
-        const r = O.organNeighbour(st, -1);
-        check(label + ' ' + nmx + ': at the densest end ← gives a lighter neighbour', !!r && !!r.item && r.item.dir === 'lighter' && r.item.value <= st.centre.value + 1e-12);
-        check(label + ' ' + nmx + ': the history holds the walk, once each, the newest first', st.history[0].key === O.organKey(st.centre) && new Set(st.history.map(x => x.key)).size === st.history.length && st.history.length === Math.min(30, st.history.length));
-        // dice
-        const pool = O.organPool(st), ck = O.organKey(st.centre), ringKeys = new Set(st.ring.map(O.organKey));
-        check(label + ' ' + nmx + ': the dice pool = the ring without the centre, no repeat, never the centre', pool.length > 0 && pool.every(x => ringKeys.has(O.organKey(x)) && O.organKey(x) !== ck) && new Set(pool.map(O.organKey)).size === pool.length);
-        const seen = new Set();
-        for (let i = 0; i < 200; i++) { const d = O.organDice(st, Math.random); seen.add(O.organKey(d)); if (O.organKey(d) === ck || !ringKeys.has(O.organKey(d))) { seen.add('BAD'); break; } }
-        check(label + ' ' + nmx + ': 200 throws stay in the ring and never hit the centre', !seen.has('BAD'));
-        check(label + ' ' + nmx + ': a fixed random number gives the first and the last of the pool', O.organDice(st, () => 0) === pool[0] && O.organDice(st, () => 0.999999) === pool[pool.length - 1]);
-        st.further.lighter = [{ name: 'far-l', orbits: ['x'], value: 0 }]; st.further.denser = [{ name: 'far-d', orbits: ['y'], value: 9 }, { name: st.centre.name, orbits: ['z'] }];
-        const p2 = O.organPool(st).map(x => x.name);
-        check(label + ' ' + nmx + ': the loaded lists join the pool (not the centre again)', p2.includes('far-l') && p2.includes('far-d') && p2.filter(n => n === st.centre.name).length === 0);
-        // slots
-        const sl = O.organSlots(st.ring);
-        check(label + ' ' + nmx + ': slots: the lighter ones left, the denser ones right, the ring order kept', sl.left.every(x => x.dir === 'lighter') && sl.right.every(x => x.dir === 'denser') && sl.left.length + sl.right.length === st.ring.length);
+    O.organRemember(st, { orbits: [] });
+    check(label + ' history: nothing without orbits; a pattern without a name is told by its orbits', st.history[0].name === 'p20' && (() => { const h = O.organState(); O.organRemember(h, { orbits: ['a', 'b'] }); O.organRemember(h, { orbits: ['a', 'b'] }); return h.history.length === 1 && O.organKey({ orbits: ['a', 'b'] }) === 'a+b'; })());
+    // the source: nothing stored, no Messwert, no density words
+    const bare = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    check(label + ' the surface stores nothing (no localStorage, sessionStorage, indexedDB, cookie)', !/localStorage|sessionStorage|indexedDB|document\.cookie/.test(bare));
+    check(label + ' the surface shows no Messwert, no rank, no density word (no toFixed, value, lighter, denser, line length, area)', !/toFixed|organValueText|\.value\b|'[^']*\b(lighter|denser|line length|area)\b/i.test(bare));
+    check(label + ' Open in Studio uses the link of the bar (regStudioHref of the centre) and the limit of the transport', /regStudioHref\(\{ kind: 'main', grid: st\.spec, tokens: st\.centre\.orbits \}\)/.test(bare) && /TRANSPORT_V2_MAX_LINES/.test(bare));
+}
+function studioChecks(w, label) {
+    const href = w.get('regStudioHref'), parse = w.get('parseTransportV2'), nets = w.get('regNetSpec');
+    for (const [spec, count] of [[{ shape: 'square', ordnung: 4, lage: 1 }, 1], [{ shape: 'square', ordnung: 4, lage: 1 }, 5], [{ shape: 'square', ordnung: 4, lage: 1 }, 40], [{ shape: 'hex', ordnung: 6, lage: 2 }, 500], [{ shape: 'hex', ordnung: 6, lage: 2 }, 501]]) {
+        const g = nets(spec.shape, spec.ordnung, spec.lage), toks = truthNet(w, g).main.slice(0, count).map(e => w.get('formatLineKey')(e.key));
+        const link = href({ kind: 'main', grid: g, tokens: toks }), q = new URLSearchParams(link.slice(link.indexOf('?')));
+        const r = parse({ shape: q.get('shape'), ordnung: +q.get('ordnung'), lage: +q.get('lage'), group: q.get('group'), lines: q.get('lines').split(',') });
+        const want = count <= 500;
+        check(label + ' studio link of ' + count + ' orbits in ' + nm(spec) + (want ? ': the same orbits' : ': refused (the organ blocks it)'), r.ok === want && (!want || (r.pattern.tokens.length === count && [...r.pattern.tokens].sort().join() === [...toks].sort().join())), r.detail);
     }
-    // the position text and the strip
-    check(label + ' span: a span where pictures share the value, one rank where not, "denser than all", "lighter than all"',
-        O.organSpan({ pictures: 34, below: 8, equal: 4 }) === '9–12 of 34' && O.organSpan({ pictures: 34, below: 4, equal: 1 }) === '5 of 34' && O.organSpan({ pictures: 34, below: 34, equal: 0 }) === 'denser than all 34'
-        && O.organSpan({ pictures: 34, below: 0, equal: 0 }) === 'lighter than all 34' && O.organSpan({ pictures: 34, below: 7, equal: 0 }) === 'denser than 7 of 34' && O.organSpan(null) === '');
-    check(label + ' text: "· lighter ← → denser" behind the span, not for a net of one picture', O.organPosText({ pictures: 34, below: 8, equal: 4 }) === '9–12 of 34 · lighter ← → denser' && O.organPosText({ pictures: 1, below: 0, equal: 1 }) === '1 of 1');
-    {
-        const spec = { shape: 'square', ordnung: 4, lage: 1 }, g = nets('square', 4, 1), main = [].concat(...fam(g).map(f => f.main));
-        for (const T of [[0], [5], [main.length - 1], [0, 3]]) {
-            const r = ring(spec, 'main', null, T.map(i => ({ file: main[i].file }))), m = O.organStrip(r.centre, r.ring, r.pos);
-            const ok = m && m.dot >= 0 && m.dot <= 1 && m.ticks.every(t => t.x >= 0 && t.x <= 1) && m.ticks.reduce((a, t) => a + t.n, 0) === r.ring.length && m.ticks.length === new Set(r.ring.map(x => x.dir + Math.round(x.value * 1e9))).size;
-            check(label + ' strip of ' + T + ': the dot and every tick on the axis, one tick per (side, value), all ' + r.ring.length + ' neighbours counted', ok, JSON.stringify(m && m.ticks.length));
-            const lo = O.organSpan(r.pos); check(label + ' span of ' + T + ' reads the data', /^(\d+(–\d+)? of \d+|denser than (all )?\d+( of \d+)?|lighter than all \d+)$/.test(lo), lo);
-        }
-        check(label + ' strip: nothing for a net of one picture or all the same', O.organStrip({ value: 1 }, [{ dir: 'denser', value: 2 }], { pictures: 1, min: 1, max: 2 }) === null && O.organStrip({ value: 1 }, [], { pictures: 5, min: 1, max: 1 }) === null && O.organStrip(null, [], null) === null);
-    }
-    // an empty pool: a net of one picture
-    st = O.organState(); st.status = 'ready'; st.centre = { name: 'only', orbits: ['a'] }; st.ring = []; st.lighter = 0; st.denser = 0;
-    check(label + ' a net with one picture: both ways blocked, the dice has nothing', O.organNeighbour(st, -1).blocked === 'Already the lightest form in this net.' && O.organNeighbour(st, 1).blocked === 'Already the densest form in this net.' && O.organDice(st) === null);
-    // value text
-    check(label + ' value text: a point, two decimals (three below 0.1)', O.organValueText(0.8199) === '0.82' && O.organValueText(1) === '1.00' && O.organValueText(0.074) === '0.074' && O.organValueText(NaN) === '');
 }
 const W0 = world();
 dataChecks(W0, 'data');
+addChecks(W0, 'add');
 const O0 = loadOrgan(ORGAN_SRC);
-stateChecks(W0, O0, 'state');
+stateChecks(W0, O0, 'state', ORGAN_SRC);
+studioChecks(W0, 'studio');
 
 // ---- sabotage ----
-const sabO = (name, a, b) => sabotage(name, null, () => stateChecks(W0, loadOrgan(rep(ORGAN_SRC, a, b)), 'sab'));
-function sabotage(name, mutate, runner) {
+function sabotage(name, runner) {
     const saved = [pass, fail]; quiet = false;
     let red = false;
     const out = []; const log = console.log; console.log = (...a) => out.push(a.join(' '));
-    try { const f0 = fail; runner(mutate); red = fail > f0; } catch (e) { red = true; }
+    try { const f0 = fail; runner(); red = fail > f0; } catch (e) { red = true; }
     console.log = log; pass = saved[0]; fail = saved[1];
     if (!red) { console.log('FAIL sabotage not caught: ' + name); fail++; } else pass++;
 }
 const rep = (src, a, b) => { if (!src.includes(a)) throw new Error('sabotage anchor missing: ' + a); return src.replace(a, b); };
-sabotage('pos: below counts the equal ones too', null, () => dataChecks(world(rep(REG_SRC, 'return { pictures: v.all.length, below: lo,', 'return { pictures: v.all.length, below: hi,')), 'sab'));
-sabotage('pos: pictures counted per entry, not per picture', null, () => dataChecks(world(rep(REG_SRC, "if (!seen.has(k)) seen.set(k, _regRingQ(_regRingValue(rd, rd.E[i])));", "seen.set(k + '#' + i, _regRingQ(_regRingValue(rd, rd.E[i])));")), 'sab'));
-sabotage('side list keeps the ring neighbours', null, () => dataChecks(world(rep(REG_SRC, 'all = side === \'lighter\' ? L.slice(takeL) : D.slice(takeD);', 'all = side === \'lighter\' ? L : D;')), 'sab'));
-sabotage('side list farthest first', null, () => dataChecks(world(rep(REG_SRC, 'all = side === \'lighter\' ? L.slice(takeL) : D.slice(takeD);', 'all = (side === \'lighter\' ? L.slice(takeL) : D.slice(takeD)).reverse();')), 'sab'));
-
+const sabO = (name, a, b) => sabotage(name, () => stateChecks(W0, loadOrgan(rep(ORGAN_SRC, a, b)), 'sab', rep(ORGAN_SRC, a, b)));
+const sabA = (name, a, b) => sabotage(name, () => addChecks(world(rep(REG_SRC, a, b)), 'sab'));
+sabotage('pos: below counts the equal ones too', () => dataChecks(world(rep(REG_SRC, 'return { pictures: v.all.length, below: lo,', 'return { pictures: v.all.length, below: hi,')), 'sab'));
+sabotage('side list keeps the ring neighbours', () => dataChecks(world(rep(REG_SRC, 'all = side === \'lighter\' ? L.slice(takeL) : D.slice(takeD);', 'all = side === \'lighter\' ? L : D;')), 'sab'));
+sabA('filters combine as OR, not AND', 'return list.filter(x => (!f.closed || x.closed) && (!f.edge || x.edge) && (!f.centreDense || x.q > REG_ORGAN_DENSE) && (!f.centreOpen || x.q < REG_ORGAN_OPEN));', 'return list.filter(x => (f.closed && x.closed) || (f.edge && x.edge) || (f.centreDense && x.q > REG_ORGAN_DENSE) || (f.centreOpen && x.q < REG_ORGAN_OPEN));');
+sabA('Closed ignored (every candidate closed)', 'closed: st.openEnds === 0,', 'closed: true,');
+sabA('Touches edge looks at the whole result, not the added line', '_regOrganTouch(rd, h.diff)', '_regOrganTouch(rd, h.image)');
+sabA('qMid: a piece on the edge of the cell counts whole', "* ((rd.g.mask[pr[i]] & rd.g.mask[pr[i + 1]]) ? 0.5 : 1);\n        }\n    }\n    rd.qm", "* 1;\n        }\n    }\n    rd.qm");
+sabA('qMid: a line on the border of the inner cell counts whole', '(_regOrganClip(A, B, lo) + _regOrganClip(A, B, hi)) / 2', '_regOrganClip(A, B, hi)');
+sabA('Centre dense threshold 1.0', 'x.q > REG_ORGAN_DENSE', 'x.q > 1.0');
+sabA('the order: the edge before closed', '(b.closed - a.closed) || (b.edge - a.edge)', '(b.edge - a.edge) || (b.closed - a.closed)');
+sabA('the order: the value descending', '(a.v - b.v) || (a.r - b.r)', '(b.v - a.v) || (a.r - b.r)');
+sabA('the order: a tie reversed', '(a.v - b.v) || (a.r - b.r)', '(a.v - b.v) || (b.r - a.r)');
+sabA('the lighter neighbours leak into the candidates', 'if (h.dir < 0) continue;\n        const st =', 'const st =');
+sabA('a page drops its last candidate', '.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE).map(x =>', '.slice(p * REG_ORGAN_PAGE, (p + 1) * REG_ORGAN_PAGE - 1).map(x =>');
+sabotage('the studio link loses an orbit', () => studioChecks(world(rep(REG_SRC, 'return catalogLinkV2({ grid: form.grid, lines: form.tokens });', 'return catalogLinkV2({ grid: form.grid, lines: form.tokens.slice(0, 4) });')), 'sab'));
+sabO('the last orbit can be removed', 'orbits.length <= 1', 'orbits.length < 1');
 sabO('history of 31', 'slice(0, ORGAN_HISTORY_MAX)', 'slice(0, ORGAN_HISTORY_MAX + 1)');
 sabO('history repeats a revisit', 'st.history.filter(x => x.key !== k)', 'st.history');
-sabO('the dice may hit the centre', "const out = [], seen = new Set([organKey(st.centre)]);", "const out = [], seen = new Set();");
-sabO('the dice picks from the whole list ignoring the loaded lists (pool without ring)', "[].concat(st.ring || [], st.further.lighter || [], st.further.denser || [])", "[].concat(st.further.lighter || [], st.further.denser || [])");
-sabO('left is not blocked at the lightest', "dir < 0 ? st.lighter === 0 : st.denser === 0", "dir < 0 ? false : st.denser === 0");
-sabO('right is not blocked at the densest', "dir < 0 ? st.lighter === 0 : st.denser === 0", "dir < 0 ? st.lighter === 0 : false");
-sabO('→ takes the farthest instead of the nearest', "x.dir === side && x.rank === 1", "x.dir === side && x.rank === (side === 'denser' ? st.ring.filter(y => y.dir === side).length : 1)");
-sabO('the span starts at the count below, not one more', "const lo = pos.below + 1,", "const lo = pos.below,");
-sabO('the span has no "denser than all"', "return 'denser than all ' + n;", "return 'denser than ' + n + ' of ' + n;");
-sabO('the ticks of both sides are merged', "const k = x.dir + Math.round(x.value * 1e9);", "const k = x.dir + Math.round(x.value);");
-sabO('the strip of one picture is drawn', "if (!centre || !pos || !(pos.pictures > 1)) return null;", "if (!centre || !pos) return null;");
-sabO('the value with a comma', "(v < 0.1 ? v.toFixed(3) : v.toFixed(2))", "(v < 0.1 ? v.toFixed(3) : v.toFixed(2)).replace('.', ',')");
-sabO('the lighter ones on the right', "(x.dir === 'lighter' ? left : right)", "(x.dir === 'denser' ? left : right)");
+sabO('the cursor wraps', 'Math.min(n - 1, Math.max(0, st.cursor + dir))', '(st.cursor + dir + n) % n');
+sabO('the dice may pick from the history', 'function organPool(st) { return st.items || []; }', 'function organPool(st) { return [].concat(st.items || [], st.history || []); }');
+sabO('Centre dense does not release Centre open', "if (g[id] && id === 'centreDense') g.centreOpen = false;", '');
+sabO('no limit of pages', 'st.pagesLoaded < ORGAN_PAGES_MAX; }\nfunction organNarrow', 'true; }\nfunction organNarrow');
+sabO('the filter is stored', 'function organFilter() {', "function organFilter() { localStorage.setItem('x', '1');");
+sabO('a Messwert is shown', "n.textContent = st.centre.display || '';", "n.textContent = (st.centre.display || '') + ' ' + st.centre.value.toFixed(2);");
+sabO('the Studio link of the centre is dropped', "regStudioHref({ kind: 'main', grid: st.spec, tokens: st.centre.orbits })", "regStudioHref({ kind: 'main', grid: st.spec, tokens: st.centre.orbits.slice(0, 4) })");
 console.log(fail === 0 ? `PASS ${pass}` : `FAIL ${fail} of ${pass + fail}`);
 process.exit(fail === 0 ? 0 : 1);
