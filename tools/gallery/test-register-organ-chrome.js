@@ -398,7 +398,7 @@ async function scenario(h, parts, big) {
             ['the dialog is taller than the window', 'HTML', 'height: calc(100vh - 32px); max-height: calc(100vh - 32px);', 'height: 1400px; max-height: none;', [9]],
             ['the criteria wrap onto a second row', 'HTML', '.organ-gap { flex: 1 1 auto; }', '.organ-head { flex-wrap: wrap; } .organ-crit { flex: 0 0 100%; order: 5; } .organ-gap { flex: 1 1 auto; }', [9]],
             ['the studio link loses an orbit', 'ORG', "tokens: st.centre.orbits })", "tokens: st.centre.orbits.slice(0, 2) })", [10]],
-            ['Add starts 80 px lower than the drawing', 'HTML', '.organ-spacer { flex: none; }', '.organ-spacer { flex: none; } .organ-grid { margin-top: 80px; }', [13]],
+            ['Add starts 80 px lower than the drawing', 'HTML', '.organ-spacer { margin: 0;', '.organ-grid { margin-top: 80px; } .organ-spacer { margin: 0;', [13]],
             ['the drawing starts above the tiles of Chosen (no spacer)', 'ORG', "c2.appendChild(spacer); c2.appendChild(fig);", "c2.appendChild(fig);", [13]],
             ['the note "No form matches." takes its line above the grid again', 'HTML', 'height: 0; min-height: 0; margin: 0 0 -8px; overflow: visible; }', 'overflow: visible; }', [13]],
             ['a line criterion does not filter', 'REG', "if (!on.length) return { list, pick: null };", "return { list, pick: null };", [12]],
