@@ -599,9 +599,12 @@ function _regOrganFilter(list, f) {
 // ---- task 323d: criteria about the ADDED line (round 2). A candidate is one A = the elementary orbits it brings; the added line is one SPELLING of it (a register orbit that is not a building block and brings exactly A).
 //   family    a spelling has the same family (z1 AND z2, whole numbers of the line table) as a building block
 //   node      a spelling shares at least one node number (z1 or z2) with a building block
+//   parallel  a spelling has a line (a pair of its table entry, whole, not cut) that runs parallel and NOT collinear to a line of a building block, the length ratio 1:2 or 2:3 (either way; 1:1 does not count)
 // A criterion holds when ONE spelling holds it; with several line criteria on, the SAME spelling must hold all of them. That spelling is the added orbit of the tile (name, add, studio link).
 // All data is lazy: rd.lk (per table entry, once per net) and memo.sp (the spellings of a centre) are made only when a line criterion is on. The order of the list and the memo key do not change.
-const REG_ORGAN_LINE_KEYS = ['family', 'node'];
+const REG_ORGAN_LINE_KEYS = ['family', 'node', 'parallel'];
+const REG_ORGAN_RATIOS = [4, 2.25];   // the ratios of the squared lengths: 1:2 and 2:3 (a ratio of 1 is left out)
+const REG_ORGAN_CLUSTER = 1e-7;       // directions (rad) and offsets closer than this are the same class (the lattice has none closer than 1e-3; measured: 1e-6 and 1e-9 give the same classes)
 const REG_ORGAN_FAM = 65536;   // z1 * REG_ORGAN_FAM + z2: node numbers are whole numbers far below this
 function _regOrganLK(table, rd) {
     if (rd.lk) return rd.lk;
@@ -610,6 +613,34 @@ function _regOrganLK(table, rd) {
     rd.lk = { z1, z2 };
     return rd.lk;
 }
+// rd.lkp (lazy, on the first parallel criterion): per table entry the classes of the directions and of the offsets of its lines (the same line = the same pair of classes), and the squared length
+function _regOrganPar(table, rd) {
+    if (rd.lkp) return rd.lkp;
+    const P = table._pts, n = table.entries.length, rawA = new Array(n), rawO = new Array(n), len2 = new Float64Array(n), ka = new Map(), ko = new Map();
+    for (let e = 0; e < n; e++) {
+        const prs = table.entries[e].pairs, fa = new Float64Array(prs.length), fo = new Float64Array(prs.length);
+        for (let i = 0; i < prs.length; i++) {
+            const A = P.get(prs[i][0]), B = P.get(prs[i][1]);
+            let ang = Math.atan2(B.y - A.y, B.x - A.x);
+            if (ang < 0) ang += Math.PI;
+            if (ang > Math.PI - 1e-9) ang -= Math.PI;   // one direction (mod pi), the range (-1e-9, pi - 1e-9): a direction of 0 and of pi - 1e-12 are one class
+            fa[i] = ang; fo[i] = -Math.sin(ang) * A.x + Math.cos(ang) * A.y;
+            ka.set(Math.round(ang * 1e9), 1); ko.set(Math.round(fo[i] * 1e9), 1);
+            if (i === 0) len2[e] = (A.x - B.x) ** 2 + (A.y - B.y) ** 2;   // all lines of an orbit are equally long (isometries)
+        }
+        rawA[e] = fa; rawO[e] = fo;
+    }
+    const cluster = m => { const keys = [...m.keys()].sort((a, b) => a - b), id = new Map(); let c = -1, prev = -Infinity; for (const k of keys) { if (k - prev > REG_ORGAN_CLUSTER * 1e9) c++; id.set(k, c); prev = k; } return id; };
+    const ca = cluster(ka), co = cluster(ko), dirs = new Array(n);
+    for (let e = 0; e < n; e++) {
+        const seen = new Set(), out = [];
+        for (let i = 0; i < rawA[e].length; i++) { const d = ca.get(Math.round(rawA[e][i] * 1e9)), o = co.get(Math.round(rawO[e][i] * 1e9)), k = d * 1048576 + o; if (!seen.has(k)) { seen.add(k); out.push(d, o); } }
+        dirs[e] = Int32Array.from(out);
+    }
+    rd.lkp = { dirs, len2 };
+    return rd.lkp;
+}
+const _regOrganRatio = (a, b) => { const r = a > b ? a / b : b / a; return REG_ORGAN_RATIOS.some(q => Math.abs(r - q) < q * 1e-9); };
 const _regOrganDk = h => h.dk || (h.dk = h.diff.map(x => x + ',').join(''));
 // memo.sp: the key of A -> the spellings (register orbits, in the register order)
 function _regOrganSpell(rd, memo) {
@@ -632,6 +663,11 @@ function _regOrganLineTests(table, rd, T, on) {
     const lk = _regOrganLK(table, rd), tests = [];
     if (on.includes('family')) { const fam = new Set(T.map(t => lk.z1[t] * REG_ORGAN_FAM + lk.z2[t])); tests.push(o => fam.has(lk.z1[o] * REG_ORGAN_FAM + lk.z2[o])); }
     if (on.includes('node')) { const num = new Set(); for (const t of T) { num.add(lk.z1[t]); num.add(lk.z2[t]); } tests.push(o => num.has(lk.z1[o]) || num.has(lk.z2[o])); }
+    if (on.includes('parallel')) {
+        const pr = _regOrganPar(table, rd), idx = new Map();   // the lines of the building blocks by direction class: [squared length, offset class, ...]
+        for (const t of T) { const L = pr.dirs[t]; for (let i = 0; i < L.length; i += 2) { let a = idx.get(L[i]); if (!a) idx.set(L[i], a = []); a.push(pr.len2[t], L[i + 1]); } }
+        tests.push(o => { const L = pr.dirs[o]; for (let i = 0; i < L.length; i += 2) { const a = idx.get(L[i]); if (a) for (let j = 0; j < a.length; j += 2) if (a[j + 1] !== L[i + 1] && _regOrganRatio(pr.len2[o], a[j])) return true; } return false; });
+    }
     return tests;
 }
 // -> { list, pick }: pick[i] = the spelling that holds every pressed line criterion for list[i] (null without a line criterion: the tile keeps the first spelling in the register order)

@@ -66,5 +66,7 @@ var UI_ICONS = {
     critFamily: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="14" r="1.5"/><circle cx="18" cy="14" r="1.5"/><path d="M7.5 14 H16.5"/><path d="M7 12.5 Q12 4 17 12.5"/></svg>',
     // Shares a node: two lines that meet in one node
     critNode: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="1.5"/><path d="M5 19 L11 10.2 M13 10.2 L19 19"/></svg>',
+    // Parallel: two parallel diagonals, the short one half as long as the long one, side by side (a line beside a line; no frame, no node)
+    critParallel: '<svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 L10 6"/><path d="M8 20 L20 8"/></svg>',
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = UI_ICONS;
