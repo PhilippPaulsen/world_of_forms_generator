@@ -218,6 +218,20 @@ try {
       assert.deepEqual(marked,expected);assert.ok(marked.includes('6ic'));assert.equal(activeColor(s.composition).label,'5ic');
     }
   });
+  test('Triangle fields carry their register letters (task 326): one aria-hidden label per field, equal to the register pair of that field',()=>{
+    for(const hue of [1,7,13,19]){
+      let s=createState();for(let i=1;i<hue;i++)s=step(s,'nextHue');assert.equal(s.selectedHue,hue);
+      const tree=TriangleView(s,()=>{}),groups=all(tree).filter(n=>n.attrs.role==='button'&&n.children.some(c=>c instanceof Node&&c.tag==='text'));
+      assert.equal(groups.length,28);
+      const shown=groups.map(g=>g.children.find(c=>c instanceof Node&&c.tag==='text'));
+      assert.ok(shown.every(x=>x.attrs['aria-hidden']==='true'&&/atlas-letters/.test(x.attrs.class)));
+      const pairs=groups.map(g=>g.attrs['aria-label'].replace(/^\d+/,''));
+      assert.deepEqual(shown.map(text),pairs);assert.deepEqual(shown.map(text).toSorted(),[...registers].toSorted());
+      // sabotage: swapped or empty labels must be detected by the same comparison
+      const swapped=shown.map(text);[swapped[0],swapped[1]]=[swapped[1],swapped[0]];assert.notDeepEqual(swapped,pairs);
+      assert.notDeepEqual(shown.map(()=>''),pairs);
+    }
+  });
   test('Transfer icon invokes the explicit hook once with the current strip contents',()=>{
     const s=generated(4),received=[],send=createHarmonyTransfer(selection=>received.push(selection));
     const {bar,panel}=Inspector(s,type=>{assert.equal(type,'transferHarmony');send(s.composition);});

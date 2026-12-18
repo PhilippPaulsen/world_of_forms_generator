@@ -305,6 +305,15 @@ footer{
   stroke-width:1}
 .atlas-node{
   cursor:pointer}
+.atlas-letters{
+  font-family:var(--font-ui);
+  font-size:var(--text-meta);
+  pointer-events:none;
+  user-select:none}
+.atlas-letters.on-light{
+  fill:#171717}
+.atlas-letters.on-dark{
+  fill:#fff}
 .atlas-node.selected .relation-ring{
   stroke-width:3}
 .triangle-outline{

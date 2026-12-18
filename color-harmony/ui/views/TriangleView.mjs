@@ -2,6 +2,7 @@ import {activeColor} from '../composition.mjs';
 import {svg,el,color,activateSVG} from '../components/dom.mjs';
 import {atlas,letters,relationFields,pathSamples,registers} from '../state.mjs';
 import {t} from '../i18n.mjs';
+import {historicalToDisplay} from '../DisplayCalibration.mjs';
 export function TriangleView(state,dispatch) {
   const chart=svg('svg',{viewBox:state.displayMode==='continuum'&&state.relation!=='isovalent'?'0 0 720 580':'85 10 550 525',class:'triangle-chart','aria-label':t('triangle',state.locale)});
   const selected=activeColor(state.composition);
@@ -28,6 +29,8 @@ export function TriangleView(state,dispatch) {
       group.append(svg('circle',{cx,cy,r:34,fill:'transparent'}));
       if(set.has(field.label))group.append(svg('circle',{cx,cy,r:29,class:'relation-ring'}));
       group.append(svg('circle',{cx,cy,r:24,fill:color(field)}));
+      // task 326: the register letters on the field, as the circle shows its hue numbers; dark text on light fields, light on dark ones
+      group.append(svg('text',{x:cx,y:cy,class:`atlas-letters ${historicalToDisplay(field).lab[0]>.6?'on-light':'on-dark'}`,'text-anchor':'middle','dominant-baseline':'central','aria-hidden':'true'},pair));
       if(field.label===selected.label)group.append(svg('path',{d:`M${cx-5} ${cy+34}h10`,stroke:'currentColor','stroke-width':3}));
       activateSVG(group,()=>dispatch('selectedRegister',pair),field.label,`triangle-${pair}`,field.label===selected.label);if(pair===state.selectedRegister)group.setAttribute('tabindex','0');chart.append(group);
     }
