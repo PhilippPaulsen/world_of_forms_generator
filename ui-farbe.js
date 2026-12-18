@@ -37,6 +37,7 @@
     get 'reason.fill.off'() { return tr('farbe.reason.fillOff', null, 'Fläche füllen einschalten'); },
     get 'reason.farborgel.loading'() { return tr('farbe.reason.organLoading', null, 'Farborgel lädt noch.'); },
     get 'reason.lightness.series'() { return tr('farbe.reason.lightnessSeries', null, 'Nur für 2, 3, 4 und V: eine Reihe in einem Farbton lebt von ihren Helligkeitsstufen.'); },
+    'lightness.pale': function (n, pct) { return tr('farbe.lightness.pale', { n: n, pct: pct }, 'Gleiche Helligkeit: ' + n + ' Farbe(n) sehr blass, weniger als 30 % ihrer Farbigkeit bleiben (am stärksten: ' + pct + ' %).'); },
     get 'reason.lightness.noAnchor'() { return tr('farbe.reason.lightnessNoAnchor', null, 'Nur für eine Harmonie aus dem Anker (nicht für Unbunt und nicht für eine Auswahl aus der Farborgel).'); },
     'anchor.hue.title': function (n) { return tr('farbe.anchor.hueTitle', { n: n }, 'Farbton ' + n); },
     'anchor.hue.context': function (n) { return tr('farbe.anchor.hueContext', { n: n }, 'für Farbton ' + n + '/24'); },
@@ -389,7 +390,9 @@
     // drops the stored selection for every type but 'custom'.
     neutralMemo = null; { const an = anchorFor(activeLayer); if (an && an.neutral) delete an.neutral; }   // task 154: any harmony applied (key, handoff, dropdown) ends the neutral state and drops the remembered type
     setLastHarmonyTypeFor(activeLayer, type);
-    matchedFor.set(activeLayer, { type: type, matched: pendingMatched }); pendingMatched = false;   // task 327: what THIS application did, for farborgelSelectionFor()
+    { const own = type !== CUSTOM_HARMONY_TYPE, report = pendingReport;   // task 327: what THIS application did, for farborgelSelectionFor(); a handed-back selection never counts (a stale flag from a failed apply must not reach it)
+      matchedFor.set(activeLayer, { type: type, matched: own && pendingMatched }); pendingMatched = false; pendingReport = null;
+      if (own && report) paleToast(report); }
     if (type === CUSTOM_HARMONY_TYPE) setLastSelectionFor(activeLayer, JSON.parse(JSON.stringify(selection)));
     renderFaceColorsPanel();
     redraw();
@@ -402,6 +405,17 @@
   // rebuilds exactly the colors that were painted, whatever the switch says now; a sheet restored from a session has no entry: not matched.
   let lightnessOn = false;
   let pendingMatched = false;   // set by applyHarmony() just before applySelection(), consumed there on success (a handed-back selection never matches)
+  let pendingReport = null;     // task 327 S3: the match report of that application (its `pale` list), consumed with pendingMatched
+  let lastPaleToast = { text: '', at: 0 };
+  // S3: a toast, no lock: members that kept under 30 % of their chroma (LightnessMatch.PALE_*). The same text is not repeated within 6 s (stepping the anchor re-applies at every step).
+  function paleToast(report) {
+    if (!report || !report.pale || !report.pale.length) return;
+    const worst = Math.min.apply(null, report.pale.map(function (i) { return report.kept[i]; }));
+    const text = T['lightness.pale'](report.pale.length, Math.round(worst * 100)), now = Date.now();
+    if (text === lastPaleToast.text && now - lastPaleToast.at < 6000) return;
+    lastPaleToast = { text: text, at: now };
+    UI.toast(text, 6000);
+  }
   const matchedFor = new Map();
   const lightnessBtn = $('#btn-lightness-match');
   function lightnessReady() { return typeof window.farborgelMatchLightness === 'function' && typeof window.farborgelLightnessApplies === 'function'; }
@@ -417,7 +431,7 @@
     const a = anchorFor(activeLayer);
     if (!a) return;
     let selection;
-    try { const built = buildSelection(a, type, lightnessOn); selection = built.selection; pendingMatched = built.matched; }
+    try { const built = buildSelection(a, type, lightnessOn); selection = built.selection; pendingMatched = built.matched; pendingReport = built.report; }
     catch (e) { UI.toast(T['organ.error'](e.message)); return; }
     applySelection(selection, type);
   }

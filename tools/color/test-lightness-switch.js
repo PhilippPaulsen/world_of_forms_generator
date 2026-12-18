@@ -84,9 +84,15 @@ check('buildSelection is the one place a selection is made: applyHarmony and far
 })());
 check('only the types 2, 3, 4 and V are matched (lightnessApplies is asked in buildSelection and in the click handler)', /if \(!match \|\| !lightnessApplies\(type\)\)/.test(UFC) && /lightnessApplies\(type\)\) applyHarmony\(type\)/.test(UFC));
 check('applyHarmony stays a thin wrapper that ends in applySelection(selection, type) (test-farborgel-handoff.js reads it so)', /function applyHarmony\(type\)[\s\S]*?applySelection\(selection, type\);\s*\n\s*\}/.test(UFC));
-check('what an application did is recorded where it succeeds (applySelection), after setLastHarmonyTypeFor', /setLastHarmonyTypeFor\(activeLayer, type\);\s*\n\s*matchedFor\.set\(activeLayer, \{ type: type, matched: pendingMatched \}\)/.test(UFC));
+check('what an application did is recorded where it succeeds (applySelection), after setLastHarmonyTypeFor, and a handed-back selection never counts as matched', /setLastHarmonyTypeFor\(activeLayer, type\);\s*\n\s*\{ const own = type !== CUSTOM_HARMONY_TYPE, report = pendingReport;[^\n]*\n\s*matchedFor\.set\(activeLayer, \{ type: type, matched: own && pendingMatched \}\)/.test(UFC));
 check('the second module unlocks the row through its own ready event', /addEventListener\('farborgel-lightness-ready'/.test(UFC) && /dispatchEvent\(new Event\('farborgel-lightness-ready'\)\)/.test(MOD));
 check('no fixed colour or font in the switch code (tokens only, typography A2/A7 in spirit)', !/#[0-9a-fA-F]{3,8}\b|font-size|fontSize|style\.(color|background|font)/.test(UFC.slice(UFC.indexOf('let lightnessOn'), UFC.indexOf('function applyHarmony'))));
+
+console.log('\n== 3b. the toast "too pale" (S3) ==');
+check('the toast is shown on success only, from applySelection, never for a handed-back selection, and is not repeated within 6 s', /if \(own && report\) paleToast\(report\)/.test(UFC) && /now - lastPaleToast\.at < 6000/.test(UFC) && /UI\.toast\(text, 6000\)/.test(UFC));
+check('it names the count and the strongest loss from the match report (pale, kept) and locks nothing', /report\.pale\.map\(function \(i\) \{ return report\.kept\[i\]; \}\)/.test(UFC) && !/setDisabled\(lightnessBtn, [^)]*pale/.test(UFC));
+check('the text comes from the dictionary key farbe.lightness.pale with {n} and {pct}', /tr\('farbe\.lightness\.pale', \{ n: n, pct: pct \}/.test(UFC) && /\{n\}[^']*\{pct\}/.test(I18N));
+check('sabotage: a toast for a custom selection would be seen', !/if \(report\) paleToast\(report\)/.test(UFC) && /if \(report\) paleToast\(report\)/.test(UFC.replace('if (own && report) paleToast(report)', 'if (report) paleToast(report)')));
 
 console.log('\n== 4. loading and the phone ==');
 const ver = (HTML.match(/core\/farborgel-selection\.mjs\?v=([0-9]{8}[a-z]+)/) || [])[1];
