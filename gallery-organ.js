@@ -10,6 +10,7 @@
 const ORGAN_WAIT_MS = 100;         // the skeleton shows only when the answer takes longer than this (no flicker for a fast one)
 const ORGAN_TIMEOUT_MS = 10000;    // no answer after this long: the error state
 const ORGAN_HISTORY_MAX = 30;      // the last forms visited, the session only (never stored)
+const ORGAN_STUDIO_MAX = typeof TRANSPORT_V2_MAX_LINES === 'number' ? TRANSPORT_V2_MAX_LINES : 500;   // what the studio takes in one link (core/orbits.js), read not copied
 const ORGAN_SIDE = 4;              // places of the ring on each side (the skeleton; a small net shows fewer tiles, no empty place)
 const ORGAN_MSG = {
     error: 'Could not compute neighbours.',
@@ -120,7 +121,8 @@ function _organBuild() {
     nav.appendChild(_organButton('icon-btn', 'chevronLeft', 'Lighter neighbour', 'organ-prev'));
     nav.appendChild(_organButton('icon-btn', 'chevronRight', 'Denser neighbour', 'organ-next'));
     const note = document.createElement('p'); note.className = 'organ-note'; note.id = 'organ-note';
-    mid.appendChild(fig); mid.appendChild(nav); mid.appendChild(note);
+    const studio = document.createElement('a'); studio.className = 'reg-btn reg-link organ-studio'; studio.id = 'organ-studio'; studio.setAttribute('target', '_blank'); studio.setAttribute('rel', 'noopener'); studio.textContent = 'Open in Studio'; studio.hidden = true;   // task 323c: the whole centre (any number of orbits) as the v2 link of the studio, like the bar
+    mid.appendChild(fig); mid.appendChild(nav); mid.appendChild(studio); mid.appendChild(note);
     stage.appendChild(left); stage.appendChild(mid); stage.appendChild(right);
     const err = document.createElement('div'); err.className = 'organ-error'; err.id = 'organ-error'; err.hidden = true;
     const et = document.createElement('p'); et.id = 'organ-error-text'; et.className = 'organ-error-text';
@@ -242,6 +244,14 @@ function _organRenderNav() {
     p.setAttribute('aria-disabled', ready && st.lighter === 0 ? 'true' : 'false');
     n.setAttribute('aria-disabled', ready && st.denser === 0 ? 'true' : 'false');
 }
+function _organRenderStudio() {
+    const st = _organSt, a = _organEl('organ-studio');
+    if (!a) return;
+    const ok = st.status === 'ready' && st.centre && st.centre.orbits && st.centre.orbits.length && st.centre.orbits.length <= ORGAN_STUDIO_MAX && typeof regStudioHref === 'function';
+    a.hidden = !ok;
+    if (ok) a.setAttribute('href', regStudioHref({ kind: 'main', grid: st.spec, tokens: st.centre.orbits }));
+    else a.removeAttribute('href');
+}
 function _organRenderNote() { _organEl('organ-note').textContent = _organSt.note; }
 function _organRender() {
     const st = _organSt, d = _organDlg;
@@ -251,7 +261,7 @@ function _organRender() {
     err.hidden = st.status !== 'error'; stage.hidden = st.status === 'error';
     _organEl('organ-error-text').textContent = st.error;
     d.setAttribute('aria-busy', st.status === 'loading' ? 'true' : 'false');
-    _organRenderCentre(); _organRenderRing(); _organRenderStrip(); _organRenderLists(); _organRenderNav(); _organRenderNote();
+    _organRenderCentre(); _organRenderRing(); _organRenderStrip(); _organRenderLists(); _organRenderNav(); _organRenderStudio(); _organRenderNote();
 }
 function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(text); }
 function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
