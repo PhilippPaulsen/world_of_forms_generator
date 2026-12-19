@@ -56,6 +56,7 @@ These terms describe structures and operations, independent of any specific patt
 | Atlas | Atlas | proper name / view of the Farborgel page (the 28 registers x 24 hues); "Atlasfarben" = atlas colors; not translated further |
 | Weißgleiche / Schwarzgleiche | isotints / Black (isotints) | UI text on the main page and the Farborgel page ("White (isotints)", "Black (isotints)"); core/color.js still says "Isotones (Schwarzgleiche)" - to be unified (type K) |
 | Wertgleich / Wertgleiche | Value (equal value) | UI text; "isovalent" stays only in code identifiers (relation keys), not in visible English |
+| Helligkeitsgleich / Gleiche Helligkeit | Equal lightness | UI switch (task 327): the harmony colors take the Oklab lightness of the anchor; NOT "Wertgleich" (V, equal white and black content); "Wert" does not appear in its name |
 
 ---
 

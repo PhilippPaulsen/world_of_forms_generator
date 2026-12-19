@@ -583,6 +583,9 @@
         <button id="btn-harmony-s" class="icon-btn" type="button" title="Schatten (Schattenreihe)" aria-label="Schatten (Schattenreihe)" data-i18n-label="index.schatten-schattenreihe">S</button>
         <button id="btn-harmony-v" class="icon-btn" type="button" title="Wert (Wertgleich)" aria-label="Wert (Wertgleich)" data-i18n-label="index.wert-wertgleich">V</button>
       </div>
+      <!-- Task 327: one switch for both families (not part of either cluster), the letter L after its own divider (like B, W, S, V): the harmony colors take the lightness of the anchor. Only for 2, 3, 4 and V; locked with a reason otherwise. NOT "Wertgleich" (V). -->
+      <span class="nav-divider nav-divider-c" aria-hidden="true"></span>
+      <button id="btn-lightness-match" class="icon-btn" type="button" aria-pressed="false" title="Gleiche Helligkeit: die Harmoniefarben nehmen die Helligkeit des Ankers an. Helle Anker machen sie blass. Nicht Wertgleich (V)." aria-label="Gleiche Helligkeit: die Harmoniefarben nehmen die Helligkeit des Ankers an. Helle Anker machen sie blass. Nicht Wertgleich (V)." data-i18n-label="index.helligkeitsgleich">L</button>
       <span class="nav-divider nav-divider-b" aria-hidden="true"></span>
       <div class="stepper" id="farbe-anchor-hue-stepper" role="group" aria-label="Anker Farbton" data-i18n-label="index.anker-farbton">
         <svg class="ico stepper-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
@@ -1874,6 +1877,8 @@
        for ui-farbe.js/sketch.js (classic scripts) to call - a module script coexists fine with the
        classic p5-bootstrap scripts above (real-browser verified, no conflicts). -->
   <script type="module" src="core/farborgel-selection.mjs?v=20270208lnk"></script>
+  <!-- Task 327: the equal-lightness step (window.farborgelMatchLightness); a second module entry, its imports are in the map above. -->
+  <script type="module" src="color-harmony/ui/LightnessMatch.mjs?v=20270208lnk"></script>
   <!-- Dark Mode toggle removed from UI - body never gets the .dark class,
        so the app stays permanently in Light Mode (the var(--background)/
        var(--text) defaults in :root). The body.dark CSS variable overrides

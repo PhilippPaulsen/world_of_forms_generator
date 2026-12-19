@@ -127,7 +127,10 @@ export function seriesMembers(anchor,relation) {
   const field=validateColor(anchor);
   if(field.source!=='atlas'||!field.hueIndex)throw new Error('Series selection requires a chromatic atlas anchor');
   const data=Engine.harmonies(field),values=data[keys[relation]];
-  if(relation==='shadowSeries'||relation==='isovalent')return values;
+  if(relation==='shadowSeries')return values;
+  // Task 327 (addendum): the equal-value circle (V) begins with the chosen color and runs on around the circle (anchor 7: 7, 8, ... 24, 1, ... 6). The members are the same
+  // 24 fields as before, only their order is turned, so every color byte per hue is unchanged; the series moves along when the anchor changes (it is rebuilt from the anchor).
+  if(relation==='isovalent'){const i=values.findIndex(f=>f.hueIndex===field.hueIndex);return i<=0?values:[...values.slice(i),...values.slice(0,i)];}
   const labels=new Set([field.label,...values.map(f=>f.label)]);
   return Engine.triangle(field.hueIndex).filter(f=>labels.has(f.label));
 }

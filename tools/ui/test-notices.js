@@ -298,7 +298,7 @@ T('source', () => {
     const files = { 'ui.js': UI_SRC, 'ui-net.js': rd('ui-net.js'), 'ui-farbe.js': rd('ui-farbe.js'), 'ui-layers.js': rd('ui-layers.js'), 'sketch.js': rd('sketch.js') };
     const calls = {};
     Object.keys(files).forEach(f => { const c = strip(files[f]); calls[f] = (c.match(/\b(?:UI\.)?toast\(/g) || []).length - (f === 'ui.js' ? 1 : 0); });   // minus the definition in ui.js
-    check('the call sites of the toast are the same as before, signatures unchanged: ui.js 4 (showReason, the stepper\'s typed limit, blocked step, step note), ui-net.js 2 (the typed limits), ui-farbe.js 1 (the Farborgel error), ui-layers.js 0 (the diamond no longer toasts: sketch.js\'s setTimelineStatus notifies the refusal), sketch.js 1 (the net notes)', J(calls) === J({ 'ui.js': 4, 'ui-net.js': 2, 'ui-farbe.js': 1, 'ui-layers.js': 0, 'sketch.js': 1 }), J(calls));
+    check('the call sites of the toast are the same as before, signatures unchanged: ui.js 4 (showReason, the stepper\'s typed limit, blocked step, step note), ui-net.js 2 (the typed limits), ui-farbe.js 2 (the Farborgel error; task 327: the "too pale" note of the equal-lightness switch), ui-layers.js 0 (the diamond no longer toasts: sketch.js\'s setTimelineStatus notifies the refusal), sketch.js 1 (the net notes)', J(calls) === J({ 'ui.js': 4, 'ui-net.js': 2, 'ui-farbe.js': 2, 'ui-layers.js': 0, 'sketch.js': 1 }), J(calls));
     check('no call site passes a key or options yet (the routing commit does): every UI.toast( call has the text and at most a number', Object.keys(files).every(f => !/\bUI\.toast\([^)]*\{/.test(strip(files[f]))));
 });
 
