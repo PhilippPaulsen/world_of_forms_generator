@@ -13,6 +13,11 @@
 // 10. Open in Studio: a combination of 5+ orbits opens in the studio with the same orbits and picture (sigFingerprint), the canvas the same after a reload (MT-1: toDataURL)
 // 13. the tops of Chosen, the drawing and Add are level (+-1 px) at 1100 and 1440, with "No form matches." and with the hint (323d)
 // 12. the criteria about the added line (323d): aria-pressed, filtered list, the tile is the spelling that is added, keys, the head keeps its height, one hairline
+// 14. a tablet (touch, 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820; 323g): the head wraps below 1100 px (title row, then criteria + tools), every button of the head and every candidate lies inside the dialog, nothing scrolls sideways, the criteria are 44 px or more;
+//     a TAP on the backdrop closes (an open history first), a tap inside does not, the Close button closes by touch; with a mouse the backdrop still does not close (part 7)
+// 15. the note of a criterion (323g): a toggle writes "<name> (on)" / "(off)" into #organ-note (nothing said in #reg-live), the next Add or Remove clears it, the note takes no height above the picture (the tops stay level)
+// 17. the dialog starts at the top when the visible viewport is smaller than 100vh (iPad Safari with the bars shown; 323g): dvh with vh before it, no vertical auto margin; top, title and Close stay on the screen
+// 16. a combination opened in the studio is a "Recently viewed" entry (323g): "Open in Studio" of the dialog stores the file name of the combination (the key wof-register-recent, newest first), after a reload the list offers it and a tap finds it again ("Found ..."); a combination of one orbit too; nothing is stored without the click
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
 const fs = require('fs'), path = require('path');
@@ -22,6 +27,7 @@ const HTML = fs.readFileSync(path.join(ROOT, 'gallery.html'), 'utf8'), JS = fs.r
 let checks = 0, failures = 0, quiet = false;
 const check = (name, ok, detail) => { if (quiet) return; checks++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 300) + ']' : ''}`); };
 
+const ORG_TIPS = { closed: 'Closed: no loose ends', centreDense: 'Centre dense: lines gather towards the centre', centreOpen: 'Centre open: the centre stays empty', edge: 'Touches edge: the added line reaches the cell edge', family: 'Same family: the added line joins the same node numbers as a chosen orbit', node: 'Shares a node: the added line shares a node number with a chosen orbit', parallel: 'Parallel: the added line runs beside a chosen line, half or two thirds as long', turn: 'Same turn: the added line swings the same way as the chosen lines' };
 async function scenario(h, parts, big) {
     const R = {}, ev = h.ev, sleep = h.sleep, want = n => !parts || parts.includes(n);
     const waitFor = async (expr, ms) => { for (let i = 0; i < (ms || 20000) / 20; i++) { if (await ev(expr)) return true; await sleep(20); } return false; };
@@ -354,6 +360,108 @@ async function scenario(h, parts, big) {
         R.p13 = bad.length === 0;
         check('(13) at 1100 and 1440: the first tile of Chosen, the drawing and the first tile of Add start at the same height (+-1 px); also with "No form matches." (its note takes no height above the grid and stays visible inside it) and with the hint "Narrow with the criteria." at the end of the grid', R.p13, bad.join(' ; ') || JSON.stringify(seen));
     }
+    // ---- 14: a tablet with touch (323g): the head wraps, everything lies in the dialog, a tap on the backdrop closes
+    if (want(14)) {
+        const bad = [], seen = [];
+        const tap = async ([x, y]) => { await h.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(50); await h.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); };
+        const isOpen = () => ev(`document.getElementById('organ').open`);
+        try {
+            for (const [w, hh] of [[768, 1024], [820, 1180], [1024, 768], [1180, 820]]) {
+                await fresh(w, hh);
+                await h.send('Emulation.setDeviceMetricsOverride', { width: w, height: hh, deviceScaleFactor: 1, mobile: true });
+                await h.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                await ev('location.reload()'); await sleep(900); await idle();
+                const coarse = await ev(`matchMedia('(pointer: coarse)').matches`);
+                const f = await firstFile(); await select(f);
+                await tap(await h.center('#reg-play')); await ready();
+                const m = await ev(`(() => { const d = document.getElementById('organ'), dr = d.getBoundingClientRect(), r = e => e.getBoundingClientRect(), q = s => document.querySelector(s), head = q('.organ-head');
+                    const inside = e => { const b = r(e); return b.left >= dr.left - 0.5 && b.right <= dr.right + 0.5; };
+                    const btns = [...d.querySelectorAll('.organ-head button')], cands = [...d.querySelectorAll('.organ-cand')];
+                    return { open: d.open, outside: btns.filter(b => !inside(b)).map(b => b.id), candOut: cands.filter(b => !inside(b)).length, cands: cands.length, closeIn: inside(q('#organ-close')),
+                        sw: d.scrollWidth - d.clientWidth, hsw: head.scrollWidth - head.clientWidth, small: [...d.querySelectorAll('#organ-crit button')].filter(b => r(b).width < 44 || r(b).height < 44).length,
+                        wrapped: r(q('.organ-crit')).top > r(q('.organ-title')).bottom - 1, tools: r(q('.organ-tools')).top >= r(q('.organ-title')).bottom - 1, headH: Math.round(r(head).height), dlg: [dr.left, dr.top, dr.right, dr.bottom].map(Math.round) }; })()`);
+                const back = () => [4, Math.round(hh / 2)];   // the dimmed margin of the dialog (16 px wide)
+                // a tap inside does not close
+                await tap(await h.center('#organ-title')); const inStay = await isOpen();
+                // history open: a tap on the backdrop closes the list first, the next one the dialog
+                await tap(await h.center('#organ-hist')); const histOpen = await ev(`!document.getElementById('organ-hist-list').hidden`);
+                await tap(back()); const afterOne = { dlg: await isOpen(), hist: await ev(`!document.getElementById('organ-hist-list').hidden`) };
+                await tap(back()); const closed = !(await isOpen());
+                const focusBack = await ev(`document.activeElement.getAttribute('data-file')`);
+                // the Close button by touch
+                await tap(await h.center('#reg-play')); await ready(); await tap(await h.center('#organ-close')); const closeBtn = !(await isOpen());
+                seen.push([w, hh, m.headH, m.wrapped]);
+                const wantWrap = w < 1100;
+                if (!coarse) bad.push(w + ' the emulation is not coarse');
+                if (!(m.open && m.outside.length === 0 && m.closeIn && m.candOut === 0 && m.cands > 0 && m.sw <= 1 && m.hsw <= 1 && m.small === 0 && m.wrapped === wantWrap && (!wantWrap || m.tools))) bad.push(w + ' layout ' + JSON.stringify(m));
+                if (!(inStay && histOpen && afterOne.dlg && !afterOne.hist && closed && focusBack === f && closeBtn)) bad.push(w + ' taps ' + JSON.stringify({ inStay, histOpen, afterOne, closed, focusBack, closeBtn }));
+            }
+        } finally { await h.send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+        R.p14 = bad.length === 0;
+        check('(14) tablet with touch at 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820: the head wraps below 1100 px (the criteria and the tools under the title), the buttons of the head and the candidates lie inside the dialog, nothing scrolls sideways, the criteria are 44 px or more; a tap inside stays, a tap on the backdrop closes the open history first and then the dialog (focus on the tile), the Close button closes by touch', R.p14, bad.join(' ; ') || JSON.stringify(seen));
+    }
+    // ---- 17: the dialog starts at the top when the visible viewport is smaller than 100vh (iPad Safari with the bars shown; 323g)
+    if (want(17)) {
+        const bad = [], seen = [];
+        let html = '';
+        const rule0 = () => (html.match(/\.organ \{[^}]*\}/) || [''])[0];
+        let rule = '', staticOk = false;
+        const check17 = () => { rule = rule0(); staticOk = /height: calc\(100vh - 32px\); height: calc\(100dvh - 32px\)/.test(rule) && /max-height: calc\(100vh - 32px\); max-height: calc\(100dvh - 32px\)/.test(rule) && /margin: 16px auto 0;/.test(rule) && !/margin: auto/.test(rule); };
+        try {
+            // layout viewport 1180 / 1024 (what 100vh would be), visible 1000 / 900: the dialog is forced to the height 100vh would give
+            for (const [w, full, vis] of [[820, 1180, 1000], [768, 1024, 900]]) {
+                await fresh(w, vis);
+                await h.send('Emulation.setDeviceMetricsOverride', { width: w, height: vis, deviceScaleFactor: 1, mobile: true });
+                await h.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                await ev('location.reload()'); await sleep(900); await idle();
+                const f = await firstFile(); await select(f);
+                await ev(`document.getElementById('reg-play').click()`); await ready();
+                html = await ev(`fetch('gallery.html').then(r => r.text())`); check17();
+                await ev(`(() => { const s = document.createElement('style'); s.id = 'sim-tall'; s.textContent = '#organ { height: ${full - 32}px !important; max-height: none !important; }'; document.head.appendChild(s); })()`); await sleep(200);
+                const m = await ev(`(() => { const r = s => document.querySelector(s).getBoundingClientRect(), d = r('#organ'); return { top: Math.round(d.top), titleTop: Math.round(r('#organ-title').top), closeTop: Math.round(r('#organ-close').top), vis: innerHeight }; })()`);
+                seen.push([w, vis, m.top, m.titleTop]);
+                if (!(m.top >= 0 && m.titleTop >= 0 && m.closeTop >= 0)) bad.push(w + ' ' + JSON.stringify(m));
+            }
+        } finally { await h.send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+        R.p17 = bad.length === 0 && staticOk;
+        check('(17) the dialog is 100dvh (100vh before it) high and starts 16 px from the top without a vertical auto margin (static), and a dialog taller than the visible viewport (820 x 1000 and 768 x 900 with the height of 1180 / 1024) keeps its top, its title and Close on the screen (top >= 0)', R.p17, JSON.stringify([staticOk, seen, bad]));
+    }
+    // ---- 15: the note of a criterion (323g)
+    if (want(15)) {
+        await fresh(1280, 900);
+        const f = await firstFile(); await play(f);
+        const note = () => ev(`document.getElementById('organ-note').textContent`);
+        const live = () => ev(`document.getElementById('reg-live').textContent`);
+        const tops = () => ev(`[document.querySelector('.organ-block'), document.getElementById('organ-centre-art'), document.getElementById('organ-grid')].map(e => Math.round(e.getBoundingClientRect().top))`);
+        const t0 = await tops(), l0 = await live();
+        await h.click('#organ-crit-closed'); await ready(); const a = await note(), la = await live();
+        await h.click('#organ-crit-closed'); await ready(); const b = await note();
+        await h.click('#organ-crit-turn'); await ready(); const c = await note(), tc = await tops();
+        await h.click('#organ-crit-centreDense'); await ready(); const d = await note();
+        await h.click('#organ-crit-centreOpen'); await ready(); const e = await note(), pe = await ev(`document.getElementById('organ-crit-centreDense').getAttribute('aria-pressed')`);
+        await ev(`document.querySelectorAll('#organ-crit button.active, #organ-crit button[aria-pressed="true"]').forEach(x => x.click())`); await ready();
+        await add(1); const g = await note();
+        R.p15 = a === ORG_TIPS.closed + ' (on)' && b === ORG_TIPS.closed + ' (off)' && c === ORG_TIPS.turn + ' (on)' && d === ORG_TIPS.centreDense + ' (on)' && e === ORG_TIPS.centreOpen + ' (on)' && pe === 'false' && g === '' && la === l0 && JSON.stringify(t0.map(x => x)) === JSON.stringify(tc.map(x => x));
+        check('(15) a criterion writes "<name> (on)" or "(off)" into the note under the picture (the last one wins, also when Centre open releases Centre dense), says nothing in #reg-live, leaves the tops level, and the next Add clears the note', R.p15, JSON.stringify([a, b, c, d, e, pe, g, la === l0, t0, tc]));
+    }
+    // ---- 16: a combination opened in the studio goes into "Recently viewed" (323g)
+    if (want(16)) {
+        await fresh(1280, 900);
+        const f = await firstFile(); await play(f); await add(1); await add(1);
+        await ev(`document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#organ-studio')) e.preventDefault(); }, true)`);   // no new tab in the test; the handler of the link itself still runs
+        const c = await ev(`JSON.stringify({ file: _organSt.centre.file, display: _organSt.centre.display, n: _organSt.centre.orbits.length })`).then(JSON.parse);
+        const before = JSON.parse(await ev(`localStorage.getItem('wof-register-recent')`) || '{"forms":[]}').forms;   // the form selected in the bar is in it (305), the combination is not
+        await h.click('#organ-studio'); await sleep(150);
+        const stored = JSON.parse(await ev(`localStorage.getItem('wof-register-recent')`) || 'null');
+        await ev(`organClose()`); await sleep(100);
+        await h.load(1280, 900);
+        await h.click('#reg-search-input'); await sleep(200);
+        const sug = await ev(`[...document.querySelectorAll('#reg-suggest [role="option"]')].map(o => o.getAttribute('data-recent'))`);
+        await h.click('#reg-suggest-0'); await sleep(900);
+        const msg = await ev(`(document.getElementById('reg-msg') || {}).textContent || ''`);
+        R.p16 = c.n === 3 && before.length === 1 && !before.includes(c.file) && !!stored && stored.v === 1 && stored.forms[0] === c.file && sug[0] === c.file && msg === 'Found ' + c.display;
+        check('(16) "Open in Studio" of the dialog stores the combination (' + c.file + ') as the newest entry of wof-register-recent (not before the click), after a reload the list offers it and a tap finds it again (' + msg + ')', R.p16, JSON.stringify([c, before, stored, sug, msg]));
+    }
     return R;
 }
 
@@ -365,7 +473,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -389,13 +497,25 @@ async function scenario(h, parts, big) {
             ['Esc closes the whole dialog with the history open', 'ORG', "d.addEventListener('cancel', ev => { if (!hl.hidden) { ev.preventDefault(); _organHistClose(true); } });", "", [6]],
             ['the focus does not return to the tile', 'ORG', "if (t && typeof t.focus === 'function') t.focus({ preventScroll: true });", "", [7]],
             ['a click on the backdrop closes', 'ORG', "d.addEventListener('keydown', _organKey);", "d.addEventListener('keydown', _organKey); d.addEventListener('click', ev => { if (ev.target === d) organClose(); });", [7]],
+            ['the backdrop closes for a mouse too (the touch test is gone)', 'ORG', "_downOnBackdrop = ev.target === d && _organTouchScreen();", "_downOnBackdrop = ev.target === d;", [7]],
+            ['the dialog is centred again (margin: auto)', 'HTML', 'margin: 16px auto 0; padding: 0; overflow: hidden;', 'margin: auto; padding: 0; overflow: hidden;', [17]],
+            ['the dialog height is vh only (no dvh)', 'HTML', 'height: calc(100dvh - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);', 'max-height: calc(100vh - 32px);', [17]],
+            ['the head does not wrap on a tablet', 'HTML', '.organ-head { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; }', '', [14]],
+            ['a tap on the backdrop does not close', 'ORG', "if (!hit) return; if (!hl.hidden)", "return; if (!hl.hidden)", [14]],
+            ['a tap on the backdrop closes the dialog with the history open', 'ORG', "if (!hl.hidden) _organHistClose(true); else organClose(); });", "organClose(); });", [14]],
+            ['the criteria are small on touch', 'HTML', '.organ-crit { margin-left: 0; flex-wrap: wrap; }', '.organ-crit { margin-left: 0; flex-wrap: wrap; } .organ-crit button { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }', [14]],
+            ['a criterion writes no note', 'ORG', "st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();", "", [15]],
+            ['the note does not say on / off', 'ORG', "return c ? c.name + (on ? ' (on)' : ' (off)') : '';", "return c ? c.name : '';", [15]],
+            ['a criterion says its note aloud', 'ORG', "st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();", "_organSetNote(organCritNote(id, !!st.filter[id]));", [15]],
+            ['"Open in Studio" does not remember the combination', 'ORG', "if (c && c.file && c.display && typeof regRecentAdd === 'function') regRecentAdd(c.file, c.display);", "", [16]],
+            ['the combination is remembered when it is shown (without a click)', 'ORG', "organRemember(st, res.centre);", "organRemember(st, res.centre); regRecentAdd(res.centre.file, res.centre.display);", [16]],
             ['the live region does not move back', 'ORG', "if (_organLive && _organLive.parent) {", "if (false) {", [7]],
             ['no scroll restore', 'ORG', "window.scrollTo(window.scrollX || 0, st.scroll || 0);", "", [7]],
             ['the error state has no way back', 'ORG', "eb.addEventListener('click', () => organClose());", "", [8]],
             ['the error text is another', 'ORG', "error: 'Could not compute neighbours.',", "error: 'Something went wrong.',", [8]],
             ['the grid does not scroll (the whole dialog does)', 'HTML', 'overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; overscroll-behavior: contain;', 'overflow: visible; flex: 1 1 auto;', [9]],
             ['the columns overlap', 'HTML', 'column-gap: 32px; padding: 12px 16px 16px;', 'column-gap: 0; margin: 0 -200px; padding: 12px 16px 16px;', [9]],
-            ['the dialog is taller than the window', 'HTML', 'height: calc(100vh - 32px); max-height: calc(100vh - 32px);', 'height: 1400px; max-height: none;', [9]],
+            ['the dialog is taller than the window', 'HTML', 'height: calc(100dvh - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);', 'height: 1400px; max-height: none;', [9]],
             ['the criteria wrap onto a second row', 'HTML', '.organ-gap { flex: 1 1 auto; }', '.organ-head { flex-wrap: wrap; } .organ-crit { flex: 0 0 100%; order: 5; } .organ-gap { flex: 1 1 auto; }', [9]],
             ['the studio link loses an orbit', 'ORG', "tokens: st.centre.orbits })", "tokens: st.centre.orbits.slice(0, 2) })", [10]],
             ['Add starts 80 px lower than the drawing', 'HTML', '.organ-spacer { margin: 0;', '.organ-grid { margin-top: 80px; } .organ-spacer { margin: 0;', [13]],

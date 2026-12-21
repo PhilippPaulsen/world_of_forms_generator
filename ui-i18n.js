@@ -449,6 +449,7 @@
     'more.state.on': { de: 'an', en: 'on' },
     'more.state.off': { de: 'aus', en: 'off' },
     'farbe.reason.fillOff': { de: 'Fläche füllen einschalten', en: 'Turn on face fill' },
+    'farbe.hint.fillOffGray': { de: 'Gesetzt. Zu sehen ist die Farbe erst mit gefüllten Flächen: das Dreieck in der Leiste einschalten.', en: 'Set. The colour only shows with face fill on: turn on the triangle in the rail.' },   // task 323g (B4): a gray key (2, 3, 4) taps through while the fill is off; the tap changes nothing the person can see
     'farbe.reason.organLoading': { de: 'Farborgel lädt noch.', en: 'Color Organ is still loading.' },
     'farbe.reason.lightnessSeries': { de: 'Nur für 2, 3, 4 und V: eine Reihe in einem Farbton lebt von ihren Helligkeitsstufen.', en: 'Only for 2, 3, 4 and V: a series in one hue lives on its lightness steps.' },
     'farbe.reason.lightnessNoAnchor': { de: 'Nur für eine Harmonie aus dem Anker (nicht für Unbunt und nicht für eine Auswahl aus der Farborgel).', en: 'Only for a harmony made from the anchor (not for neutral and not for a selection from the Color Organ).' },

@@ -96,6 +96,7 @@ function _organButton(cls, icon, name, id) {
     b.setAttribute('title', name); b.setAttribute('aria-label', name);
     return b;
 }
+function _organTouchScreen() { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches; }
 function _organBuild() {
     if (_organDlg) return _organDlg;
     const mk = (tag, cls, id) => { const e = document.createElement(tag); if (cls) e.className = cls; if (id) e.id = id; return e; };
@@ -125,6 +126,8 @@ function _organBuild() {
     nav.appendChild(_organButton('icon-btn', 'chevronLeft', 'Previous candidate', 'organ-prev'));
     nav.appendChild(_organButton('icon-btn', 'chevronRight', 'Next candidate', 'organ-next'));
     const studio = mk('a', 'reg-btn reg-link organ-studio', 'organ-studio'); studio.setAttribute('target', '_blank'); studio.setAttribute('rel', 'noopener'); studio.textContent = 'Open in Studio'; studio.hidden = true;   // the whole combination as the v2 link of the studio, like the bar
+    // task 323g (B3): the combination opened in the studio goes into "Recently viewed" like a form opened from the bar (the same list, the same key wof-register-recent). Its file name is a name that `find` accepts (checked in 323g: "Found 4q1/4* 21a+41a"); regRecentAdd keeps its own gate
+    studio.addEventListener('click', () => { const c = _organSt.centre; if (c && c.file && c.display && typeof regRecentAdd === 'function') regRecentAdd(c.file, c.display); });
     const note = mk('p', 'organ-note', 'organ-note');
     const spacer = mk('p', 'organ-spacer'); spacer.setAttribute('aria-hidden', 'true'); spacer.innerHTML = '&nbsp;';   // task 323d: the heading line the middle column does not have: the drawing starts at the height of the first tile of Chosen and Add
     c2.appendChild(spacer); c2.appendChild(fig); c2.appendChild(nav); c2.appendChild(studio); c2.appendChild(note);
@@ -152,6 +155,10 @@ function _organBuild() {
     hb.addEventListener('click', () => { if (hl.hidden) _organHistOpen(); else _organHistClose(true); });
     d.addEventListener('cancel', ev => { if (!hl.hidden) { ev.preventDefault(); _organHistClose(true); } });   // Esc closes the open history first, the next Esc the dialog
     d.addEventListener('keydown', _organKey);
+    // task 323g (B1): on a touch screen (primary pointer coarse) a tap on the dimmed backdrop closes the dialog (no Esc there). The press AND the release must be on the backdrop (a drag that ends there closes nothing); an open history closes first, like Esc. With a mouse the backdrop still does not close (323c)
+    let _downOnBackdrop = false;
+    d.addEventListener('pointerdown', ev => { _downOnBackdrop = ev.target === d && _organTouchScreen(); });
+    d.addEventListener('click', ev => { const hit = _downOnBackdrop && ev.target === d; _downOnBackdrop = false; if (!hit) return; if (!hl.hidden) _organHistClose(true); else organClose(); });
     grid.addEventListener('scroll', _organFillCheck);
     return d;
 }
@@ -271,11 +278,14 @@ function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(te
 function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
 
 // ---- steps ------------------------------------------------------------------------------------------------------------------------------------------------------------
+// task 323g (B2a): the meaning of an icon is not findable on a touch screen (no tooltip, a long press only toggles): a toggle writes the name of the criterion and its state into the note under the picture. Silent (the button says aria-pressed; the live region keeps its own texts)
+function organCritNote(id, on) { const c = ORGAN_CRITS.find(x => x.id === id); return c ? c.name + (on ? ' (on)' : ' (off)') : ''; }
 function organCrit(id) {
     const st = _organSt;
     if (!st.open || st.status === 'error') return;
     st.filter = organToggle(st.filter, id);
-    organLoad(st.orbits, { filterChange: true });
+    organLoad(st.orbits, { filterChange: true });   // clears the note, so the text comes after it
+    st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();
 }
 function organAdd(x) {
     const st = _organSt;

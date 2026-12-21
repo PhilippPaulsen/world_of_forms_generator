@@ -129,7 +129,8 @@
     .reg-suggest [role="option"].is-active { outline: 2px solid var(--color-text); outline-offset: -2px; }
     @media (hover: hover) { .reg-suggest [role="option"]:hover { background: var(--hover-bg); } }
     /* task 323c: the Form organ as a tool to combine (gallery-organ.js): a modal <dialog> over the register; columns Chosen | Workspace | Add. Tokens and classes of style.css only; layout values are this page's own. */
-    .organ { --organ-tile: 92px; box-sizing: border-box; width: min(1400px, calc(100vw - 32px)); height: calc(100vh - 32px); max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: hidden; background: var(--color-bg); color: var(--color-text); border: 2px solid var(--color-text); border-radius: var(--radius); font-size: var(--size-base); line-height: var(--lh-caption); }
+    .organ { --organ-tile: 92px; box-sizing: border-box; width: min(1400px, calc(100vw - 32px)); height: calc(100vh - 32px); height: calc(100dvh - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: 16px auto 0; padding: 0; overflow: hidden; background: var(--color-bg); color: var(--color-text); border: 2px solid var(--color-text); border-radius: var(--radius); font-size: var(--size-base); line-height: var(--lh-caption); }
+    /* task 323g (B5, iPad Safari): with the tab and address bar shown, 100vh is the height WITHOUT the bars, taller than what is visible, and margin: auto centred that too tall box in the fixed box of the top layer: half of the head lay above the screen. Now the height is the dynamic viewport (dvh, vh as the fall-back before it) and the dialog starts 16px from the top (no vertical auto margin): a too tall box can only lose its bottom, the head stays in view and the lists scroll inside */
     .organ[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
     .organ::backdrop { background: transparent; backdrop-filter: brightness(0.55); }
     .reg-play { display: inline-flex; align-items: center; gap: 6px; }   /* task 323b: the icon beside the word, the bar keeps its row */
@@ -140,6 +141,12 @@
     .organ-crit-sep { flex: none; align-self: stretch; width: 1px; margin: 4px 0; background: var(--color-hairline); }   /* task 323d: the hairline between the criteria of the result and those of the added line */
     .organ-gap { flex: 1 1 auto; }
     .organ-tools { position: relative; display: flex; align-items: center; gap: var(--gap); flex: none; }
+    /* task 323g (B1): below 1100px the head (988px of title + eight criteria + tools) no longer fits the dialog: it wraps. Row 1 = the title, row 2 = the criteria and, at the right end, the tools (Close stays reachable). The DOM order is the visual order. At 1100px and up nothing changes (323d: one row of 53px) */
+    @media (max-width: 1099px) {
+        .organ-head { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; }
+        .organ-title { flex: 1 1 100%; white-space: normal; }
+        .organ-crit { margin-left: 0; flex-wrap: wrap; }
+    }
     .organ-body { display: grid; grid-template-columns: var(--organ-tile) clamp(300px, 32vw, 440px) minmax(0, 1fr); column-gap: 32px; padding: 12px 16px 16px; min-height: 0; }
     .organ-body[hidden], .organ-error[hidden] { display: none; }
     .organ-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
