@@ -35,6 +35,7 @@
   const tr = function (key, params, fallback) { const i = window.uiI18n; return i && i.has(key) ? i.t(key, params) : fallback; };
   const T = {
     get 'reason.fill.off'() { return tr('farbe.reason.fillOff', null, 'Fläche füllen einschalten'); },
+    get 'hint.fill.off.gray'() { return tr('farbe.hint.fillOffGray', null, 'Gesetzt. Zu sehen ist die Farbe erst mit gefüllten Flächen: das Dreieck in der Leiste einschalten.'); },   // task 323g (B4)
     get 'reason.farborgel.loading'() { return tr('farbe.reason.organLoading', null, 'Farborgel lädt noch.'); },
     get 'reason.lightness.series'() { return tr('farbe.reason.lightnessSeries', null, 'Nur für 2, 3, 4 und V: eine Reihe in einem Farbton lebt von ihren Helligkeitsstufen.'); },
     'lightness.pale': function (n, pct) { return tr('farbe.lightness.pale', { n: n, pct: pct }, 'Gleiche Helligkeit: ' + n + ' Farbe(n) sehr blass, weniger als 30 % ihrer Farbigkeit bleiben (am stärksten: ' + pct + ' %).'); },
@@ -607,7 +608,12 @@
   Object.keys(harmonyBtns).forEach(function (type) {
     const b = harmonyBtns[type];
     if (!b) return;
-    UI.guard(b, function () { if (isNeutral() && /^[234]$/.test(type)) grayKey(parseInt(type, 10)); else applyHarmony(type); });
+    // task 323g (B4): in the neutral state 2 / 3 / 4 are the gray keys and are NOT locked while the fill is off (the key still sets the grays); nothing changes on the sheet then, so it says so (a notice, once per tap).
+    // The fill is never switched on by this: the person does it (the triangle in the rail, marked by the dot)
+    UI.guard(b, function () {
+      if (isNeutral() && /^[234]$/.test(type)) grayKey(parseInt(type, 10)); else applyHarmony(type);
+      if (isNeutral() && /^[234]$/.test(type) && reason() === T['reason.fill.off']) UI.toast(T['hint.fill.off.gray'], 6000);
+    });
     // Group D Phase B4 follow-up: a plain one-shot action button has no built-in "pressed" state (unlike a
     // role="radio" choice) - UI.pressed() keeps aria-pressed in sync with the .active class syncHarmonyActive()
     // below toggles, the same helper .layer-btn's own active-invert buttons would use for a real toggle.
