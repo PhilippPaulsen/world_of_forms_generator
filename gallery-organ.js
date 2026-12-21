@@ -96,6 +96,7 @@ function _organButton(cls, icon, name, id) {
     b.setAttribute('title', name); b.setAttribute('aria-label', name);
     return b;
 }
+function _organTouchScreen() { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches; }
 function _organBuild() {
     if (_organDlg) return _organDlg;
     const mk = (tag, cls, id) => { const e = document.createElement(tag); if (cls) e.className = cls; if (id) e.id = id; return e; };
@@ -152,6 +153,10 @@ function _organBuild() {
     hb.addEventListener('click', () => { if (hl.hidden) _organHistOpen(); else _organHistClose(true); });
     d.addEventListener('cancel', ev => { if (!hl.hidden) { ev.preventDefault(); _organHistClose(true); } });   // Esc closes the open history first, the next Esc the dialog
     d.addEventListener('keydown', _organKey);
+    // task 323g (B1): on a touch screen (primary pointer coarse) a tap on the dimmed backdrop closes the dialog (no Esc there). The press AND the release must be on the backdrop (a drag that ends there closes nothing); an open history closes first, like Esc. With a mouse the backdrop still does not close (323c)
+    let _downOnBackdrop = false;
+    d.addEventListener('pointerdown', ev => { _downOnBackdrop = ev.target === d && _organTouchScreen(); });
+    d.addEventListener('click', ev => { const hit = _downOnBackdrop && ev.target === d; _downOnBackdrop = false; if (!hit) return; if (!hl.hidden) _organHistClose(true); else organClose(); });
     grid.addEventListener('scroll', _organFillCheck);
     return d;
 }

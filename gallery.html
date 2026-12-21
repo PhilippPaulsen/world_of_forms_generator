@@ -140,6 +140,12 @@
     .organ-crit-sep { flex: none; align-self: stretch; width: 1px; margin: 4px 0; background: var(--color-hairline); }   /* task 323d: the hairline between the criteria of the result and those of the added line */
     .organ-gap { flex: 1 1 auto; }
     .organ-tools { position: relative; display: flex; align-items: center; gap: var(--gap); flex: none; }
+    /* task 323g (B1): below 1100px the head (988px of title + eight criteria + tools) no longer fits the dialog: it wraps. Row 1 = the title, row 2 = the criteria and, at the right end, the tools (Close stays reachable). The DOM order is the visual order. At 1100px and up nothing changes (323d: one row of 53px) */
+    @media (max-width: 1099px) {
+        .organ-head { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; }
+        .organ-title { flex: 1 1 100%; white-space: normal; }
+        .organ-crit { margin-left: 0; flex-wrap: wrap; }
+    }
     .organ-body { display: grid; grid-template-columns: var(--organ-tile) clamp(300px, 32vw, 440px) minmax(0, 1fr); column-gap: 32px; padding: 12px 16px 16px; min-height: 0; }
     .organ-body[hidden], .organ-error[hidden] { display: none; }
     .organ-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }

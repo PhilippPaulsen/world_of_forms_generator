@@ -13,6 +13,8 @@
 // 10. Open in Studio: a combination of 5+ orbits opens in the studio with the same orbits and picture (sigFingerprint), the canvas the same after a reload (MT-1: toDataURL)
 // 13. the tops of Chosen, the drawing and Add are level (+-1 px) at 1100 and 1440, with "No form matches." and with the hint (323d)
 // 12. the criteria about the added line (323d): aria-pressed, filtered list, the tile is the spelling that is added, keys, the head keeps its height, one hairline
+// 14. a tablet (touch, 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820; 323g): the head wraps below 1100 px (title row, then criteria + tools), every button of the head and every candidate lies inside the dialog, nothing scrolls sideways, the criteria are 44 px or more;
+//     a TAP on the backdrop closes (an open history first), a tap inside does not, the Close button closes by touch; with a mouse the backdrop still does not close (part 7)
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
 const fs = require('fs'), path = require('path');
@@ -354,6 +356,46 @@ async function scenario(h, parts, big) {
         R.p13 = bad.length === 0;
         check('(13) at 1100 and 1440: the first tile of Chosen, the drawing and the first tile of Add start at the same height (+-1 px); also with "No form matches." (its note takes no height above the grid and stays visible inside it) and with the hint "Narrow with the criteria." at the end of the grid', R.p13, bad.join(' ; ') || JSON.stringify(seen));
     }
+    // ---- 14: a tablet with touch (323g): the head wraps, everything lies in the dialog, a tap on the backdrop closes
+    if (want(14)) {
+        const bad = [], seen = [];
+        const tap = async ([x, y]) => { await h.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(50); await h.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); };
+        const isOpen = () => ev(`document.getElementById('organ').open`);
+        try {
+            for (const [w, hh] of [[768, 1024], [820, 1180], [1024, 768], [1180, 820]]) {
+                await fresh(w, hh);
+                await h.send('Emulation.setDeviceMetricsOverride', { width: w, height: hh, deviceScaleFactor: 1, mobile: true });
+                await h.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                await ev('location.reload()'); await sleep(900); await idle();
+                const coarse = await ev(`matchMedia('(pointer: coarse)').matches`);
+                const f = await firstFile(); await select(f);
+                await tap(await h.center('#reg-play')); await ready();
+                const m = await ev(`(() => { const d = document.getElementById('organ'), dr = d.getBoundingClientRect(), r = e => e.getBoundingClientRect(), q = s => document.querySelector(s), head = q('.organ-head');
+                    const inside = e => { const b = r(e); return b.left >= dr.left - 0.5 && b.right <= dr.right + 0.5; };
+                    const btns = [...d.querySelectorAll('.organ-head button')], cands = [...d.querySelectorAll('.organ-cand')];
+                    return { open: d.open, outside: btns.filter(b => !inside(b)).map(b => b.id), candOut: cands.filter(b => !inside(b)).length, cands: cands.length, closeIn: inside(q('#organ-close')),
+                        sw: d.scrollWidth - d.clientWidth, hsw: head.scrollWidth - head.clientWidth, small: [...d.querySelectorAll('#organ-crit button')].filter(b => r(b).width < 44 || r(b).height < 44).length,
+                        wrapped: r(q('.organ-crit')).top > r(q('.organ-title')).bottom - 1, tools: r(q('.organ-tools')).top >= r(q('.organ-title')).bottom - 1, headH: Math.round(r(head).height), dlg: [dr.left, dr.top, dr.right, dr.bottom].map(Math.round) }; })()`);
+                const back = () => [4, Math.round(hh / 2)];   // the dimmed margin of the dialog (16 px wide)
+                // a tap inside does not close
+                await tap(await h.center('#organ-title')); const inStay = await isOpen();
+                // history open: a tap on the backdrop closes the list first, the next one the dialog
+                await tap(await h.center('#organ-hist')); const histOpen = await ev(`!document.getElementById('organ-hist-list').hidden`);
+                await tap(back()); const afterOne = { dlg: await isOpen(), hist: await ev(`!document.getElementById('organ-hist-list').hidden`) };
+                await tap(back()); const closed = !(await isOpen());
+                const focusBack = await ev(`document.activeElement.getAttribute('data-file')`);
+                // the Close button by touch
+                await tap(await h.center('#reg-play')); await ready(); await tap(await h.center('#organ-close')); const closeBtn = !(await isOpen());
+                seen.push([w, hh, m.headH, m.wrapped]);
+                const wantWrap = w < 1100;
+                if (!coarse) bad.push(w + ' the emulation is not coarse');
+                if (!(m.open && m.outside.length === 0 && m.closeIn && m.candOut === 0 && m.cands > 0 && m.sw <= 1 && m.hsw <= 1 && m.small === 0 && m.wrapped === wantWrap && (!wantWrap || m.tools))) bad.push(w + ' layout ' + JSON.stringify(m));
+                if (!(inStay && histOpen && afterOne.dlg && !afterOne.hist && closed && focusBack === f && closeBtn)) bad.push(w + ' taps ' + JSON.stringify({ inStay, histOpen, afterOne, closed, focusBack, closeBtn }));
+            }
+        } finally { await h.send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+        R.p14 = bad.length === 0;
+        check('(14) tablet with touch at 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820: the head wraps below 1100 px (the criteria and the tools under the title), the buttons of the head and the candidates lie inside the dialog, nothing scrolls sideways, the criteria are 44 px or more; a tap inside stays, a tap on the backdrop closes the open history first and then the dialog (focus on the tile), the Close button closes by touch', R.p14, bad.join(' ; ') || JSON.stringify(seen));
+    }
     return R;
 }
 
@@ -365,7 +407,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -389,6 +431,11 @@ async function scenario(h, parts, big) {
             ['Esc closes the whole dialog with the history open', 'ORG', "d.addEventListener('cancel', ev => { if (!hl.hidden) { ev.preventDefault(); _organHistClose(true); } });", "", [6]],
             ['the focus does not return to the tile', 'ORG', "if (t && typeof t.focus === 'function') t.focus({ preventScroll: true });", "", [7]],
             ['a click on the backdrop closes', 'ORG', "d.addEventListener('keydown', _organKey);", "d.addEventListener('keydown', _organKey); d.addEventListener('click', ev => { if (ev.target === d) organClose(); });", [7]],
+            ['the backdrop closes for a mouse too (the touch test is gone)', 'ORG', "_downOnBackdrop = ev.target === d && _organTouchScreen();", "_downOnBackdrop = ev.target === d;", [7]],
+            ['the head does not wrap on a tablet', 'HTML', '.organ-head { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; }', '', [14]],
+            ['a tap on the backdrop does not close', 'ORG', "if (!hit) return; if (!hl.hidden)", "return; if (!hl.hidden)", [14]],
+            ['a tap on the backdrop closes the dialog with the history open', 'ORG', "if (!hl.hidden) _organHistClose(true); else organClose(); });", "organClose(); });", [14]],
+            ['the criteria are small on touch', 'HTML', '.organ-crit { margin-left: 0; flex-wrap: wrap; }', '.organ-crit { margin-left: 0; flex-wrap: wrap; } .organ-crit button { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }', [14]],
             ['the live region does not move back', 'ORG', "if (_organLive && _organLive.parent) {", "if (false) {", [7]],
             ['no scroll restore', 'ORG', "window.scrollTo(window.scrollX || 0, st.scroll || 0);", "", [7]],
             ['the error state has no way back', 'ORG', "eb.addEventListener('click', () => organClose());", "", [8]],
