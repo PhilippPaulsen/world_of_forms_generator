@@ -2,10 +2,10 @@
  * ui-open-file.js - task 283 (P3d-2): open a session from a PNG (the writer is export-meta.js, the reader ui-session-open.js, plan 268). Surface only: it reads no p5 object and writes no global itself.
  * Every global it touches goes through the public functions of core/session*.js: collectSessionState, buildSessionSnapshot, serializeSession, parseSession, planSessionRestore, applySessionSnapshot.
  *
- * THREE ENTRANCES, ONE FUNCTION (openFile): the "Öffnen" button of the rail "Mehr" (#btn-open-session with the hidden #open-session-input, Erweitert only: data-level="advanced"),
+ * THREE ENTRANCES, ONE FUNCTION (openFile): the button "Datei wählen" of the Öffnen dialog (task 329: #btn-open in the rail, Form tab, both views, opens #open-overlay; the hidden #open-session-input lives in it),
  * a drop anywhere on the document (only when dataTransfer.types holds "Files"; always preventDefault, or the browser would replace the page by the picture; the hint is the class
  * .open-drop-target on #canvas-container alone) and a paste on the document (only when clipboardData.files holds a PNG, the target is no field and no dialog is open; text: task 295, below). Drop and paste work
- * in both modes; only the button is Erweitert. One load at a time (busy), also while the question is open.
+ * in both modes; the button of the rail is in both views too (task 329). One load at a time (busy), also while the question is open.
  *
  * ORDER (nothing about the work changes before the last step; every failure is a message and the end):
  *   size (file.size) -> bytes -> sessionOpenRead -> planSessionRestore -> the old state as TEXT (undo) -> the question (timelineConfirm, always) -> on "Laden": the download dialog closes, the
@@ -17,6 +17,9 @@
  * produced (compared as session text with uiMode, name and savedAt left out) a second question asks first. No keyboard shortcut (Strg/Cmd+Z means #btn-undo, the last line).
  * Messages: keys open.* of ui-i18n.js, kind "error", textContent only (UI.notify), never the file name, never a detail of the file; the details go to console.warn.
  * window.sessionOpenFile = { open(file), undo(), canUndo(), busy() } is the seam of the tests and of the browser check.
+ *
+ * Task 329: the Öffnen dialog also takes a FORM NAME in its field (Enter or "Laden"): the same gate and the same texts as a pasted name (pasteFormCandidate -> pasteForm); a text without the form head is
+ * form.err.syntax; a failure is a line in the dialog (role=alert) and the notice, a success closes the dialog. The button "Paste Pattern" is gone from index.html (its handler in sketch.js stays, unused: select() finds nothing).
  *
  * Task 295 (P3e-1): the SAME paste listener also takes a FORM NAME (core/signature.js, the file form "3q1_4s_21a_32g") as text and puts it on a NEW LAYER (plan 294).
  * GATE (pasteFormCandidate): trim, at most 512 characters, at most ONE ending .png / .json / .svg cut off, then the head /^([1-9]\d{0,2})([dqs])([12])_([346])([sr])_/; a text that does not pass is ignored
@@ -160,6 +163,7 @@
     async function openFile(file, from) {
         if (busy || otherQuestionOpen()) { UI.notify(t('open.busy'), { kind: 'info' }); return { ok: false, code: 'busy' }; }
         busy = true;
+        closeOpenDialog();   // task 329: a drop or a paste while the Öffnen dialog is open: the dialog goes, the question comes
         const origin = from || document.activeElement;
         let waiting = false;
         try {
@@ -371,16 +375,62 @@
     }
 
     // ---- the entrances ---------------------------------------------------------------------------------------------------------------------------
-    const btn = document.getElementById('btn-open-session');
-    if (btn && input) {
-        btn.addEventListener('click', function () {
+    // ---- task 329: the Öffnen dialog (index.html #open-overlay), opened by the rail button #btn-open (Form tab, both views) -----------------------------------------------
+    // "Datei wählen" (the hidden #open-session-input, then openFile: the whole state) and a form name field (pasteFormCandidate -> pasteForm: one new layer, the same gate and the same
+    // texts form.err.* as a pasted name). UI.dialog (ui.js) gives the focus in, Escape (a click on Cancel), the Tab trap and the focus back to the button; a press on the backdrop closes too.
+    // The field is a focus stop through tabindex="0". On a coarse pointer the field takes no focus on opening (the keyboard would cover "Datei wählen"). A failure stays in the dialog as a
+    // line (role="alert") AND as the notice pasteForm shows; a success closes the dialog.
+    const btn = document.getElementById('btn-open');
+    const overlay = document.getElementById('open-overlay');
+    const fileBtn = document.getElementById('open-dialog-file');
+    const nameInput = document.getElementById('open-dialog-name');
+    const goBtn = document.getElementById('open-dialog-go');
+    const errEl = document.getElementById('open-dialog-error');
+    const cancelBtn = document.getElementById('open-dialog-cancel');
+    function dialogIsOpen() { return !!(overlay && overlay.classList && !overlay.classList.contains('hidden')); }
+    function closeOpenDialog() { if (dialogIsOpen()) overlay.classList.add('hidden'); }
+    function showError(text) { if (errEl) errEl.textContent = text || ''; }
+    function syncGo() { if (goBtn && nameInput) goBtn.setAttribute('aria-disabled', String(nameInput.value.trim().length === 0)); }
+    function coarsePointer() { try { return !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; } }
+    function errorText(code) { return code === 'busy' ? t('form.busy') : t(FORM_ERR[code] || FORM_ERR.error); }
+    function openDialog() {
+        if (!overlay || !nameInput) return;
+        if (busy || otherQuestionOpen()) { UI.notify(t('open.busy'), { kind: 'info' }); return; }
+        nameInput.value = ''; showError(''); syncGo();
+        overlay.classList.remove('hidden');
+        // UI.dialog's observer puts the focus on the first control after this; on a fine pointer the person pastes or types a name next, so the field takes it afterwards
+        if (!coarsePointer()) setTimeout(function () { if (dialogIsOpen() && typeof nameInput.focus === 'function') nameInput.focus(); }, 0);
+    }
+    function submitName() {
+        if (!nameInput) return { ok: false, code: 'empty' };
+        const text = nameInput.value.trim();
+        if (text.length === 0) return { ok: false, code: 'empty' };
+        const cand = pasteFormCandidate(text);
+        if (!cand) { showError(t(FORM_ERR.syntax)); return { ok: false, code: 'syntax' }; }   // "no form name": form.err.syntax
+        const r = pasteForm(cand);
+        if (r.ok) { showError(''); closeOpenDialog(); } else showError(errorText(r.code));
+        return r;
+    }
+    if (btn && overlay) {
+        if (typeof UI.dialog === 'function' && cancelBtn) UI.dialog(overlay, btn, cancelBtn);
+        btn.addEventListener('click', openDialog);
+        if (cancelBtn) cancelBtn.addEventListener('click', closeOpenDialog);
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) closeOpenDialog(); });
+        if (fileBtn && input) fileBtn.addEventListener('click', function () {
             if (busy) { UI.notify(t('open.busy'), { kind: 'info' }); return; }
             input.value = '';
-            input.click();
+            input.click();   // the dialog stays open until a file is chosen: a cancelled file dialog leaves it as it was
         });
+        if (nameInput) {
+            nameInput.addEventListener('input', function () { showError(''); syncGo(); });
+            nameInput.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitName(); } });
+        }
+        if (goBtn) goBtn.addEventListener('click', submitName);
+    }
+    if (input) {
         input.addEventListener('change', function () {
             const f = input.files && input.files[0];
-            if (f) openFile(f, btn);
+            if (f) { closeOpenDialog(); openFile(f, btn || undefined); }
         });
     }
     function hasFiles(dt) {

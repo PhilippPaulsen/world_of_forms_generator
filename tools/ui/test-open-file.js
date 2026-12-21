@@ -51,22 +51,25 @@ function page(o) {
     Object.assign(T.sb, { TextEncoder, TextDecoder, Uint8Array, DecompressionStream: o.noInflate ? undefined : DecompressionStream, console: { warn: m => warns.push(String(m)), log() { }, error() { } } });
     if (o.truchet) T.run(read('core/truchet.js'));
     const cls = () => { const s = new Set(); return { add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c), _s: s }; };
-    const el = id => { const hs = {}; return { id, value: '', hidden: false, disabled: false, isConnected: true, tagName: 'DIV', classList: cls(), addEventListener: (t, f) => (hs[t] = hs[t] || []).push(f), _h: hs, fire(t, ev) { (hs[t] || []).forEach(f => f(Object.assign({ type: t, target: this }, ev || {}))); }, click() { this.clicks = (this.clicks || 0) + 1; }, focus() { doc.activeElement = this; this.focused = (this.focused || 0) + 1; } }; };
+    const el = id => { const hs = {}; return { id, value: '', hidden: false, disabled: false, isConnected: true, tagName: 'DIV', classList: cls(), addEventListener: (t, f) => (hs[t] = hs[t] || []).push(f), _h: hs, fire(t, ev) { (hs[t] || []).forEach(f => f(Object.assign({ type: t, target: this }, ev || {}))); }, click() { this.clicks = (this.clicks || 0) + 1; }, setAttribute(k, v) { this.attrs = this.attrs || {}; this.attrs[k] = String(v); }, textContent: '', focus() { doc.activeElement = this; this.focused = (this.focused || 0) + 1; } }; };
     const els = {};
-    for (const id of ['btn-open-session', 'open-session-input', 'canvas-container', 'export-overlay']) els[id] = el(id);
-    els['export-overlay'].classList.add('hidden');
+    for (const id of ['btn-open', 'open-overlay', 'open-dialog-file', 'open-dialog-name', 'open-dialog-go', 'open-dialog-error', 'open-dialog-cancel', 'open-session-input', 'canvas-container', 'export-overlay']) els[id] = el(id);
+    els['export-overlay'].classList.add('hidden'); els['open-overlay'].classList.add('hidden');
+    els['open-dialog-name'].tagName = 'INPUT';
     const doc = { body: { tagName: 'BODY' }, activeElement: null, dialogOpen: false, getElementById: id => els[id] || null, addEventListener: (t, f) => (docH[t] = docH[t] || []).push(f), querySelector: sel => (/dialog-overlay/.test(sel) && doc.dialogOpen) ? {} : null };
     doc.activeElement = doc.body;
-    const UI = { t: (k, p) => i18n.t(k, p), notify: (text, opts) => { notes.push({ text, opts: opts || {} }); return {}; }, notifyClear: key => notes.push({ clear: key }) };
+    const dialogCalls = [];
+    const UI = { t: (k, p) => i18n.t(k, p), notify: (text, opts) => { notes.push({ text, opts: opts || {} }); return {}; }, notifyClear: key => notes.push({ clear: key }), dialog: (ov, tr, cl) => { dialogCalls.push([ov, tr, cl]); return {}; } };
     const hooks = { symmetryUi: undefined };
     const win = { UI, sessionUi: hooks, sessionWriter: { flush() { flush.n++; } }, location: { reload() { reload.n++; } }, timelineConfirm: opts => confirms.push(opts), symmetryUi: undefined };
+    win.matchMedia = q => ({ matches: !!o.coarse && /coarse/.test(q) }); T.sb.setTimeout = setTimeout;
     T.sb.window = win; T.sb.document = doc;
     T.run('var quarantineSession = function () {};');   // a spy in place of core/session-store.js's: the load must never call it
     T.sb.quarantineSession = () => { q.n++; };
     T.run(read('ui-session-open.js'));
     T.run(read('ui-open-file.js'));
     const P = {
-        T, win, doc, els, UI, hooks, warns, notes, confirms, flush, reload, q,
+        T, win, doc, els, UI, hooks, dialogCalls, warns, notes, confirms, flush, reload, q,
         api: win.sessionOpenFile,
         text: () => T.run('serializeSession(buildSessionSnapshot(collectSessionState(undefined), 0)).text'),
         errors: () => notes.filter(n => n.opts && n.opts.kind === 'error'),
@@ -86,13 +89,21 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
     console.log('== 1. markup, script order, cache name, keys ==');
     {
         const html = read('index.html'), gal = read('gallery.html'), harm = read('color-harmony/ui/index.html');
-        const btn = (/<button id="btn-open-session"[^>]*>/.exec(html) || [''])[0], inp = (/<input id="open-session-input"[^>]*>/.exec(html) || [''])[0];
-        const rail = html.slice(html.indexOf('id="more-rail"'), html.indexOf('id="info-card"'));
-        check('#btn-open-session: a button in #more-rail, between the separator and #btn-restart, type=button, icon only (no text), title = aria-label "Sitzung aus Bild öffnen", data-i18n="open.button", data-level="advanced"',
-            rail.includes('id="btn-open-session"') && rail.indexOf('class="more-sep"') < rail.indexOf('id="btn-open-session"') && rail.indexOf('id="btn-open-session"') < rail.indexOf('id="btn-restart"') && /type="button"/.test(btn) && /title="Sitzung aus Bild öffnen"/.test(btn) && /aria-label="Sitzung aus Bild öffnen"/.test(btn)
-            && /data-i18n="open\.button"/.test(btn) && /data-level="advanced"/.test(btn) && html.slice(html.indexOf(btn)).split('</button>')[0].replace(/<svg[\s\S]*?<\/svg>/, '').replace(/<[^>]+>/g, '').trim() === '', btn.slice(0, 80));
-        check('the German of the button equals the dictionary; the key exists in de and en', dict['open.button'].de === 'Sitzung aus Bild öffnen' && !!dict['open.button'].en);
-        check('the hidden <input type="file" accept="image/png"> is there (hidden, out of the tab order), once', /type="file"/.test(inp) && /accept="image\/png"/.test(inp) && /\bhidden\b/.test(inp) && /tabindex="-1"/.test(inp) && (html.match(/type="file"/g) || []).length === 1);
+        const btn = (/<button id="btn-open"[^>]*>/.exec(html) || [''])[0], inp = (/<input id="open-session-input"[^>]*>/.exec(html) || [''])[0];
+        const railC = html.slice(html.indexOf('id="rail-group-c"'), html.indexOf('id="rail-group-d"'));
+        const dlg = html.slice(html.indexOf('id="open-overlay"'), html.indexOf('id="restart-overlay"'));
+        check('task 329: #btn-open is a button of the rail group C (after the Formorgel and Farborgel links), type=button, class "icon-btn rail-form-only", title = aria-label "Öffnen", data-i18n="rail.open", icon only, NO data-level (it shows in Einfach too)',
+            railC.includes('id="btn-open"') && railC.indexOf('id="btn-gallery"') < railC.indexOf('id="btn-open"') && /type="button"/.test(btn) && /class="icon-btn rail-form-only"/.test(btn) && /title="Öffnen"/.test(btn) && /aria-label="Öffnen"/.test(btn)
+            && /data-i18n="rail\.open"/.test(btn) && !/data-level/.test(btn) && html.slice(html.indexOf(btn)).split('</button>')[0].replace(/<svg[\s\S]*?<\/svg>/, '').replace(/<[^>]+>/g, '').trim() === '', btn.slice(0, 80));
+        check('the icon is the folder of the old Datei-laden button (the path is unchanged)', /<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/.test(html.slice(html.indexOf(btn), html.indexOf(btn) + 600)));
+        check('the old entrances are gone from the markup: no #btn-open-session, no #btn-paste-pattern, no file input in #more-rail', !html.includes('id="btn-open-session"') && !html.includes('id="btn-paste-pattern"') && !html.slice(html.indexOf('id="more-rail"'), html.indexOf('id="info-card"')).includes('type="file"'));
+        check('the German of the rail button and of the dialog equals the dictionary; the keys exist in de and en', dict['rail.open'].de === 'Öffnen' && dict['rail.open'].en === 'Open' && !dict['rail.paste'] && !dict['open.button']
+            && ['open.dialog.title', 'open.dialog.file', 'open.dialog.file.hint', 'open.dialog.name.label', 'open.dialog.name.hint'].every(k => dict[k] && dict[k].de && dict[k].en));
+        check('the dialog #open-overlay is a hidden .dialog-overlay; order: Datei wählen, hint, field, Laden, Abbrechen', /^id="open-overlay" class="dialog-overlay hidden"/.test(dlg) && ['open-dialog-file', 'open-dialog-file-hint', 'open-dialog-name', 'open-dialog-go', 'open-dialog-cancel'].every((id, i, a) => dlg.indexOf('id="' + id + '"') > (i ? dlg.indexOf('id="' + a[i - 1] + '"') : -1)));
+        const fld = (/<input type="text" id="open-dialog-name"[^>]*>/.exec(dlg) || [''])[0];
+        check('the field: label for=, tabindex="0" (a focus stop of UI.dialog), enterkeyhint="go", maxlength 512, autocomplete/autocapitalize off, no spellcheck, aria-describedby (hint and error); the error line is role="alert"', /<label for="open-dialog-name"/.test(dlg) && /tabindex="0"/.test(fld) && /enterkeyhint="go"/.test(fld) && /maxlength="512"/.test(fld) && /autocomplete="off"/.test(fld) && /autocapitalize="off"/.test(fld) && /spellcheck="false"/.test(fld) && /aria-describedby="open-dialog-name-hint open-dialog-error"/.test(fld) && /id="open-dialog-error"[^>]*role="alert"|role="alert"[^>]*id="open-dialog-error"/.test(dlg));
+        check('Cancel is a visible button with the key restart.cancel; "Datei wählen" is a button with the key open.dialog.file; no data-level inside the dialog', /id="open-dialog-cancel"[^>]*data-i18n="restart\.cancel"/.test(dlg) && /id="open-dialog-file"[^>]*data-i18n="open\.dialog\.file"/.test(dlg) && !/data-level/.test(dlg));
+        check('the hidden <input type="file" accept="image/png"> is there once, INSIDE the dialog (hidden, out of the tab order)', /type="file"/.test(inp) && /accept="image\/png"/.test(inp) && /\bhidden\b/.test(inp) && /tabindex="-1"/.test(inp) && (html.match(/type="file"/g) || []).length === 1 && dlg.includes('id="open-session-input"'));
         const at = f => html.indexOf('<script src="' + f + '?v=');
         const ord = (...fs_) => fs_.every(f => at(f) > 0) && fs_.every((f, i) => i === 0 || at(fs_[i - 1]) < at(f));
         check('ui-session-open.js loads AFTER core/session.js and AFTER core/truchet.js (validateSession reads settings.truchet only when Truchet is loaded)', ord('core/truchet.js', 'ui-session-open.js') && ord('core/session.js', 'ui-session-open.js'));
@@ -115,21 +126,21 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         // cancel
         let P = page({ world: mkWorld('square', 3) });
         const before = P.text();
-        const r = await P.api.open(file, P.els['btn-open-session']);
+        const r = await P.api.open(file, P.els['btn-open']);
         check('a good file: the question comes first, nothing is applied yet (title, confirm label, text with shape, layers and timeline, "Rückgängig gilt bis zum Neuladen")', r.ok && P.confirms.length === 1 && P.lastConfirm().title === 'Sitzung aus Bild laden?' && P.lastConfirm().confirmLabel === 'Laden'
             && /Form Sechseck, Ebenen 0, Zeitleiste nein/.test(P.lastConfirm().text) && /Rückgängig gilt bis zum Neuladen der Seite/.test(P.lastConfirm().text) && P.text() === before && P.api.busy(), P.lastConfirm() && P.lastConfirm().text);
         P.els['open-session-input'].value = 'C:\\fakepath\\x.png';
         P.lastConfirm().onCancel();
         check('Cancel: nothing changed, input.value empty, the lock is free, no notice of success, the focus goes back (returnFocus does it)', P.text() === before && P.els['open-session-input'].value === '' && !P.api.busy() && !P.api.canUndo() && !P.notes.some(n => n.text === 'Sitzung geladen.'));
-        P.els['btn-open-session'].focused = 0; P.lastConfirm().returnFocus();
-        check('returnFocus gives the focus back to the button the load came from', P.els['btn-open-session'].focused === 1);
+        P.els['btn-open'].focused = 0; P.lastConfirm().returnFocus();
+        check('returnFocus gives the focus back to the button the load came from', P.els['btn-open'].focused === 1);
         // confirm
-        P.doc.activeElement = P.els['btn-open-session'];
+        P.doc.activeElement = P.els['btn-open'];
         await P.api.open(file); P.lastConfirm().onConfirm();
         check('Confirm: the work is the file\'s (as session text, uiMode and name aside), "Sitzung geladen." with the action "Rückgängig", the lock is free', norm(P.text()) === norm(srcT) && P.lastNote().text === 'Sitzung geladen.' && P.lastNote().opts.action && P.lastNote().opts.action.label === 'Rückgängig' && !P.api.busy() && P.api.canUndo());
         check('no error, no warning in the console on the good way', P.errors().length === 0 && P.warns.length === 0, P.warns.join(' | '));
         check('the question says what it loads: the text of a no-undo case differs (see section 4); the file name is in no text', !P.notes.some(n => (n.text || '').includes('GEHEIM')) && !P.confirms.some(c => c.text.includes('GEHEIM') || c.title.includes('GEHEIM')));
-        check('no keyboard shortcut: the file adds no keydown listener', !/keydown|addEventListener\('key/.test(read('ui-open-file.js')));
+        check('no keyboard shortcut: the only keydown listener is the form name field\'s Enter (task 329); none on the document', (read('ui-open-file.js').match(/addEventListener\('keydown'/g) || []).length === 1 && !/document\.addEventListener\('key/.test(read('ui-open-file.js')));
     }
     // round trip per shape, flags 0 and 1
     for (const shape of ['triangle', 'square', 'hex']) for (const flag of [0, 1]) {
@@ -363,13 +374,65 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
     {
         const SRC = mkWorld('hex', 6), srcT = srcText(SRC), pf = fileOf(sessionPng(srcT, 0));
         let P = page({ world: mkWorld('square', 3) });
-        P.els['btn-open-session'].fire('click');
-        check('the button opens the hidden file input (value emptied first), not a load by itself', P.els['open-session-input'].clicks === 1 && P.confirms.length === 0);
-        P.els['open-session-input'].files = [pf]; P.els['open-session-input'].fire('change'); await flushMicro(); await flushMicro();
-        check('the input\'s change event loads through the same function (the question comes)', P.confirms.length === 1);
-        P.lastConfirm().onCancel();
-        P.els['open-session-input'].files = []; P.els['open-session-input'].fire('change'); await flushMicro();
-        check('a cancelled file dialog (no file) does nothing', P.confirms.length === 1);
+        // ---- task 329: the Öffnen dialog ----
+        const E = id => P.els[id], isOpen = () => !E('open-overlay').classList.contains('hidden');
+        check('UI.dialog is wired once at load: (overlay, the rail button, Cancel)', P.dialogCalls.length === 1 && P.dialogCalls[0][0] === E('open-overlay') && P.dialogCalls[0][1] === E('btn-open') && P.dialogCalls[0][2] === E('open-dialog-cancel'));
+        E('open-dialog-name').value = 'alt'; E('open-dialog-error').textContent = 'alt';
+        E('btn-open').fire('click');
+        check('the rail button opens the dialog: not hidden, the field and the error line emptied, "Laden" aria-disabled', isOpen() && E('open-dialog-name').value === '' && E('open-dialog-error').textContent === '' && E('open-dialog-go').attrs['aria-disabled'] === 'true' && P.confirms.length === 0);
+        await new Promise(r => setTimeout(r, 5));
+        check('fine pointer: the field takes the focus after opening (UI.dialog\'s own focus comes first, then the field)', E('open-dialog-name').focused === 1);
+        const Pc = page({ world: mkWorld('square', 3), coarse: true });
+        Pc.els['btn-open'].fire('click'); await new Promise(r => setTimeout(r, 5));
+        check('coarse pointer: the dialog opens and the field takes NO focus (the keyboard would cover "Datei wählen")', !Pc.els['open-overlay'].classList.contains('hidden') && !Pc.els['open-dialog-name'].focused);
+        E('open-dialog-cancel').fire('click');
+        check('Abbrechen closes the dialog and changes nothing', !isOpen() && P.confirms.length === 0 && P.notes.length === 0);
+        E('btn-open').fire('click'); E('open-overlay').fire('click', { target: {} });
+        check('a press INSIDE the dialog (not on the backdrop) does not close it', isOpen());
+        E('open-overlay').fire('click');
+        check('a press on the backdrop closes it', !isOpen());
+        E('btn-open').fire('click');
+        E('open-dialog-file').fire('click');
+        check('"Datei wählen" opens the hidden file input (value emptied first), no load by itself, the dialog stays open', E('open-session-input').clicks === 1 && P.confirms.length === 0 && isOpen());
+        E('open-session-input').files = []; E('open-session-input').fire('change'); await flushMicro();
+        check('a cancelled file dialog (no file) does nothing and leaves the dialog open', P.confirms.length === 0 && isOpen());
+        E('open-session-input').files = [pf]; E('open-session-input').fire('change'); await flushMicro(); await flushMicro();
+        check('a chosen file closes the dialog and loads through the same function (the question comes)', !isOpen() && P.confirms.length === 1);
+        P.lastConfirm().onCancel(); P.lastConfirm().returnFocus();
+        check('Cancel of the question: the focus goes back to the rail button', E('btn-open').focused >= 1);
+        // the name field
+        const typed = (txt) => { E('btn-open').fire('click'); E('open-dialog-name').value = txt; E('open-dialog-name').fire('input'); };
+        typed('');
+        E('open-dialog-name').fire('keydown', { key: 'Enter', preventDefault() { } });
+        E('open-dialog-go').fire('click');
+        check('an empty field: Enter and "Laden" do nothing (no error line, no notice, the dialog stays)', isOpen() && E('open-dialog-error').textContent === '' && P.notes.length === 0);
+        typed('x'); 
+        check('typing enables "Laden" (aria-disabled false)', E('open-dialog-go').attrs['aria-disabled'] === 'false');
+        typed('Hallo Welt'); const ent = { key: 'Enter', prevented: false }; ent.preventDefault = () => { ent.prevented = true; };
+        E('open-dialog-name').fire('keydown', ent);
+        check('a text without the form head: Enter -> form.err.syntax in the error line (de), the dialog stays, no notice, the layer list is not touched', ent.prevented && E('open-dialog-error').textContent === dict['form.err.syntax'].de && isOpen() && P.notes.length === 0);
+        E('open-dialog-name').value = 'Hallo Welt2'; E('open-dialog-name').fire('input');
+        check('typing again empties the error line', E('open-dialog-error').textContent === '');
+        typed('3q1_4s_21a_32g'); E('open-dialog-go').fire('click');
+        check('a name with the head in a page whose core is not loaded: the error line AND the notice say form.err.error (the same text), the dialog stays', E('open-dialog-error').textContent === dict['form.err.error'].de && P.errors().length === 1 && P.errors()[0].text === dict['form.err.error'].de && isOpen());
+        E('open-dialog-cancel').fire('click');
+        const IME = { key: 'Enter', isComposing: true, prevented: false }; IME.preventDefault = () => { IME.prevented = true; };
+        typed('Hallo'); E('open-dialog-name').fire('keydown', IME);
+        check('Enter inside an IME composition does nothing', !IME.prevented && E('open-dialog-error').textContent === '');
+        E('open-dialog-cancel').fire('click');
+        const busyP = page({ world: mkWorld('square', 3) });
+        await busyP.api.open(fileOf(sessionPng(srcT, 0)), busyP.els['btn-open']);
+        busyP.els['btn-open'].fire('click');
+        check('while a question is open (busy) the button opens nothing: the busy notice, the dialog stays hidden', busyP.els['open-overlay'].classList.contains('hidden') && busyP.lastNote().text === dict['open.busy'].de);
+        busyP.lastConfirm().onCancel();
+        const dropP = page({ world: mkWorld('square', 3) });
+        dropP.els['btn-open'].fire('click');
+        dropP.fireDoc('drop', { dataTransfer: { types: ['Files'], files: [pf] } }); await flushMicro(); await flushMicro();
+        check('a drop while the dialog is open: the dialog closes and the question comes', dropP.els['open-overlay'].classList.contains('hidden') && dropP.confirms.length === 1);
+        dropP.lastConfirm().onCancel();
+        check('no keyboard handler beyond the field: Escape is UI.dialog\'s (Cancel), the file has no keydown on the document', !/document\.addEventListener\('keydown'/.test(read('ui-open-file.js')));
+        check('the dialog CSS: the open rules sit next to .export-name-row (before the media block), the coarse pointer aligns the dialog to the top, tokens only (no hex colour in the open rules)', (() => { const c = read('style.css'); const i = c.indexOf('.open-file-btn {'), j = c.indexOf('.dialog-content .export-name-row input {'); const blk = c.slice(i, c.indexOf('@media (hover: hover) { .dialog-content .open-file-btn')); return i > j && /@media \(pointer: coarse\) \{ #open-overlay \{ align-items: flex-start/.test(c) && !/#[0-9a-fA-F]{3,6}\b/.test(blk); })());
+        P = page({ world: mkWorld('square', 3) });
 
         // drop
         P = page({ world: mkWorld('square', 3) });
@@ -425,7 +488,7 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         P3.fireDoc('drop', { dataTransfer: { types: ['Files'], files: [pf] } });
         await flushMicro(); await flushMicro(); await flushMicro();
         P3.lastConfirm().onConfirm();
-        check('Simple mode: a drop loads, uiMode stays "simple"; the button is data-level="advanced" (hidden by ui-mode.js)', t.get('uiMode') === 'simple' && norm(P3.text()) === norm(srcT) && /id="btn-open-session"[^>]*data-level="advanced"/.test(read('index.html')));
+        check('Simple mode: a drop loads, uiMode stays "simple"; the rail button #btn-open has no data-level (task 329: shown in Einfach too), and so has the dialog', t.get('uiMode') === 'simple' && norm(P3.text()) === norm(srcT) && !/id="btn-open"[^>]*data-level/.test(read('index.html')));
     }
 
     // ================= 7. task 286 (P3d-3): the timeline position =================
