@@ -93,7 +93,7 @@ T('kept ids', () => {
         'timeline-pairing-browser-count', 'timeline-pairing-browser-list',
         'layer-table', 'layer-rail', 'layer-strip', 'timeline-strip', 'ui-notices', 'layer-remove-overlay', 'timeline-confirm-overlay',
         'net-group', 'net-field-btn', 'net-field-info', 'net-field-hint', 'net-macro-hint', 'net-focus-hint', 'net-size-hint',
-        'btn-paste-pattern',
+        'btn-open',
     ];
     const count = id => (HTML.match(new RegExp('\\bid="' + id + '"', 'g')) || []).length;
     const bad = KEPT.filter(id => count(id) !== 1);
