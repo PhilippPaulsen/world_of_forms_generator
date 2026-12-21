@@ -276,11 +276,14 @@ function _organSay(text) { if (typeof regAnnounce === 'function') regAnnounce(te
 function _organSetNote(text) { _organSt.note = text; _organRenderNote(); if (text) _organSay(text); }
 
 // ---- steps ------------------------------------------------------------------------------------------------------------------------------------------------------------
+// task 323g (B2a): the meaning of an icon is not findable on a touch screen (no tooltip, a long press only toggles): a toggle writes the name of the criterion and its state into the note under the picture. Silent (the button says aria-pressed; the live region keeps its own texts)
+function organCritNote(id, on) { const c = ORGAN_CRITS.find(x => x.id === id); return c ? c.name + (on ? ' (on)' : ' (off)') : ''; }
 function organCrit(id) {
     const st = _organSt;
     if (!st.open || st.status === 'error') return;
     st.filter = organToggle(st.filter, id);
-    organLoad(st.orbits, { filterChange: true });
+    organLoad(st.orbits, { filterChange: true });   // clears the note, so the text comes after it
+    st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();
 }
 function organAdd(x) {
     const st = _organSt;

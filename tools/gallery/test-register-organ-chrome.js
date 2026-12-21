@@ -15,6 +15,7 @@
 // 12. the criteria about the added line (323d): aria-pressed, filtered list, the tile is the spelling that is added, keys, the head keeps its height, one hairline
 // 14. a tablet (touch, 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820; 323g): the head wraps below 1100 px (title row, then criteria + tools), every button of the head and every candidate lies inside the dialog, nothing scrolls sideways, the criteria are 44 px or more;
 //     a TAP on the backdrop closes (an open history first), a tap inside does not, the Close button closes by touch; with a mouse the backdrop still does not close (part 7)
+// 15. the note of a criterion (323g): a toggle writes "<name> (on)" / "(off)" into #organ-note (nothing said in #reg-live), the next Add or Remove clears it, the note takes no height above the picture (the tops stay level)
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
 const fs = require('fs'), path = require('path');
@@ -24,6 +25,7 @@ const HTML = fs.readFileSync(path.join(ROOT, 'gallery.html'), 'utf8'), JS = fs.r
 let checks = 0, failures = 0, quiet = false;
 const check = (name, ok, detail) => { if (quiet) return; checks++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  [' + String(detail).slice(0, 300) + ']' : ''}`); };
 
+const ORG_TIPS = { closed: 'Closed: no loose ends', centreDense: 'Centre dense: lines gather towards the centre', centreOpen: 'Centre open: the centre stays empty', edge: 'Touches edge: the added line reaches the cell edge', family: 'Same family: the added line joins the same node numbers as a chosen orbit', node: 'Shares a node: the added line shares a node number with a chosen orbit', parallel: 'Parallel: the added line runs beside a chosen line, half or two thirds as long', turn: 'Same turn: the added line swings the same way as the chosen lines' };
 async function scenario(h, parts, big) {
     const R = {}, ev = h.ev, sleep = h.sleep, want = n => !parts || parts.includes(n);
     const waitFor = async (expr, ms) => { for (let i = 0; i < (ms || 20000) / 20; i++) { if (await ev(expr)) return true; await sleep(20); } return false; };
@@ -396,6 +398,24 @@ async function scenario(h, parts, big) {
         R.p14 = bad.length === 0;
         check('(14) tablet with touch at 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820: the head wraps below 1100 px (the criteria and the tools under the title), the buttons of the head and the candidates lie inside the dialog, nothing scrolls sideways, the criteria are 44 px or more; a tap inside stays, a tap on the backdrop closes the open history first and then the dialog (focus on the tile), the Close button closes by touch', R.p14, bad.join(' ; ') || JSON.stringify(seen));
     }
+    // ---- 15: the note of a criterion (323g)
+    if (want(15)) {
+        await fresh(1280, 900);
+        const f = await firstFile(); await play(f);
+        const note = () => ev(`document.getElementById('organ-note').textContent`);
+        const live = () => ev(`document.getElementById('reg-live').textContent`);
+        const tops = () => ev(`[document.querySelector('.organ-block'), document.getElementById('organ-centre-art'), document.getElementById('organ-grid')].map(e => Math.round(e.getBoundingClientRect().top))`);
+        const t0 = await tops(), l0 = await live();
+        await h.click('#organ-crit-closed'); await ready(); const a = await note(), la = await live();
+        await h.click('#organ-crit-closed'); await ready(); const b = await note();
+        await h.click('#organ-crit-turn'); await ready(); const c = await note(), tc = await tops();
+        await h.click('#organ-crit-centreDense'); await ready(); const d = await note();
+        await h.click('#organ-crit-centreOpen'); await ready(); const e = await note(), pe = await ev(`document.getElementById('organ-crit-centreDense').getAttribute('aria-pressed')`);
+        await ev(`document.querySelectorAll('#organ-crit button.active, #organ-crit button[aria-pressed="true"]').forEach(x => x.click())`); await ready();
+        await add(1); const g = await note();
+        R.p15 = a === ORG_TIPS.closed + ' (on)' && b === ORG_TIPS.closed + ' (off)' && c === ORG_TIPS.turn + ' (on)' && d === ORG_TIPS.centreDense + ' (on)' && e === ORG_TIPS.centreOpen + ' (on)' && pe === 'false' && g === '' && la === l0 && JSON.stringify(t0.map(x => x)) === JSON.stringify(tc.map(x => x));
+        check('(15) a criterion writes "<name> (on)" or "(off)" into the note under the picture (the last one wins, also when Centre open releases Centre dense), says nothing in #reg-live, leaves the tops level, and the next Add clears the note', R.p15, JSON.stringify([a, b, c, d, e, pe, g, la === l0, t0, tc]));
+    }
     return R;
 }
 
@@ -407,7 +427,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -436,6 +456,9 @@ async function scenario(h, parts, big) {
             ['a tap on the backdrop does not close', 'ORG', "if (!hit) return; if (!hl.hidden)", "return; if (!hl.hidden)", [14]],
             ['a tap on the backdrop closes the dialog with the history open', 'ORG', "if (!hl.hidden) _organHistClose(true); else organClose(); });", "organClose(); });", [14]],
             ['the criteria are small on touch', 'HTML', '.organ-crit { margin-left: 0; flex-wrap: wrap; }', '.organ-crit { margin-left: 0; flex-wrap: wrap; } .organ-crit button { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }', [14]],
+            ['a criterion writes no note', 'ORG', "st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();", "", [15]],
+            ['the note does not say on / off', 'ORG', "return c ? c.name + (on ? ' (on)' : ' (off)') : '';", "return c ? c.name : '';", [15]],
+            ['a criterion says its note aloud', 'ORG', "st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();", "_organSetNote(organCritNote(id, !!st.filter[id]));", [15]],
             ['the live region does not move back', 'ORG', "if (_organLive && _organLive.parent) {", "if (false) {", [7]],
             ['no scroll restore', 'ORG', "window.scrollTo(window.scrollX || 0, st.scroll || 0);", "", [7]],
             ['the error state has no way back', 'ORG', "eb.addEventListener('click', () => organClose());", "", [8]],
