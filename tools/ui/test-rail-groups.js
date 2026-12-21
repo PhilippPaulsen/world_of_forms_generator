@@ -49,7 +49,7 @@ T('markup', () => {
         'rail-group-a': ['btn-undo', 'btn-redo', 'btn-random'],
         'rail-group-b': ['btn-toggle-nodes', 'btn-toggle-lines', 'btn-toggle-faces'],   // Toggle Curve is in the More popover since commit 2
         'rail-group-more': ['btn-more-rail'],
-        'rail-group-c': ['btn-gallery', 'btn-farborgel', 'btn-paste-pattern'],
+        'rail-group-c': ['btn-gallery', 'btn-farborgel', 'btn-open'],
         'rail-group-d': ['btn-info', 'btn-save'],
         'rail-group-e': ['btn-clear'],
         'farbe-strategy-group': ['btn-strategy-cyclic', 'btn-strategy-area', 'btn-strategy-symmetry', 'btn-strategy-rings'],
@@ -81,9 +81,9 @@ T('links', () => {
     check('Formorgel: an <a> to gallery.html in a new tab (noopener), title = aria-label "Formorgel (öffnet in neuem Tab)", data-i18n', /^<a /.test(gal) && attr(gal, 'href') === 'gallery.html' && attr(gal, 'target') === '_blank' && attr(gal, 'rel') === 'noopener' && attr(gal, 'title') === 'Formorgel (öffnet in neuem Tab)' && attr(gal, 'aria-label') === attr(gal, 'title') && !!attr(gal, 'data-i18n'), gal.slice(0, 80));
     check('Farborgel: an <a> to color-harmony/ui/index.html, id and class "icon-btn rail-farbe-only" unchanged, new tab (noopener), title = aria-label "Farborgel (öffnet in neuem Tab)", data-i18n', /^<a /.test(far) && attr(far, 'href') === 'color-harmony/ui/index.html' && attr(far, 'class') === 'icon-btn rail-farbe-only' && attr(far, 'target') === '_blank' && attr(far, 'rel') === 'noopener' && attr(far, 'title') === 'Farborgel (öffnet in neuem Tab)' && attr(far, 'aria-label') === attr(far, 'title') && !!attr(far, 'data-i18n'), far.slice(0, 80));
     check('...and in the order id, class, href, target, rel (the regex of tools/color/test-farborgel-prefill.js reads it that way)', /<a id="btn-farborgel"[^>]*class="[^"]*rail-farbe-only[^"]*"[^>]*target="_blank"[^>]*rel="noopener"/.test(HTML));
-    const pas = tag('btn-paste-pattern');
-    check('Paste Pattern: a <button type="button"> icon (class "icon-btn rail-form-only"), with title, aria-label and data-i18n, an svg and no visible text', /^<button /.test(pas) && attr(pas, 'type') === 'button' && attr(pas, 'class') === 'icon-btn rail-form-only' && !!attr(pas, 'title') && attr(pas, 'aria-label') === attr(pas, 'title') && !!attr(pas, 'data-i18n') && /id="btn-paste-pattern"[\s\S]*?<svg[\s\S]*?<\/svg>\s*<\/button>/.test(rail));
-    check('...it is no longer a .layer-btn of a layer row; the old layer row and its status line #paste-pattern-status are GONE from the markup (cleanup step 4)', !/layer-btn"[^>]*id="btn-paste-pattern"|id="btn-paste-pattern"[^>]*layer-btn/.test(HTML) && !HTML.includes('id="paste-pattern-status"') && !HTML.includes('id="btn-add-layer"') && HTML.includes('id="btn-paste-pattern"'));
+    const pas = tag('btn-open');
+    check('Öffnen (task 329, was Paste Pattern): a <button type="button"> icon (class "icon-btn rail-form-only"), with title, aria-label and data-i18n, an svg and no visible text', /^<button /.test(pas) && attr(pas, 'type') === 'button' && attr(pas, 'class') === 'icon-btn rail-form-only' && !!attr(pas, 'title') && attr(pas, 'aria-label') === attr(pas, 'title') && !!attr(pas, 'data-i18n') && /id="btn-open"[\s\S]*?<svg[\s\S]*?<\/svg>\s*<\/button>/.test(rail));
+    check('...it is no longer a .layer-btn of a layer row; the old layer row and its status line #paste-pattern-status are GONE from the markup (cleanup step 4)', !/layer-btn"[^>]*id="btn-paste-pattern"|id="btn-paste-pattern"[^>]*layer-btn/.test(HTML) && !HTML.includes('id="paste-pattern-status"') && !HTML.includes('id="btn-add-layer"') && HTML.includes('id="btn-open"') && !HTML.includes('id="btn-paste-pattern"'));
     check('sketch.js still wires Paste Pattern by id (select(\'#btn-paste-pattern\')); its four error texts go to the notices (say(\'paste\', ..., \'error\')), the success path ends them (UI.notifyClear(\'paste\')) and it no longer looks up or writes #paste-pattern-status (the element is gone)', /select\('#btn-paste-pattern'\)/.test(SKETCH) && (SKETCH.match(/say\('paste', /g) || []).length === 4 && /UI\.notifyClear\('paste'\)/.test(SKETCH) && !/paste-pattern-status/.test(SKETCH) && !/id="paste-pattern-status"/.test(HTML));
 });
 
@@ -139,10 +139,10 @@ T('visibility', () => {
         return out;
     };
     const flat = tab => visible(tab).map(g => g.join(' ')).join(' | ');
-    check('Form: A | B | C (Formorgel, Paste Pattern) | D | E | More (More is the last item on the desktop through CSS order)', flat('form') === 'btn-undo btn-redo btn-random | btn-toggle-nodes btn-toggle-lines btn-toggle-faces | btn-more-rail | btn-gallery btn-paste-pattern | btn-info btn-save | btn-clear', flat('form'));
+    check('Form: A | B | C (Formorgel, Paste Pattern) | D | E | More (More is the last item on the desktop through CSS order)', flat('form') === 'btn-undo btn-redo btn-random | btn-toggle-nodes btn-toggle-lines btn-toggle-faces | btn-more-rail | btn-gallery btn-open | btn-info btn-save | btn-clear', flat('form'));
     check('Netz: as Form, without Paste Pattern', flat('netz') === 'btn-undo btn-redo btn-random | btn-toggle-nodes btn-toggle-lines btn-toggle-faces | btn-more-rail | btn-gallery | btn-info btn-save | btn-clear', flat('netz'));
     check('Farbe: points, fill | Farborgel (in the link\'s place) | info, download | the strategies | Reset Color; A, E, More (with the popover: Curve, Free, Neu anfangen) and the Formorgel link are hidden', flat('farbe') === 'btn-toggle-nodes btn-toggle-lines btn-toggle-faces | btn-farborgel | btn-info btn-save | btn-strategy-cyclic btn-strategy-area btn-strategy-symmetry btn-strategy-rings | btn-face-colors-reset', flat('farbe'));
-    check('the Formorgel link is shown in Form and Netz, the Farborgel link only in Farbe; Paste Pattern only in Form', ['form', 'netz'].every(t => flat(t).includes('btn-gallery') && !flat(t).includes('btn-farborgel')) && flat('farbe').includes('btn-farborgel') && !flat('farbe').includes('btn-gallery') && flat('form').includes('btn-paste-pattern') && !flat('netz').includes('btn-paste-pattern') && !flat('farbe').includes('btn-paste-pattern'));
+    check('the Formorgel link is shown in Form and Netz, the Farborgel link only in Farbe; Paste Pattern only in Form', ['form', 'netz'].every(t => flat(t).includes('btn-gallery') && !flat(t).includes('btn-farborgel')) && flat('farbe').includes('btn-farborgel') && !flat('farbe').includes('btn-gallery') && flat('form').includes('btn-open') && !flat('netz').includes('btn-paste-pattern') && !flat('farbe').includes('btn-paste-pattern'));
     check('Farbe still hides Undo, Redo, Random, Clear and More (as a whole group each: a hidden group leaves no gap)', ['rail-group-a', 'rail-group-e', 'rail-group-more'].every(id => hiddenInFarbe.has(id)) && !hiddenInFarbe.has('btn-toggle-curve'));
 });
 
@@ -201,7 +201,7 @@ T('wiring', () => {
     check('ui-rail.js has no p5 mousePressed binding and no select()', !/mousePressed|\bselect\(/.test(RAILJS));
     check('the rail markup has no inline handler (onclick and the like)', !/\son[a-z]+\s*=/.test(rail));
     check('no CSS rule restyles the rail by an id of a button that moved (#btn-clear, #btn-save, #btn-info, #btn-random)', !/#btn-(clear|save|info|random|undo|redo)\b/.test(railCss));
-    check('every id the rail had before is still in the document exactly once', ['btn-undo', 'btn-redo', 'btn-clear', 'btn-random', 'btn-toggle-nodes', 'btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net', 'btn-restart', 'btn-toggle-faces', 'btn-info', 'btn-save', 'btn-more-rail', 'btn-gallery', 'btn-farborgel', 'btn-paste-pattern', 'btn-face-colors-reset', 'btn-strategy-cyclic', 'btn-strategy-area', 'btn-strategy-symmetry', 'btn-strategy-rings', 'farbe-strategy-group', 'farbe-harmony-select'].every(id => (HTML.match(new RegExp('\\bid="' + id + '"', 'g')) || []).length === 1));
+    check('every id the rail had before is still in the document exactly once', ['btn-undo', 'btn-redo', 'btn-clear', 'btn-random', 'btn-toggle-nodes', 'btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net', 'btn-restart', 'btn-toggle-faces', 'btn-info', 'btn-save', 'btn-more-rail', 'btn-gallery', 'btn-farborgel', 'btn-open', 'btn-face-colors-reset', 'btn-strategy-cyclic', 'btn-strategy-area', 'btn-strategy-symmetry', 'btn-strategy-rings', 'farbe-strategy-group', 'farbe-harmony-select'].every(id => (HTML.match(new RegExp('\\bid="' + id + '"', 'g')) || []).length === 1));
 });
 
 console.log(`\n${checks - failures}/${checks} checks passed`);

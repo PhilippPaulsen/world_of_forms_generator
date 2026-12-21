@@ -21,6 +21,7 @@ engine. This repo is the canonical generator (`sketch.js` UI shell, portable `co
 
 ## Current references
 - Phone: `tools/ui/baseline-phone-8.json` (433 KB, advanced) and `baseline-phone-8-simple.json` (417 KB, simple view), task 156, generator `bc1377e3`; the Farbe tab with a hue anchor: `baseline-phone-8-farbton.json` / `-farbton-simple.json`. Widths >= 768: `tools/ui/baseline-netzart-14.json` (944 KB, advanced) and `baseline-netzart-14-simple.json`; 375 / 936 / 1032c: `baseline-netzart-14-grenz.json` / `-grenz-simple.json`; Farbe with a hue anchor: `baseline-netzart-14-farbton.json` / `-farbton-simple.json`. Before: `baseline-phone-7.json` and `baseline-netzart-13.json` (task 123; their `before` notes in the new files and `docs/baselines.md` have the comparison).
+- Task 329 (Öffnen button): Form and Netz tab at widths >= 768 and 375 / 936 / 1032c: `tools/ui/baseline-open-netzart.json` / `-netzart-simple.json`, `baseline-open-grenz.json` / `-grenz-simple.json`; the phone files above are NOT re-recorded for it (backlog).
 - Compare: `node tools/ui/compare-baseline.js <reference> <new file>`; 0 differences for no layout change.
 
 ## Recording a baseline

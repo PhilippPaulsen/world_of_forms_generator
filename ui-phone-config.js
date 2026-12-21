@@ -55,7 +55,7 @@
         groups: [['btn-undo', 'btn-redo', 'btn-random'], ['btn-toggle-nodes', 'btn-toggle-faces']],
         end: ['btn-more-rail'],
         // the rail's other buttons: the rail's "Mehr" sheet (#more-rail) receives them as a second icon row, above its name line
-        sheet: { id: 'more-rail', before: 'more-name', opener: 'btn-more-rail', items: ['btn-toggle-lines', 'btn-gallery', 'btn-paste-pattern', 'btn-info', 'btn-save', 'btn-clear'],
+        sheet: { id: 'more-rail', before: 'more-name', opener: 'btn-more-rail', items: ['btn-toggle-lines', 'btn-gallery', 'btn-open', 'btn-info', 'btn-save', 'btn-clear'],
           // the contextual groups that sketch.js shows under the page while Curve or Free is on (the strength slider, the roughness, ...): they follow their toggles into this sheet and stay hidden until sketch.js shows them
           settings: ['curve-fold-group', 'curve-strength-group', 'free-roughness-group', 'free-controls-group', 'line-weight-group'] }
       },

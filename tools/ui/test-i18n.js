@@ -148,8 +148,8 @@ T('use', () => {
 
 console.log('\n== German is unchanged ==');
 // markup: for a key on an element, the string the dictionary would write (own text, else the name) against what is authored. ALLOWED EXCEPTIONS (English markup with a key; the sheets redesign rewrites it in German with the sheet
-// commits, until then German mode does not rewrite the markup): rail.paste only. The layer sheet is German since commit 3a; the list is empty when the last sheet is done.
-const ENGLISH_MARKUP = ['rail.paste'];
+// commits, until then German mode does not rewrite the markup): none left (task 329: rail.paste is gone, the button is rail.open, German markup). The layer sheet is German since commit 3a; the list is empty when the last sheet is done.
+const ENGLISH_MARKUP = [];
 function elements(html) {
     const out = [];
     const re = /<([a-zA-Z0-9]+)\b([^>]*\bdata-i18n(?:-label|-title)?="[^"]*"[^>]*)>([^<]*)/g;
@@ -176,7 +176,7 @@ T('german', () => {
         if (e.titleKey && I.DICT[e.titleKey] && e.title !== null && I.DICT[e.titleKey].de !== e.title) bad.push(e.titleKey + ': title "' + e.title + '" / dictionary "' + I.DICT[e.titleKey].de + '"');
     });
     check('every key of index.html: the German of the dictionary is the German authored in the markup (' + els.length + ' elements), except the keys whose markup is still English (' + ENGLISH_MARKUP.join(', ') + ')', bad.length === 0 && els.length >= 90, bad.join(' ; '));
-    check('the remaining exception key (rail.paste): the markup IS English and the dictionary English equals it (so ?lang=en changes nothing there)', ENGLISH_MARKUP.every(k => { const e = els.find(x => x.key === k || x.label === k); const authored = e && (e.text !== '' && !(e.label === k) ? e.text : (e.aria !== null ? e.aria : e.title)); return e && (authored === I.DICT[k].en || k === 'layer.mesh.x' || k === 'layer.mesh.y' ? authored === I.DICT[k].en : false); }));
+    check('no exception key is left (task 329); for any that were: the markup IS English and the dictionary English equals it (so ?lang=en changes nothing there)', ENGLISH_MARKUP.every(k => { const e = els.find(x => x.key === k || x.label === k); const authored = e && (e.text !== '' && !(e.label === k) ? e.text : (e.aria !== null ? e.aria : e.title)); return e && (authored === I.DICT[k].en || k === 'layer.mesh.x' || k === 'layer.mesh.y' ? authored === I.DICT[k].en : false); }));
     // the layer sheet (sheets redesign, commit 3a): every control, group and label of #layer-more-panel carries a key, its authored text is the dictionary German, and no English name is left
     const lb = HTML.indexOf('<div id="layer-more-panel"'), le = HTML.indexOf('<!-- /#layer-more-panel -->');
     const panel = lb >= 0 && le > lb ? HTML.slice(lb, le).replace(/<!--[\s\S]*?-->/g, '') : '';
@@ -212,7 +212,7 @@ T('german', () => {
     // the Netz sheet's fine steppers (commit 4b): the names the engine writes come from the dictionary too
     const nz = Object.keys(PC.overlays.netz.steppers).flatMap(id => ['name', 'more', 'less'].map(k => PC.overlays.netz.steppers[id][k]));
     check('the fine steppers of the Netz sheet (' + nz.length + ' names: group, more, less for strength and focus): every key is in the dictionary with a German and an English text, and the German fallback in the config is the dictionary German', nz.length === 6 && nz.every(n => I.has(n.i18n) && I.DICT[n.i18n].de === n.text && I.DICT[n.i18n].en && I.DICT[n.i18n].en !== I.DICT[n.i18n].de), nz.filter(n => !(I.has(n.i18n) && I.DICT[n.i18n].de === n.text)).map(n => n.i18n).join());
-    check('the exception list is what the brief says: only rail.paste is left (the rail sheet), none of the layer sheet\'s keys', ENGLISH_MARKUP.length === 1 && ENGLISH_MARKUP[0] === 'rail.paste');
+    check('the exception list is what the brief says: none is left (task 329: rail.paste became rail.open, German markup), none of the layer sheet\'s keys', ENGLISH_MARKUP.length === 0);
     check('the elements with their own text AND a different name use data-i18n-label (Geo / Sin / Tan / Aus, 3 / 6, the two spinbutton displays), (the two symmetry toggles are plain data-i18n buttons: Drehung, Spiegelung)', els.filter(e => /^net\.kind\./.test(e.label || '')).length === 4 && els.some(e => e.label === 'fold.3') && els.some(e => e.label === 'net.strength.value') && els.some(e => e.label === 'net.focus.value') && els.some(e => e.tag === 'button' && e.key === 'sym.rotation' && e.aria === 'Drehung') && els.some(e => e.tag === 'button' && e.key === 'sym.mirror' && e.aria === 'Spiegelung'));
 });
 T('routed', () => {
@@ -278,7 +278,7 @@ T('form-paste', () => {
     const want = ['form.done', 'form.done.simple', 'form.undo', 'form.undone', 'form.undo.title', 'form.undo.text', 'form.undo.go', 'form.busy'].concat(['syntax', 'tooBig', 'group', 'token', 'check', 'tooMany', 'error'].map(k => 'form.err.' + k));
     check('the 15 keys form.* exist in de and en, with the same {placeholders}, and no other form.* key', fk.length === want.length && want.every(k => DICT[k] && DICT[k].de && DICT[k].en && (DICT[k].de.match(/\{\w+\}/g) || []).sort().join() === (DICT[k].en.match(/\{\w+\}/g) || []).sort().join()), fk.filter(k => want.indexOf(k) < 0).join());
     check('form.done and form.done.simple carry {name}; the simple text says "unter Erweitert sichtbar" / "visible under Advanced"', /\{name\}/.test(DICT['form.done'].de) && /\{name\}/.test(DICT['form.done.simple'].en) && /unter Erweitert sichtbar/.test(DICT['form.done.simple'].de) && /visible under Advanced/.test(DICT['form.done.simple'].en));
-    check('task 296: form.err.rotation is gone; the four paste.err.* keys (unavailable, denied, invalid, failed) exist in de and en, without placeholders, and rail.paste names the form name', !DICT['form.err.rotation'] && ['unavailable', 'denied', 'invalid', 'failed'].every(k => DICT['paste.err.' + k] && DICT['paste.err.' + k].de && DICT['paste.err.' + k].en && !/\{\w+\}/.test(DICT['paste.err.' + k].de + DICT['paste.err.' + k].en)) && Object.keys(DICT).filter(k => k.startsWith('paste.err.')).length === 4 && /Formnamen/.test(DICT['rail.paste'].de) && /form name/.test(DICT['rail.paste'].en));
+    check('task 296: form.err.rotation is gone; the four paste.err.* keys (unavailable, denied, invalid, failed) exist in de and en, without placeholders, and rail.open names the button Öffnen / Open (task 329)', !DICT['form.err.rotation'] && ['unavailable', 'denied', 'invalid', 'failed'].every(k => DICT['paste.err.' + k] && DICT['paste.err.' + k].de && DICT['paste.err.' + k].en && !/\{\w+\}/.test(DICT['paste.err.' + k].de + DICT['paste.err.' + k].en)) && Object.keys(DICT).filter(k => k.startsWith('paste.err.')).length === 4 && DICT['rail.open'].de === 'Öffnen' && DICT['rail.open'].en === 'Open' && !DICT['rail.paste']);
 });
 
 console.log('== the Morph status texts (morph stage f1) ==');

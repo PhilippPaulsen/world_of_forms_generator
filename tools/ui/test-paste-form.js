@@ -32,10 +32,14 @@ function world(o) {
     sb.console = { warn: m => warns.push(String(m)), log() { }, error() { } };
     const cls = () => { const s = new Set(); return { add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c) }; };
     const overlay = { classList: cls() }; overlay.classList.add('hidden');   // #timeline-confirm-overlay
+    // task 329: the Öffnen dialog (only with o.dialog): elements with the little the file touches
+    const DLG = {};
+    if (o.dialog) for (const id of ['btn-open', 'open-overlay', 'open-dialog-file', 'open-dialog-name', 'open-dialog-go', 'open-dialog-error', 'open-dialog-cancel', 'open-session-input']) { const hs = {}; DLG[id] = { id, value: '', textContent: '', attrs: {}, classList: cls(), tagName: id === 'open-dialog-name' ? 'INPUT' : 'BUTTON', isConnected: true, disabled: false, hidden: false, focused: 0, addEventListener: (t, f) => (hs[t] = hs[t] || []).push(f), fire(t, ev) { (hs[t] || []).forEach(f => f(Object.assign({ type: t, target: DLG[id] }, ev || {}))); }, setAttribute(k, v) { this.attrs[k] = String(v); }, click() { }, focus() { doc.activeElement = this; this.focused++; } }; }
+    if (o.dialog) DLG['open-overlay'].classList.add('hidden');
     const origin = { tagName: 'BUTTON', isConnected: true, disabled: false, hidden: false, focused: 0, focus() { this.focused++; doc.activeElement = this; } };
     const doc = {
         body: { tagName: 'BODY' }, activeElement: null, dialogOpen: false,
-        getElementById: id => (id === 'timeline-confirm-overlay' ? overlay : null),
+        getElementById: id => (id === 'timeline-confirm-overlay' ? overlay : (DLG[id] || null)),
         addEventListener: (t, f) => (docH[t] = docH[t] || []).push(f),
         querySelector: sel => (/dialog-overlay/.test(sel) && doc.dialogOpen) ? {} : null,
     };
@@ -44,6 +48,7 @@ function world(o) {
     sb.document = doc;
     sb.window = sb;   // root = window: the globals are the world's globals
     sb.UI = UI;
+    sb.matchMedia = () => ({ matches: false }); sb.setTimeout = setTimeout;
     sb.additionalLayers = [];
     sb.activeLayer = 'base';
     sb.timeline = null;
@@ -70,7 +75,7 @@ function world(o) {
     sb.parseTransportV2 = raw => { calls.transport++; return o.transportOverride ? o.transportOverride(raw, realTransport) : realTransport(raw); };
     vm.runInContext(read('ui-open-file.js'), sb, { filename: 'ui-open-file.js' });
     const P = {
-        sb, doc, UI, warns, notes, confirms, calls, overlay, origin,
+        sb, doc, UI, warns, notes, confirms, calls, overlay, origin, DLG,
         api: sb.formPaste,
         layers: () => sb.additionalLayers,
         fireDoc: (t, ev) => { const e = Object.assign({ type: t, prevented: false, preventDefault() { this.prevented = true; } }, ev || {}); (docH[t] || []).forEach(f => f(e)); return e; },
@@ -414,6 +419,28 @@ const DE = k => dict[k].de;
         const at = sk.indexOf('if (window.formPaste && window.formPaste.tryText(text)) return;');
         check('line 2: tryText comes once, after the clipboard read and BEFORE parseClipboardCatalogPattern(text) in the button', at > 0 && sk.split('window.formPaste.tryText(text)').length === 2 && at < sk.indexOf('const pattern = parseClipboardCatalogPattern(text);', at) && at > sk.indexOf('text = await navigator.clipboard.readText();'));
         check('the button disables itself before and re-enables in finally (the early return of tryText goes through it)', /pastePatternBtn\.elt\.disabled = true;\s*try \{[\s\S]*?window\.formPaste\.tryText[\s\S]*?\} finally \{\s*pastePatternBtn\.elt\.disabled = false;/.test(sk));
+    }
+
+    // ================= 7. task 329: the field of the Öffnen dialog, with the real core =================
+    console.log('\n== 7. the Öffnen dialog: the form name field ==');
+    {
+        const P = world({ dialog: true }), D = P.DLG, isOpen = () => !D['open-overlay'].classList.contains('hidden');
+        const type = txt => { D['btn-open'].fire('click'); D['open-dialog-name'].value = txt; D['open-dialog-name'].fire('input'); };
+        type(GOOD); D['open-dialog-go'].fire('click');
+        check('a good name in the field: one new layer, the dialog closes, the notice is "Ebene eingefügt" with "Rückgängig", the error line is empty', P.layers().length === 1 && !isOpen() && D['open-dialog-error'].textContent === '' && /^Ebene eingefügt: /.test(P.last().text) && P.last().opts.action && P.errors().length === 0);
+        check('the sync sequence ran as for a pasted name (select, cross status, pattern name status)', P.calls.select.length === 1 && P.calls.cross === 1 && P.calls.name === 1);
+        type(GOOD + '.png');
+        D['open-dialog-name'].fire('keydown', { key: 'Enter', preventDefault() { } });
+        check('the same name with ".png" and Enter: a second layer, the dialog closes (the gate cuts one ending)', P.layers().length === 2 && !isOpen());
+        type('Hallo'); D['open-dialog-go'].fire('click');
+        check('a text without the head: form.err.syntax in the error line only (de), no layer, no parser call, the dialog stays', P.layers().length === 2 && D['open-dialog-error'].textContent === DE('form.err.syntax') && isOpen() && P.errors().length === 0 && P.calls.parse === 2);
+        const bad = ['99q1_4s_21a', '3q1_3s_21a', '3q1_4s_21a_32g_99z', '3q1_4s_21a_32x'];
+        const want = bad.map(n => { const Q = world({ dialog: true }); Q.api.paste(n); return Q.errors().length ? Q.errors()[0].text : null; });
+        const got = bad.map(n => { type(n); D['open-dialog-go'].fire('click'); return D['open-dialog-error'].textContent; });
+        check('every refused name shows in the dialog the SAME text the pasted name shows as a notice (' + bad.length + ' cases)', got.every((g, i) => want[i] && g === want[i]) && isOpen(), JSON.stringify([want, got]).slice(0, 200));
+        check('a refused name builds no layer; the line is emptied by the next key', P.layers().length === 2 && (D['open-dialog-name'].value = 'a', D['open-dialog-name'].fire('input'), D['open-dialog-error'].textContent === ''));
+        const Pe = world({ dialog: true, applyFails: true }); Pe.DLG['btn-open'].fire('click'); Pe.DLG['open-dialog-name'].value = GOOD; Pe.DLG['open-dialog-name'].fire('input'); Pe.DLG['open-dialog-go'].fire('click');
+        check('the layer cannot be built: the error line says form.err.error, the dialog stays', Pe.DLG['open-dialog-error'].textContent === DE('form.err.error') && !Pe.DLG['open-overlay'].classList.contains('hidden') && Pe.layers().length === 0);
     }
 
     console.log(`\n${checks - failures}/${checks} checks passed`);

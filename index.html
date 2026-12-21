@@ -815,10 +815,10 @@
           <a id="btn-farborgel" class="icon-btn rail-farbe-only" href="color-harmony/ui/index.html" target="_blank" rel="noopener" title="Farborgel (öffnet in neuem Tab)" aria-label="Farborgel (öffnet in neuem Tab)" data-i18n="rail.farborgel" data-level="advanced">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><g fill="currentColor" stroke="none"><circle cx="12" cy="3" r="2.6" /><circle cx="19.8" cy="16.5" r="2.6" /><circle cx="4.2" cy="16.5" r="2.6" /></g></svg>
           </a>
-          <button id="btn-paste-pattern" class="icon-btn rail-form-only" type="button" title="Paste Pattern or form name (as a new layer)" aria-label="Paste Pattern or form name (as a new layer)" data-i18n="rail.paste" data-level="advanced">
+          <!-- Task 329: Öffnen replaces Paste Pattern and the "Mehr" button of the session load: ONE dialog (#open-overlay, ui-open-file.js) with the file choice and a form name field. Form tab only (.rail-form-only), in both views (no data-level). -->
+          <button id="btn-open" class="icon-btn rail-form-only" type="button" title="Öffnen" aria-label="Öffnen" data-i18n="rail.open">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-              <rect x="8" y="2" width="8" height="4" rx="1" />
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
             </svg>
           </button>
         </div>
@@ -1520,6 +1520,28 @@
     </div>
   </div>
 
+  <!-- Task 329: Öffnen. "Datei wählen" first (the whole state from a saved PNG: the hidden #open-session-input, ui-open-file.js), then the form name field (one new layer; the same
+       gate and error texts as a pasted name). Cancel is visible, Escape and a press on the backdrop close (ui-open-file.js); UI.dialog gives focus, the Tab trap and the focus back.
+       The field has tabindex="0" so that UI.dialog counts it as a focus stop. The error line is role="alert". -->
+  <div id="open-overlay" class="dialog-overlay hidden">
+    <div class="dialog-content open-dialog">
+      <p><strong data-i18n="open.dialog.title">Öffnen</strong></p>
+      <button id="open-dialog-file" class="open-file-btn" type="button" aria-describedby="open-dialog-file-hint" data-i18n="open.dialog.file">Datei wählen</button>
+      <input id="open-session-input" type="file" accept="image/png" hidden tabindex="-1" aria-hidden="true">
+      <p id="open-dialog-file-hint" class="open-hint" data-i18n="open.dialog.file.hint">Datei: öffnet ein gespeichertes Bild mit dem ganzen Zustand. Die aktuelle Arbeit wird ersetzt. Auf dem iPad: aus der Dateien-App, nicht aus Fotos.</p>
+      <div class="open-name-row">
+        <label for="open-dialog-name" data-i18n="open.dialog.name.label">Formname</label>
+        <input type="text" id="open-dialog-name" tabindex="0" maxlength="512" enterkeyhint="go" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="open-dialog-name-hint open-dialog-error">
+        <button id="open-dialog-go" type="button" aria-disabled="true" data-i18n="open.confirm.go">Laden</button>
+        <p id="open-dialog-name-hint" class="open-hint" data-i18n="open.dialog.name.hint">Name: holt eine Form aus dem Register als neue Ebene. Alles andere bleibt.</p>
+        <p id="open-dialog-error" class="open-error" role="alert"></p>
+      </div>
+      <div class="restart-actions">
+        <button id="open-dialog-cancel" type="button" data-i18n="restart.cancel">Abbrechen</button>
+      </div>
+    </div>
+  </div>
+
   <div id="restart-overlay" class="dialog-overlay hidden">
     <div class="dialog-content">
       <p><strong data-i18n="restart.title">Neu anfangen?</strong></p>
@@ -1746,13 +1768,7 @@
       <span class="more-sep" aria-hidden="true"></span>
       <!-- Phase 3 autosave (P2): forget this tab's saved session and start blank - asks first (#restart-overlay, below). Icon only (a file with a plus: a new page); the name is
            the aria-label. Not on the Farbe tab: the whole rail "Mehr" is hidden there (style.css) - switch to Form or Netz. -->
-      <!-- Task 283 (P3d-2): open a session from a PNG (ui-open-file.js). Icon only, the name is the aria-label; Erweitert only (drop and paste work in both modes). The file input is hidden, the button opens it. -->
-      <button id="btn-open-session" class="icon-btn" type="button" title="Sitzung aus Bild öffnen" aria-label="Sitzung aus Bild öffnen" data-i18n="open.button" data-level="advanced">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-        </svg>
-      </button>
-      <input id="open-session-input" type="file" accept="image/png" hidden tabindex="-1" aria-hidden="true">
+      <!-- Task 283 (P3d-2) / task 329: the session load moved out of "Mehr" into the Öffnen dialog (#open-overlay) of the rail button #btn-open. -->
       <button id="btn-restart" class="icon-btn" type="button" title="Neu anfangen" aria-label="Neu anfangen" data-i18n="restart.open" data-level="advanced">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />

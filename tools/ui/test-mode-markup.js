@@ -13,14 +13,14 @@ const check = (name, ok, detail) => { checks++; if (!ok) failures++; console.log
 process.on('uncaughtException', e => { console.log('FAIL  the test run itself crashed: ' + (e && e.message)); process.exit(1); });
 
 // ids that carry data-level="advanced" (hidden in simple at every width). #timeline-group has none: it is collapsed unless the Mehr of the (advanced) timeline strip is open.
-const ADVANCED = ['btn-size-lock', 'nav-size-y-stepper', 'btn-more-form', 'line-weight-group', 'btn-paste-pattern', 'btn-open-session', 'layer-table', 'layer-strip', 'layer-rail', 'timeline-strip', 'morph-group',
+const ADVANCED = ['btn-size-lock', 'nav-size-y-stepper', 'btn-more-form', 'line-weight-group', 'layer-table', 'layer-strip', 'layer-rail', 'timeline-strip', 'morph-group',
     'btn-open-dreieck', 'farbe-family-triangle', 'farbe-anchor-register-stepper', 'farbe-strategy-group', 'btn-farborgel', 'net-3c', 'btn-more-netz',
     'btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-toggle-autofill', 'layer-ground-group', 'btn-alternative-net', 'btn-restart', 'export-json', 'export-session-block', 'export-anim', 'export-tabs',
     'curve-fold-group', 'curve-strength-group', 'free-roughness-group', 'free-controls-group'];
 // hidden from 768px up only (the phone sheet that holds the other buttons keeps its opener)
 const WIDE = ['btn-more-rail'];
 // ids that stay in simple: no data-level on them or on any ancestor
-const SIMPLE = ['tab-form', 'tab-farbe', 'tab-netz', 'btn-help', 'btn-undo', 'btn-redo', 'btn-random', 'btn-toggle-nodes', 'btn-toggle-lines', 'btn-toggle-faces', 'btn-gallery', 'btn-info', 'btn-save', 'btn-clear',
+const SIMPLE = ['tab-form', 'tab-farbe', 'tab-netz', 'btn-help', 'btn-undo', 'btn-redo', 'btn-random', 'btn-toggle-nodes', 'btn-toggle-lines', 'btn-toggle-faces', 'btn-gallery', 'btn-open', 'open-overlay', 'btn-info', 'btn-save', 'btn-clear',
     'nav-shapes', 'nav-node-stepper', 'node-count-input', 'nav-size-stepper', 'shape-size-input', 'nav-symmetry', 'btn-sym-rotation', 'btn-sym-mirror',
     'nav-anchor-views', 'btn-open-kreis', 'farbe-family-circle', 'btn-harmony-2', 'btn-harmony-3', 'btn-harmony-4', 'farbe-anchor-hue-stepper', 'farbe-anchor-hue-input', 'btn-face-colors-reset',
     'net-art-stepper', 'nav-kinds', 'net-strength-stepper', 'export-png', 'export-svg', 'export-overlay'];
@@ -55,7 +55,7 @@ check('the shapes (all three), Ordnung, Größe, Drehung, Spiegelung, Kreis 2/3/
     ['nav-shapes', 'nav-node-stepper', 'nav-size-stepper', 'btn-sym-rotation', 'btn-sym-mirror', 'btn-harmony-2', 'btn-harmony-3', 'btn-harmony-4', 'farbe-anchor-hue-stepper', 'net-art-stepper', 'nav-kinds', 'net-strength-stepper'].every(i => SIMPLE.includes(i)));
 check('no ancestor of an ADVANCED element is itself ADVANCED-marked twice over without need (a marked element inside a marked one is redundant)', ADVANCED.every(i => !chain(nodes[i].parent || { }).length));
 const advCount = ADVANCED.length + WIDE.length;
-check(`${advCount} marked elements, ${SIMPLE.length} listed simple ones`, advCount === 34 && SIMPLE.length >= 30);   // task 184: 31 (two more: the layer group and the rail switch of "Hintergrund als Fläche"); task 266: 32 (the session switch of the Download dialog); task 283: 33 (btn-open-session); task 290: 34 (export-tabs, the tab bar of the Download dialog)
+check(`${advCount} marked elements, ${SIMPLE.length} listed simple ones`, advCount === 32 && SIMPLE.length >= 30);   // task 184: 31 (two more: the layer group and the rail switch of "Hintergrund als Fläche"); task 266: 32 (the session switch of the Download dialog); task 283: 33 (btn-open-session); task 329: 32 (btn-paste-pattern and btn-open-session left the list: #btn-open is no advanced control); task 290: 34 (export-tabs, the tab bar of the Download dialog)
 
 console.log('\n== the CSS ==');
 const css = read('style.css').replace(/\/\*[\s\S]*?\*\//g, '');

@@ -98,7 +98,7 @@
     'node.more': { de: 'Ordnung höher', en: 'Higher order' },
     'rail.farborgel': { de: 'Farborgel (öffnet in neuem Tab)', en: 'Color Organ (opens in a new tab)' },
     'rail.formorgel': { de: 'Formorgel (öffnet in neuem Tab)', en: 'Form Organ (opens in a new tab)' },
-    'rail.paste': { de: 'Muster oder Formnamen einfügen (als neue Ebene)', en: 'Paste Pattern or form name (as a new layer)' },
+    'rail.open': { de: 'Öffnen', en: 'Open' },   // task 329: replaces rail.paste (Paste Pattern)
     // ---- task 116: the animation export block of the Download dialog (index.html #export-anim, sketch.js animExport*) ----
     'export.anim.title': { de: 'Animation (Zeitleiste / Raum-Morph)', en: 'Animation (timeline / spatial morph)' },
     'export.anim.format': { de: 'Format', en: 'Format' },
@@ -745,7 +745,12 @@
     'info.tl.net': { de: 'Das Netz bewegt sich nur, wenn jeder Keyframe ein Netz hat und je zwei benachbarte Netze zusammenpassen.', en: 'The net only moves when every keyframe has a net and each two neighbouring nets fit together.' },
 
     // ---- task 283 (P3d-2): open a session from a PNG (ui-open-file.js). Messages are plain text (textContent), the file name is never in one ----
-    'open.button': { de: 'Sitzung aus Bild öffnen', en: 'Open session from image' },
+    // task 329: the Öffnen dialog (index.html #open-overlay): the title is also the name of the rail button (rail.open)
+    'open.dialog.title': { de: 'Öffnen', en: 'Open' },
+    'open.dialog.file': { de: 'Datei wählen', en: 'Choose file' },
+    'open.dialog.file.hint': { de: 'Datei: öffnet ein gespeichertes Bild mit dem ganzen Zustand. Die aktuelle Arbeit wird ersetzt. Auf dem iPad: aus der Dateien-App, nicht aus Fotos.', en: 'File: opens a saved image with its whole state. Your current work is replaced. On iPad, pick it from the Files app, not from Photos.' },
+    'open.dialog.name.label': { de: 'Formname', en: 'Form name' },
+    'open.dialog.name.hint': { de: 'Name: holt eine Form aus dem Register als neue Ebene. Alles andere bleibt.', en: 'Name: adds a form from the register as a new layer. Everything else stays.' },
     'open.confirm.title': { de: 'Sitzung aus Bild laden?', en: 'Load session from image?' },
     'open.confirm.text': { de: 'Die aktuelle Arbeit wird ersetzt. Das Bild enthält: {what}. Rückgängig gilt bis zum Neuladen der Seite.', en: 'Your current work will be replaced. The image holds: {what}. Undo works until the page is reloaded.' },
     'open.confirm.text.noundo': { de: 'Die aktuelle Arbeit wird ersetzt. Das Bild enthält: {what}. Danach lässt sich das nicht rückgängig machen (der alte Stand konnte nicht gesichert werden).', en: 'Your current work will be replaced. The image holds: {what}. This cannot be undone afterwards (the current state could not be saved).' },

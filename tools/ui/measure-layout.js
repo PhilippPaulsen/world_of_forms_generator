@@ -78,7 +78,7 @@
     '#btn-more-rail',
     '#btn-gallery',
     '#btn-farborgel',
-    '#btn-paste-pattern',
+    '#btn-open',
     '#btn-info',
     '#more-rail',
     // needed to see the layer/timeline scenario (the OLD hidden controls: null at every width while they are hidden)

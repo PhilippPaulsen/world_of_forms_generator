@@ -59,12 +59,12 @@
     get 'more.state.off'() { return tr('more.state.off', null, 'aus'); },
     get 'more.hint'() { return tr('layers.hint', null, 'Symbol antippen'); },
   };
-  // Which buttons of the second row close the sheet on the mousedown and which on the click. Clear, Paste Pattern and Download are wired by p5 on the mousedown (their handlers run on it), so a click may never
+  // Which buttons of the second row close the sheet on the mousedown and which on the click. Clear and Download are wired by p5 on the mousedown (their handlers run on it), so a click may never
   // come: close on the mousedown. Reset Color (Farbe) is wired on the CLICK (sketch.js addEventListener('click')): closing the sheet on its mousedown would cancel the click and the button would do nothing, so it
   // closes on the click like Info. Nodes is wired on the mousedown too (p5) and its handler REPLACES the button's svg (nodeBtn.html(...) in updateNodeToggleIcon): the element the mousedown hit is gone when the finger
   // comes up, so the browser sends NO click (measured with real taps, commit 3b: pointerdown, mousedown, pointerup, mouseup, no click, the sheet stayed open). It closes on the mousedown like Clear.
-  const MOUSEDOWN_WIRED = ['btn-clear', 'btn-paste-pattern', 'btn-save', 'btn-toggle-nodes'];
-  const CLICK_CLOSES = ['btn-info', 'btn-face-colors-reset', 'btn-random'];
+  const MOUSEDOWN_WIRED = ['btn-clear', 'btn-save', 'btn-toggle-nodes'];
+  const CLICK_CLOSES = ['btn-info', 'btn-face-colors-reset', 'btn-random', 'btn-open'];   // task 329: Öffnen (was Paste Pattern, a mousedown button) is a plain click button: it opens its dialog on the click, the sheet closes then
   const moreRow = $('#more-rail .more-row'), nameEl = $('#more-name'), morePanel = $('#more-rail');
   const nameState = nameEl && nameEl.querySelector('.more-name-state'), nameLabel = nameEl && nameEl.querySelector('.more-name-label');
   let last = null;

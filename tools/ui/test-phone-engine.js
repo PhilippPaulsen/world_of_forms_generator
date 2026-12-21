@@ -114,7 +114,7 @@ function buildPage(opts) {
         el('div', { class: 'rail-left' }, [
             el('div', { class: 'rail-top' }, [el('div', { id: 'rail-group-a', class: 'rail-group' }, [btn('btn-undo'), btn('btn-redo'), btn('btn-random')]),
                 el('div', { class: 'rail-bm' }, [el('div', { id: 'rail-group-b', class: 'rail-group' }, [btn('btn-toggle-nodes'), btn('btn-toggle-lines'), btn('btn-toggle-faces')]), el('div', { id: 'rail-group-more', class: 'rail-group' }, [btn('btn-more-rail', 'icon-btn nav-more')])])]),
-            el('div', { class: 'rail-bottom' }, [el('div', { id: 'rail-group-c', class: 'rail-group' }, [el('a', { id: 'btn-gallery', class: 'icon-btn', href: 'gallery.html' }, [], true), el('a', { id: 'btn-farborgel', class: 'icon-btn rail-farbe-only', href: 'color-harmony/ui/index.html' }, [], true), btn('btn-paste-pattern', 'icon-btn rail-form-only')]),
+            el('div', { class: 'rail-bottom' }, [el('div', { id: 'rail-group-c', class: 'rail-group' }, [el('a', { id: 'btn-gallery', class: 'icon-btn', href: 'gallery.html' }, [], true), el('a', { id: 'btn-farborgel', class: 'icon-btn rail-farbe-only', href: 'color-harmony/ui/index.html' }, [], true), btn('btn-open', 'icon-btn rail-form-only')]),
                 el('div', { id: 'rail-group-d', class: 'rail-group' }, [btn('btn-info'), btn('btn-save')]), el('div', { id: 'rail-group-e', class: 'rail-group' }, [btn('btn-clear')]),
                 el('div', { id: 'farbe-strategy-group', class: 'rail-group rail-farbe-only', role: 'radiogroup' }, ['cyclic', 'area', 'symmetry', 'rings'].map(k => btn('btn-strategy-' + k))),
                 el('div', { id: 'rail-group-reset', class: 'rail-group rail-farbe-only' }, [btn('btn-face-colors-reset')])])])]));
@@ -203,7 +203,7 @@ T('apply', () => {
     const sheet = p.doc.getElementById('more-rail');
     check('the rail\'s sheet got a second icon row (.more-extra) with the five former rail buttons, then the contextual groups (.more-settings), all between its first row and the name line', sheet.children.map(c => c.id || c.className).join() === 'more-row,more-row more-extra,more-settings,more-name', sheet.children.map(c => c.id || c.className).join());
     check('...the .more-settings wrapper holds the four Curve / Free groups, still hidden (sketch.js shows them)', sheet.children[2].children.map(c => c.id + (c.hidden ? '[h]' : '')).join() === 'curve-fold-group[h],curve-strength-group[h],free-roughness-group[h],free-controls-group[h],line-weight-group[h]');
-    check('...holding Formorgel, Paste Pattern, Info, Download, Clear in that order', sheet.children[1].children.map(c => c.id).join() === 'btn-toggle-lines,btn-gallery,btn-paste-pattern,btn-info,btn-save,btn-clear');
+    check('...holding Formorgel, Paste Pattern, Info, Download, Clear in that order', sheet.children[1].children.map(c => c.id).join() === 'btn-toggle-lines,btn-gallery,btn-open,btn-info,btn-save,btn-clear');
     check('every listed control is the SAME node object as before (no clone) and there is exactly one element per id', ids.every(id => p.doc.getElementById(id) === orig[id] && p.doc.all().filter(n => n.id === id).length === 1));
     const allIds = p.doc.all().map(n => n.id).filter(Boolean);
     check('no id appears twice anywhere in the document while the layout is on', new Set(allIds).size === allIds.length, allIds.length + ' ids');
@@ -216,13 +216,13 @@ console.log('\n== the sheet buttons and the focus ==');
 T('proxy', () => {
     const p = buildPage(), orig = original(p), eng = ph(p); eng.start();
     const sheet = p.doc.getElementById('more-rail'), opener = orig['btn-more-rail'];
-    check('sheet closed (hidden): asking Info, Download, Clear, Paste or Formorgel to take the focus gives it to the sheet\'s opener (the More button in the tool row)', ['btn-info', 'btn-save', 'btn-clear', 'btn-paste-pattern', 'btn-gallery'].every(id => { p.doc.activeElement = p.doc.body; orig[id].focus(); return p.doc.activeElement === opener; }));
+    check('sheet closed (hidden): asking Info, Download, Clear, Paste or Formorgel to take the focus gives it to the sheet\'s opener (the More button in the tool row)', ['btn-info', 'btn-save', 'btn-clear', 'btn-open', 'btn-gallery'].every(id => { p.doc.activeElement = p.doc.body; orig[id].focus(); return p.doc.activeElement === opener; }));
     sheet.hidden = false;
     check('sheet open: they take the focus themselves', ['btn-info', 'btn-save'].every(id => { p.doc.activeElement = p.doc.body; orig[id].focus(); return p.doc.activeElement === orig[id]; }));
     sheet.hidden = true;
     check('a control that is not in the sheet is not touched (Undo keeps its own focus())', !Object.prototype.hasOwnProperty.call(orig['btn-undo'], 'focus') && !Object.prototype.hasOwnProperty.call(orig['btn-more-form'], 'focus'));
     eng.release();
-    check('release removes the redirect: focus() is the element\'s own again', ['btn-info', 'btn-save', 'btn-clear', 'btn-paste-pattern', 'btn-gallery'].every(id => !Object.prototype.hasOwnProperty.call(orig[id], 'focus')));
+    check('release removes the redirect: focus() is the element\'s own again', ['btn-info', 'btn-save', 'btn-clear', 'btn-open', 'btn-gallery'].every(id => !Object.prototype.hasOwnProperty.call(orig[id], 'focus')));
 });
 
 console.log('\n== release ==');

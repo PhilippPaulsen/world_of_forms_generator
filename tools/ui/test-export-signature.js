@@ -170,7 +170,7 @@ console.log('\n== 4. scope ==');
 {
     const r = cp.spawnSync('git', ['diff', '--name-only', '25fead3a'], { cwd: ROOT, encoding: 'utf8' });
     const files = (r.stdout || '').split('\n').filter(Boolean);
-    check('against 25fead3a (task 296: sketch.js left out, changed on purpose at six approved places; task 328: core/facecolor.js left out, newFaceAnchor() only): core/export.js, core/faces.js, core/forms.js, core/orbits.js, test-phone-config.js, output-pins.json are untouched', r.status === 0 && !files.some(f => ['core/export.js', 'core/faces.js', 'core/forms.js', 'core/orbits.js', 'tools/ui/test-phone-config.js', 'tools/presets/output-pins.json'].includes(f)) && !files.some(f => /^tools\/ui\/baseline-/.test(f) && !/^tools\/ui\/baseline-(farbe-327l?|ordnung4-(netzart|grenz|farbe))(-simple)?\.json$/.test(f) /* task 327: the two Farbe-tab baselines of the equal-lightness switch */), files.join());
+    check('against 25fead3a (task 296: sketch.js left out, changed on purpose at six approved places; task 328: core/facecolor.js left out, newFaceAnchor() only; task 329: test-phone-config.js left out, btn-paste-pattern -> btn-open only): core/export.js, core/faces.js, core/forms.js, core/orbits.js, output-pins.json are untouched', r.status === 0 && !files.some(f => ['core/export.js', 'core/faces.js', 'core/forms.js', 'core/orbits.js', 'tools/presets/output-pins.json'].includes(f)) && !files.some(f => /^tools\/ui\/baseline-/.test(f) && !/^tools\/ui\/baseline-(farbe-327l?|ordnung4-(netzart|grenz|farbe)|open-(netzart|grenz))(-simple)?\.json$/.test(f) /* task 327: the two Farbe-tab baselines of the equal-lightness switch */), files.join());
 }
 console.log(`\n${checks - failures}/${checks} checks passed`);
 console.log(failures === 0 ? 'PASS' : 'FAIL');
