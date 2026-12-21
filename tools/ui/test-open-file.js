@@ -383,8 +383,9 @@ const nonSquare = w => { w.run('shapeSizeFactorX = 4; shapeSizeFactorY = 3; canv
         await new Promise(r => setTimeout(r, 5));
         check('fine pointer: the field takes the focus after opening (UI.dialog\'s own focus comes first, then the field)', E('open-dialog-name').focused === 1);
         const Pc = page({ world: mkWorld('square', 3), coarse: true });
+        Pc.els['open-overlay'].contains = () => false;   // the focus is outside (the phone: the closing "Mehr" sheet took it)
         Pc.els['btn-open'].fire('click'); await new Promise(r => setTimeout(r, 5));
-        check('coarse pointer: the dialog opens and the field takes NO focus (the keyboard would cover "Datei wählen")', !Pc.els['open-overlay'].classList.contains('hidden') && !Pc.els['open-dialog-name'].focused);
+        check('coarse pointer: the dialog opens, the field takes NO focus (the keyboard would cover "Datei wählen"); a focus outside the dialog (the closed Mehr sheet) is taken back by "Datei wählen"', !Pc.els['open-overlay'].classList.contains('hidden') && !Pc.els['open-dialog-name'].focused && Pc.els['open-dialog-file'].focused === 1);
         E('open-dialog-cancel').fire('click');
         check('Abbrechen closes the dialog and changes nothing', !isOpen() && P.confirms.length === 0 && P.notes.length === 0);
         E('btn-open').fire('click'); E('open-overlay').fire('click', { target: {} });

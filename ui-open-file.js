@@ -388,7 +388,15 @@
     const errEl = document.getElementById('open-dialog-error');
     const cancelBtn = document.getElementById('open-dialog-cancel');
     function dialogIsOpen() { return !!(overlay && overlay.classList && !overlay.classList.contains('hidden')); }
-    function closeOpenDialog() { if (dialogIsOpen()) overlay.classList.add('hidden'); }
+    // on the phone the rail button lives in the closed "Mehr" sheet: UI.dialog's focus back to it finds nothing, so the Mehr button takes the focus (as ui-rail.js does for the other sheet buttons)
+    function closeOpenDialog() {
+        if (!dialogIsOpen()) return;
+        overlay.classList.add('hidden');
+        Promise.resolve().then(function () {
+            const more = document.getElementById('btn-more-rail');
+            if (btn && btn.offsetParent === null && more && more.offsetParent !== null && (document.activeElement === document.body || !document.activeElement)) focusBack(more);
+        });
+    }
     function showError(text) { if (errEl) errEl.textContent = text || ''; }
     function syncGo() { if (goBtn && nameInput) goBtn.setAttribute('aria-disabled', String(nameInput.value.trim().length === 0)); }
     function coarsePointer() { try { return !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; } }
@@ -399,7 +407,12 @@
         nameInput.value = ''; showError(''); syncGo();
         overlay.classList.remove('hidden');
         // UI.dialog's observer puts the focus on the first control after this; on a fine pointer the person pastes or types a name next, so the field takes it afterwards
-        if (!coarsePointer()) setTimeout(function () { if (dialogIsOpen() && typeof nameInput.focus === 'function') nameInput.focus(); }, 0);
+        // On the phone the click that opens it also closes the "Mehr" sheet, whose close gives the focus to the Mehr button AFTER UI.dialog's: so the dialog takes it back (the file button on a coarse pointer)
+        setTimeout(function () {
+            if (!dialogIsOpen()) return;
+            if (!coarsePointer()) { if (typeof nameInput.focus === 'function') nameInput.focus(); }
+            else if (typeof overlay.contains === 'function' && !overlay.contains(document.activeElement) && fileBtn && typeof fileBtn.focus === 'function') fileBtn.focus();
+        }, 0);
     }
     function submitName() {
         if (!nameInput) return { ok: false, code: 'empty' };

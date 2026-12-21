@@ -37,7 +37,7 @@ function makeEl(id, extra) {
 }
 
 function build(farbe) {
-    const ids = ['btn-toggle-nodes', 'btn-toggle-curve', 'btn-toggle-faces', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net', 'btn-restart', 'btn-undo', 'btn-info', 'btn-save', 'btn-clear', 'btn-paste-pattern', 'btn-gallery', 'btn-face-colors-reset'];
+    const ids = ['btn-toggle-nodes', 'btn-toggle-curve', 'btn-toggle-faces', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net', 'btn-restart', 'btn-undo', 'btn-info', 'btn-save', 'btn-clear', 'btn-open', 'btn-gallery', 'btn-face-colors-reset'];
     const B = {};
     ids.forEach(id => { B[id] = makeEl(id); });
     B['btn-toggle-nodes'].classList.add('active');
@@ -45,7 +45,7 @@ function build(farbe) {
     Object.keys(names).forEach(id => B[id].setAttribute('aria-label', names[id]));
     const inRow = new Set(['btn-toggle-curve', 'btn-toggle-free', 'btn-toggle-free-endpoints', 'btn-alternative-net', 'btn-restart']);
     // the phone layout (ui-phone.js) adds a second icon row, .more-extra, with the former rail buttons
-    const inExtra = new Set(['btn-gallery', 'btn-paste-pattern', 'btn-info', 'btn-save', 'btn-clear'].concat(farbe ? ['btn-face-colors-reset', 'btn-toggle-nodes'] : []));   // Farbe (phone layout, commit 2) adds Reset Color and Nodes
+    const inExtra = new Set(['btn-gallery', 'btn-open', 'btn-info', 'btn-save', 'btn-clear'].concat(farbe ? ['btn-face-colors-reset', 'btn-toggle-nodes'] : []));   // Farbe (phone layout, commit 2) adds Reset Color and Nodes
     const more = makeEl('btn-more-rail'), panel = makeEl('more-rail', { hidden: true }), row = makeEl('more-row'), extraRow = makeEl('more-extra');
     row.contains = n => inRow.has(n.id);
     extraRow.contains = n => inExtra.has(n.id);
@@ -103,7 +103,7 @@ T('pressed', () => {
     check('a disabled Curve button still follows the class (pressed while disabled)', d.pressed('btn-toggle-curve') === 'true' && d.B['btn-toggle-curve'].disabled === true);
     d.set('btn-toggle-curve', false); d.sync();
     check('...and un-presses while still disabled; the mirror does not touch the disabled state', d.pressed('btn-toggle-curve') === 'false' && d.B['btn-toggle-curve'].disabled === true && d.B['btn-toggle-free'].disabled === true);
-    check('actions and openers get NO aria-pressed (Undo, Info, Download, Clear, Paste Pattern, Neu anfangen, Mehr)', ['btn-undo', 'btn-info', 'btn-save', 'btn-clear', 'btn-paste-pattern', 'btn-restart'].every(id => d.B[id].getAttribute('aria-pressed') === null) && d.more.getAttribute('aria-pressed') === null);
+    check('actions and openers get NO aria-pressed (Undo, Info, Download, Clear, Paste Pattern, Neu anfangen, Mehr)', ['btn-undo', 'btn-info', 'btn-save', 'btn-clear', 'btn-open', 'btn-restart'].every(id => d.B[id].getAttribute('aria-pressed') === null) && d.more.getAttribute('aria-pressed') === null);
     const w = build(); let n = 0; const orig = w.B['btn-toggle-curve'].setAttribute; w.B['btn-toggle-curve'].setAttribute = (k, v) => { if (k === 'aria-pressed') n++; orig(k, v); };
     w.sync(); w.sync(); w.sync();
     check('an unchanged state writes no attribute (three ticks, no write)', n === 0, n + ' writes');
@@ -174,8 +174,8 @@ T('extra', () => {
     check('the More button opens the sheet', o.panel.hidden === false);
     o.fire('click', 'btn-toggle-curve'); o.fire('mousedown', 'btn-toggle-curve');
     check('a press on a first-row toggle leaves the sheet open', o.panel.hidden === false);
-    // Clear, Paste Pattern and Download are wired on the MOUSEDOWN (p5 mousePressed), and Download\'s dialog covers the button: the sheet closes on the mousedown, and the browser\'s focus default is cancelled
-    for (const id of ['btn-save', 'btn-clear', 'btn-paste-pattern']) {
+    // Clear and Download are wired on the MOUSEDOWN (p5 mousePressed), and Download\'s dialog covers the button: the sheet closes on the mousedown, and the browser\'s focus default is cancelled
+    for (const id of ['btn-save', 'btn-clear']) {
         if (o.panel.hidden) o.more.dispatch('click');
         lastFocus = null; o.document.activeElement = o.B[id];
         let prevented = 0; const was = o.panel.hidden;
@@ -195,6 +195,15 @@ T('extra', () => {
     o.more.dispatch('click'); lastFocus = null;
     o.fire('click', 'btn-gallery');
     check('the catalog link: its click closes the sheet and the focus goes back to the Mehr button (a link needs its click to navigate)', o.panel.hidden === true && lastFocus === o.more);
+    // task 329: Öffnen (the second row on the phone, Form tab) is click-driven like Info: a mousedown closes nothing, the click closes the sheet (its dialog opens on the same click)
+    {
+        const o = build(), id = 'btn-open';
+        if (o.panel.hidden) o.more.dispatch('click');
+        let pdo = 0; o.fire('mousedown', id, { preventDefault() { pdo++; } });
+        check('a mousedown on Öffnen (second row) neither closes the sheet nor cancels the default (its action is the click)', o.panel.hidden === false && pdo === 0);
+        o.fire('click', id);
+        check('the click on Öffnen closes the sheet (the dialog opens on that click and takes the focus: ui-open-file.js)', o.panel.hidden === true);
+    }
     // Farbe (phone layout, commit 2): Reset Color and Nodes are in the second row. Reset Color is wired on the CLICK (sketch.js), so a mousedown must not close the sheet (the click would never come and the
     // button would do nothing); it closes on the click, like Info. Nodes (p5 mousedown) REPLACES its svg in its handler, so the browser sends no click after a real tap (commit 3b: measured): it closes on the mousedown.
     const fb = build(true);
@@ -221,14 +230,14 @@ T('extra', () => {
     {
         const RAIL = require('fs').readFileSync(process.env.UI_RAIL_JS || require('path').join(__dirname, '..', '..', 'ui-rail.js'), 'utf8').replace(/\/\/[^\n]*/g, ''), SK = require('fs').readFileSync(process.env.SKETCH_JS || require('path').join(__dirname, '..', '..', 'sketch.js'), 'utf8');
         const list = name => ((new RegExp('const ' + name + " = \\[([^\\]]*)\\]").exec(RAIL) || [, ''])[1].match(/btn-[\w-]+/g) || []).join();
-        check('ui-rail.js: Nodes is in MOUSEDOWN_WIRED and NOT in CLICK_CLOSES (a list of buttons whose click never comes), Reset Color / Info / Random are click-driven', list('MOUSEDOWN_WIRED') === 'btn-clear,btn-paste-pattern,btn-save,btn-toggle-nodes' && list('CLICK_CLOSES') === 'btn-info,btn-face-colors-reset,btn-random', list('MOUSEDOWN_WIRED') + ' / ' + list('CLICK_CLOSES'));
+        check('ui-rail.js: Nodes is in MOUSEDOWN_WIRED and NOT in CLICK_CLOSES (a list of buttons whose click never comes), Reset Color / Info / Random are click-driven', list('MOUSEDOWN_WIRED') === 'btn-clear,btn-save,btn-toggle-nodes' && list('CLICK_CLOSES') === 'btn-info,btn-face-colors-reset,btn-random,btn-open', list('MOUSEDOWN_WIRED') + ' / ' + list('CLICK_CLOSES'));
         check('the cause stays true (sketch.js, unchanged): the Nodes handler is a p5 mousePressed (mousedown) that calls updateNodeToggleIcon(), which REPLACES the button\'s html - so no click follows a real tap', /nodeBtn\.mousePressed\(\(\) => \{\s*showNodes = !showNodes;\s*updateNodeToggleIcon\(\);/.test(SK) && /function updateNodeToggleIcon\(\) \{[\s\S]*?nodeBtn\.html\(/.test(SK));
     }
     // the dot rule is about the toggles in the first row only: nothing in the second row can set or clear it
     const d = build(); d.set('btn-toggle-curve', true); d.sync(); d.fire('click', 'btn-save'); d.sync();
     check('the state dot covers the toggles; using a second-row action does not touch it', d.more.classList.contains('has-state'));
     // nothing in the second row has a state of its own (Info is the opener of its own card, Download and Clear are actions, Paste Pattern an action, Formorgel a link): a class 'active' there is not a state of the sheet
-    const n = build(); ['btn-info', 'btn-save', 'btn-clear', 'btn-paste-pattern', 'btn-gallery'].forEach(id => n.set(id, true)); n.sync();
+    const n = build(); ['btn-info', 'btn-save', 'btn-clear', 'btn-open', 'btn-gallery'].forEach(id => n.set(id, true)); n.sync();
     check('the dot covers the four toggles of the first row and nothing of the second: second-row buttons marked active do not light it', !n.more.classList.contains('has-state'));
 });
 
