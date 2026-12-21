@@ -14,7 +14,7 @@ function check(name, ok, d) { n++; if (!ok) fails++; console.log(`${ok ? 'PASS' 
 const w = world('square', 3, 5, 'none');
 w.run('uiMode = "advanced";');
 const a0 = w.run("JSON.stringify(newFaceAnchor())");
-check('a new anchor is neutral, hueIndex 1, register 0 in Erweitert', a0 === '{"hueIndex":1,"registerIndex":0,"neutral":true}', a0);
+check('a new anchor is neutral, hueIndex 1, register 6 ("ia") in Erweitert too (task 328; it was 0, "ca")', a0 === '{"hueIndex":1,"registerIndex":6,"neutral":true}', a0);
 w.run('uiMode = "simple";');
 check('in Einfach: register 6 ("ia") and neutral', w.run("JSON.stringify(newFaceAnchor())") === '{"hueIndex":1,"registerIndex":6,"neutral":true}');
 check('anchorFor creates the neutral anchor lazily (base)', w.run("(baseFaceAnchor = null, anchorFor('base').neutral)") === true);

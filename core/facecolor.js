@@ -1002,9 +1002,10 @@ function facePaletteFor(sheet) {
 // Task 145: the register of a fresh anchor is 0 ("ca") - and 6 ("ia", core/farborgel-bridge.js FARBORGEL_REGISTER_ORDER[6]) in the SIMPLE view (uiMode, core/state.js), where
 // a person starts without knowing the atlas. An anchor that already exists (a session, the other view) is never touched; only a NEW one (first use, or after a grid change,
 // which resets it) takes the default of the view it is made in. Without the global (the tests, a reduced shell) the default is 0 as it always was.
+// Task 328: that view dependence is gone: a new anchor takes "ia" (6) in BOTH views ("ca" is a pale pastel: 56 % white, 33 % colour; "ia" is 14 % white, 75 % colour). An existing anchor is still never touched.
 const FACE_ANCHOR_SIMPLE_REGISTER = 6;
 function newFaceAnchor() {
-    return { hueIndex: 1, registerIndex: (typeof uiMode !== 'undefined' && uiMode === 'simple') ? FACE_ANCHOR_SIMPLE_REGISTER : 0, neutral: true };   // task 153: a new anchor starts in the neutral state (the stepper shows "-": white, gray, black); hueIndex stays 1..24
+    return { hueIndex: 1, registerIndex: FACE_ANCHOR_SIMPLE_REGISTER, neutral: true };   // task 153: a new anchor starts in the neutral state (the stepper shows "-": white, gray, black); hueIndex stays 1..24
 }
 
 // Same lazy, per-sheet lifecycle as facePaletteFor() above: independent per layer, reset with the grid
