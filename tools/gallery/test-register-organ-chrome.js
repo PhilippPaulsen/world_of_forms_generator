@@ -16,6 +16,7 @@
 // 14. a tablet (touch, 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820; 323g): the head wraps below 1100 px (title row, then criteria + tools), every button of the head and every candidate lies inside the dialog, nothing scrolls sideways, the criteria are 44 px or more;
 //     a TAP on the backdrop closes (an open history first), a tap inside does not, the Close button closes by touch; with a mouse the backdrop still does not close (part 7)
 // 15. the note of a criterion (323g): a toggle writes "<name> (on)" / "(off)" into #organ-note (nothing said in #reg-live), the next Add or Remove clears it, the note takes no height above the picture (the tops stay level)
+// 17. the dialog starts at the top when the visible viewport is smaller than 100vh (iPad Safari with the bars shown; 323g): dvh with vh before it, no vertical auto margin; top, title and Close stay on the screen
 // 16. a combination opened in the studio is a "Recently viewed" entry (323g): "Open in Studio" of the dialog stores the file name of the combination (the key wof-register-recent, newest first), after a reload the list offers it and a tap finds it again ("Found ..."); a combination of one orbit too; nothing is stored without the click
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
@@ -399,6 +400,32 @@ async function scenario(h, parts, big) {
         R.p14 = bad.length === 0;
         check('(14) tablet with touch at 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820: the head wraps below 1100 px (the criteria and the tools under the title), the buttons of the head and the candidates lie inside the dialog, nothing scrolls sideways, the criteria are 44 px or more; a tap inside stays, a tap on the backdrop closes the open history first and then the dialog (focus on the tile), the Close button closes by touch', R.p14, bad.join(' ; ') || JSON.stringify(seen));
     }
+    // ---- 17: the dialog starts at the top when the visible viewport is smaller than 100vh (iPad Safari with the bars shown; 323g)
+    if (want(17)) {
+        const bad = [], seen = [];
+        let html = '';
+        const rule0 = () => (html.match(/\.organ \{[^}]*\}/) || [''])[0];
+        let rule = '', staticOk = false;
+        const check17 = () => { rule = rule0(); staticOk = /height: calc\(100vh - 32px\); height: calc\(100dvh - 32px\)/.test(rule) && /max-height: calc\(100vh - 32px\); max-height: calc\(100dvh - 32px\)/.test(rule) && /margin: 16px auto 0;/.test(rule) && !/margin: auto/.test(rule); };
+        try {
+            // layout viewport 1180 / 1024 (what 100vh would be), visible 1000 / 900: the dialog is forced to the height 100vh would give
+            for (const [w, full, vis] of [[820, 1180, 1000], [768, 1024, 900]]) {
+                await fresh(w, vis);
+                await h.send('Emulation.setDeviceMetricsOverride', { width: w, height: vis, deviceScaleFactor: 1, mobile: true });
+                await h.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                await ev('location.reload()'); await sleep(900); await idle();
+                const f = await firstFile(); await select(f);
+                await ev(`document.getElementById('reg-play').click()`); await ready();
+                html = await ev(`fetch('gallery.html').then(r => r.text())`); check17();
+                await ev(`(() => { const s = document.createElement('style'); s.id = 'sim-tall'; s.textContent = '#organ { height: ${full - 32}px !important; max-height: none !important; }'; document.head.appendChild(s); })()`); await sleep(200);
+                const m = await ev(`(() => { const r = s => document.querySelector(s).getBoundingClientRect(), d = r('#organ'); return { top: Math.round(d.top), titleTop: Math.round(r('#organ-title').top), closeTop: Math.round(r('#organ-close').top), vis: innerHeight }; })()`);
+                seen.push([w, vis, m.top, m.titleTop]);
+                if (!(m.top >= 0 && m.titleTop >= 0 && m.closeTop >= 0)) bad.push(w + ' ' + JSON.stringify(m));
+            }
+        } finally { await h.send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+        R.p17 = bad.length === 0 && staticOk;
+        check('(17) the dialog is 100dvh (100vh before it) high and starts 16 px from the top without a vertical auto margin (static), and a dialog taller than the visible viewport (820 x 1000 and 768 x 900 with the height of 1180 / 1024) keeps its top, its title and Close on the screen (top >= 0)', R.p17, JSON.stringify([staticOk, seen, bad]));
+    }
     // ---- 15: the note of a criterion (323g)
     if (want(15)) {
         await fresh(1280, 900);
@@ -446,7 +473,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -471,6 +498,8 @@ async function scenario(h, parts, big) {
             ['the focus does not return to the tile', 'ORG', "if (t && typeof t.focus === 'function') t.focus({ preventScroll: true });", "", [7]],
             ['a click on the backdrop closes', 'ORG', "d.addEventListener('keydown', _organKey);", "d.addEventListener('keydown', _organKey); d.addEventListener('click', ev => { if (ev.target === d) organClose(); });", [7]],
             ['the backdrop closes for a mouse too (the touch test is gone)', 'ORG', "_downOnBackdrop = ev.target === d && _organTouchScreen();", "_downOnBackdrop = ev.target === d;", [7]],
+            ['the dialog is centred again (margin: auto)', 'HTML', 'margin: 16px auto 0; padding: 0; overflow: hidden;', 'margin: auto; padding: 0; overflow: hidden;', [17]],
+            ['the dialog height is vh only (no dvh)', 'HTML', 'height: calc(100dvh - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);', 'max-height: calc(100vh - 32px);', [17]],
             ['the head does not wrap on a tablet', 'HTML', '.organ-head { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; }', '', [14]],
             ['a tap on the backdrop does not close', 'ORG', "if (!hit) return; if (!hl.hidden)", "return; if (!hl.hidden)", [14]],
             ['a tap on the backdrop closes the dialog with the history open', 'ORG', "if (!hl.hidden) _organHistClose(true); else organClose(); });", "organClose(); });", [14]],
@@ -486,7 +515,7 @@ async function scenario(h, parts, big) {
             ['the error text is another', 'ORG', "error: 'Could not compute neighbours.',", "error: 'Something went wrong.',", [8]],
             ['the grid does not scroll (the whole dialog does)', 'HTML', 'overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; overscroll-behavior: contain;', 'overflow: visible; flex: 1 1 auto;', [9]],
             ['the columns overlap', 'HTML', 'column-gap: 32px; padding: 12px 16px 16px;', 'column-gap: 0; margin: 0 -200px; padding: 12px 16px 16px;', [9]],
-            ['the dialog is taller than the window', 'HTML', 'height: calc(100vh - 32px); max-height: calc(100vh - 32px);', 'height: 1400px; max-height: none;', [9]],
+            ['the dialog is taller than the window', 'HTML', 'height: calc(100dvh - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);', 'height: 1400px; max-height: none;', [9]],
             ['the criteria wrap onto a second row', 'HTML', '.organ-gap { flex: 1 1 auto; }', '.organ-head { flex-wrap: wrap; } .organ-crit { flex: 0 0 100%; order: 5; } .organ-gap { flex: 1 1 auto; }', [9]],
             ['the studio link loses an orbit', 'ORG', "tokens: st.centre.orbits })", "tokens: st.centre.orbits.slice(0, 2) })", [10]],
             ['Add starts 80 px lower than the drawing', 'HTML', '.organ-spacer { margin: 0;', '.organ-grid { margin-top: 80px; } .organ-spacer { margin: 0;', [13]],
