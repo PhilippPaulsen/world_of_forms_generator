@@ -126,6 +126,8 @@ function _organBuild() {
     nav.appendChild(_organButton('icon-btn', 'chevronLeft', 'Previous candidate', 'organ-prev'));
     nav.appendChild(_organButton('icon-btn', 'chevronRight', 'Next candidate', 'organ-next'));
     const studio = mk('a', 'reg-btn reg-link organ-studio', 'organ-studio'); studio.setAttribute('target', '_blank'); studio.setAttribute('rel', 'noopener'); studio.textContent = 'Open in Studio'; studio.hidden = true;   // the whole combination as the v2 link of the studio, like the bar
+    // task 323g (B3): the combination opened in the studio goes into "Recently viewed" like a form opened from the bar (the same list, the same key wof-register-recent). Its file name is a name that `find` accepts (checked in 323g: "Found 4q1/4* 21a+41a"); regRecentAdd keeps its own gate
+    studio.addEventListener('click', () => { const c = _organSt.centre; if (c && c.file && c.display && typeof regRecentAdd === 'function') regRecentAdd(c.file, c.display); });
     const note = mk('p', 'organ-note', 'organ-note');
     const spacer = mk('p', 'organ-spacer'); spacer.setAttribute('aria-hidden', 'true'); spacer.innerHTML = '&nbsp;';   // task 323d: the heading line the middle column does not have: the drawing starts at the height of the first tile of Chosen and Add
     c2.appendChild(spacer); c2.appendChild(fig); c2.appendChild(nav); c2.appendChild(studio); c2.appendChild(note);

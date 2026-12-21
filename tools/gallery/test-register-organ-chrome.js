@@ -16,6 +16,7 @@
 // 14. a tablet (touch, 768 x 1024, 820 x 1180, 1024 x 768, 1180 x 820; 323g): the head wraps below 1100 px (title row, then criteria + tools), every button of the head and every candidate lies inside the dialog, nothing scrolls sideways, the criteria are 44 px or more;
 //     a TAP on the backdrop closes (an open history first), a tap inside does not, the Close button closes by touch; with a mouse the backdrop still does not close (part 7)
 // 15. the note of a criterion (323g): a toggle writes "<name> (on)" / "(off)" into #organ-note (nothing said in #reg-live), the next Add or Remove clears it, the note takes no height above the picture (the tops stay level)
+// 16. a combination opened in the studio is a "Recently viewed" entry (323g): "Open in Studio" of the dialog stores the file name of the combination (the key wof-register-recent, newest first), after a reload the list offers it and a tap finds it again ("Found ..."); a combination of one orbit too; nothing is stored without the click
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
 const fs = require('fs'), path = require('path');
@@ -416,6 +417,24 @@ async function scenario(h, parts, big) {
         R.p15 = a === ORG_TIPS.closed + ' (on)' && b === ORG_TIPS.closed + ' (off)' && c === ORG_TIPS.turn + ' (on)' && d === ORG_TIPS.centreDense + ' (on)' && e === ORG_TIPS.centreOpen + ' (on)' && pe === 'false' && g === '' && la === l0 && JSON.stringify(t0.map(x => x)) === JSON.stringify(tc.map(x => x));
         check('(15) a criterion writes "<name> (on)" or "(off)" into the note under the picture (the last one wins, also when Centre open releases Centre dense), says nothing in #reg-live, leaves the tops level, and the next Add clears the note', R.p15, JSON.stringify([a, b, c, d, e, pe, g, la === l0, t0, tc]));
     }
+    // ---- 16: a combination opened in the studio goes into "Recently viewed" (323g)
+    if (want(16)) {
+        await fresh(1280, 900);
+        const f = await firstFile(); await play(f); await add(1); await add(1);
+        await ev(`document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#organ-studio')) e.preventDefault(); }, true)`);   // no new tab in the test; the handler of the link itself still runs
+        const c = await ev(`JSON.stringify({ file: _organSt.centre.file, display: _organSt.centre.display, n: _organSt.centre.orbits.length })`).then(JSON.parse);
+        const before = JSON.parse(await ev(`localStorage.getItem('wof-register-recent')`) || '{"forms":[]}').forms;   // the form selected in the bar is in it (305), the combination is not
+        await h.click('#organ-studio'); await sleep(150);
+        const stored = JSON.parse(await ev(`localStorage.getItem('wof-register-recent')`) || 'null');
+        await ev(`organClose()`); await sleep(100);
+        await h.load(1280, 900);
+        await h.click('#reg-search-input'); await sleep(200);
+        const sug = await ev(`[...document.querySelectorAll('#reg-suggest [role="option"]')].map(o => o.getAttribute('data-recent'))`);
+        await h.click('#reg-suggest-0'); await sleep(900);
+        const msg = await ev(`(document.getElementById('reg-msg') || {}).textContent || ''`);
+        R.p16 = c.n === 3 && before.length === 1 && !before.includes(c.file) && !!stored && stored.v === 1 && stored.forms[0] === c.file && sug[0] === c.file && msg === 'Found ' + c.display;
+        check('(16) "Open in Studio" of the dialog stores the combination (' + c.file + ') as the newest entry of wof-register-recent (not before the click), after a reload the list offers it and a tap finds it again (' + msg + ')', R.p16, JSON.stringify([c, before, stored, sug, msg]));
+    }
     return R;
 }
 
@@ -427,7 +446,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -459,6 +478,8 @@ async function scenario(h, parts, big) {
             ['a criterion writes no note', 'ORG', "st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();", "", [15]],
             ['the note does not say on / off', 'ORG', "return c ? c.name + (on ? ' (on)' : ' (off)') : '';", "return c ? c.name : '';", [15]],
             ['a criterion says its note aloud', 'ORG', "st.note = organCritNote(id, !!st.filter[id]); _organRenderNote();", "_organSetNote(organCritNote(id, !!st.filter[id]));", [15]],
+            ['"Open in Studio" does not remember the combination', 'ORG', "if (c && c.file && c.display && typeof regRecentAdd === 'function') regRecentAdd(c.file, c.display);", "", [16]],
+            ['the combination is remembered when it is shown (without a click)', 'ORG', "organRemember(st, res.centre);", "organRemember(st, res.centre); regRecentAdd(res.centre.file, res.centre.display);", [16]],
             ['the live region does not move back', 'ORG', "if (_organLive && _organLive.parent) {", "if (false) {", [7]],
             ['no scroll restore', 'ORG', "window.scrollTo(window.scrollX || 0, st.scroll || 0);", "", [7]],
             ['the error state has no way back', 'ORG', "eb.addEventListener('click', () => organClose());", "", [8]],
