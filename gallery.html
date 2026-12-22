@@ -186,6 +186,14 @@
     .organ[data-wait="1"] .organ-skel { visibility: visible; }
     .organ-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 40px 16px; }
     .organ-error-text { margin: 0; font-weight: var(--weight-strong); }
+    /* task 332: the phone (also upright up to 767px; a tablet of 768px and more is not touched). The control groups of the register wrap inside (the net group is 397px with touch targets);
+       the Form organ: the criteria take their own rows (the tools go under them), the columns Chosen | Workspace | Add get narrow (64px tiles) so that Add keeps a width. CSS only */
+    @media (max-width: 767px) {
+        .reg-ctl { flex: 0 1 auto; flex-wrap: wrap; }
+        .organ-crit { flex: 1 1 100%; }
+        .organ-body { --organ-tile: 64px; grid-template-columns: var(--organ-tile) minmax(0, 1fr) var(--organ-tile); column-gap: 8px; padding: 8px; }
+        .organ-studio { justify-content: center; text-align: center; }
+    }
     /* 319b-register-end */
   </style>
 </head>

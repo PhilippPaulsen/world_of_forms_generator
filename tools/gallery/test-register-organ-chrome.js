@@ -19,6 +19,7 @@
 // 17. the dialog starts at the top when the visible viewport is smaller than 100vh (iPad Safari with the bars shown; 323g): dvh with vh before it, no vertical auto margin; top, title and Close stay on the screen
 // 16. a combination opened in the studio is a "Recently viewed" entry (323g): "Open in Studio" of the dialog stores the file name of the combination (the key wof-register-recent, newest first), after a reload the list offers it and a tap finds it again ("Found ..."); a combination of one orbit too; nothing is stored without the click
 // 11. many candidates: more pages load on scrolling, at most 10 pages, then "Narrow with the criteria."; cold 9*2: Play answers
+// 18. the phone with touch, upright and across (332): no sideways overflow, Add 64 px or wider, register and dialog usable, at 375 "Open in Studio" really tapped
 // Sabotage: copies of gallery.html / gallery-register.js / gallery-organ.js are served in place of the real ones; each must turn the named part red. Without Chrome: "SKIPPED", exit 3.
 const fs = require('fs'), path = require('path');
 const { open } = require('./reg-cdp.cjs');
@@ -462,6 +463,65 @@ async function scenario(h, parts, big) {
         R.p16 = c.n === 3 && before.length === 1 && !before.includes(c.file) && !!stored && stored.v === 1 && stored.forms[0] === c.file && sug[0] === c.file && msg === 'Found ' + c.display;
         check('(16) "Open in Studio" of the dialog stores the combination (' + c.file + ') as the newest entry of wof-register-recent (not before the click), after a reload the list offers it and a tap finds it again (' + msg + ')', R.p16, JSON.stringify([c, before, stored, sug, msg]));
     }
+    // ---- 18: the phone, upright and across, with touch (332): no sideways overflow, Add has a width, everything is reachable
+    if (want(18)) {
+        const bad = [], seen = [];
+        const tap = async ([x, y]) => { await h.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(50); await h.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); };
+        const tapOn = async sel => { await ev(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center', inline: 'nearest' })`); await sleep(80); await tap(await h.center(sel)); };
+        const pages = async () => (await h.send('Target.getTargets')).targetInfos.filter(t => t.type === 'page');
+        try {
+            for (const [w, hh] of [[320, 640], [360, 740], [375, 667], [600, 900], [667, 375], [812, 375], [320, 454], [375, 553]]) {
+                const size = w + 'x' + hh, emulate = () => h.send('Emulation.setDeviceMetricsOverride', { width: w, height: hh, deviceScaleFactor: 1, mobile: true });
+                await fresh(w, hh); await emulate();
+                await h.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                await ev('location.reload()'); await sleep(900); await idle();
+                const coarse = await ev(`matchMedia('(pointer: coarse)').matches`);
+                const pageSW = await ev('document.documentElement.scrollWidth');
+                if (!(coarse && pageSW <= w)) { bad.push(size + ' register ' + JSON.stringify({ coarse, pageSW })); continue; }
+                // the register: a tap on a tile opens its bar, the search finds a form
+                const f = await firstFile();
+                await tapOn('#reg-list .reg-tile'); const bar = await ev(`!!document.getElementById('reg-play')`);
+                await ev(`window.scrollTo(0, 0)`); await sleep(80);
+                await tap(await h.center('#reg-search-input')); await h.send('Input.insertText', { text: f }); await tap(await h.center('#reg-search-go')); await sleep(900); await idle();
+                const found = await ev(`/^Found /.test(document.getElementById('reg-msg').textContent)`);
+                const swAfter = await ev('document.documentElement.scrollWidth');
+                await ev(`document.getElementById('reg-msg-close').click(); window.scrollTo(0, 0); regSelClear(false)`); await sleep(80);
+                // the Form organ
+                await ev(`regSelToggle(${JSON.stringify(f)})`); await waitFor(`!!document.getElementById('reg-play')`);
+                await tapOn('#reg-play'); await ready();
+                const m = await ev(`(() => { const d = document.getElementById('organ'), dr = d.getBoundingClientRect(), r = e => e.getBoundingClientRect(), q = s => document.querySelector(s);
+                    const inside = e => { const b = r(e); return b.left >= dr.left - 0.5 && b.right <= dr.right + 0.5; };
+                    const over = e => e.scrollWidth - e.clientWidth;
+                    const range = document.createRange(), a = q('#organ-studio'); range.selectNodeContents(a);
+                    const skew = Math.max(...[...range.getClientRects()].map(x => Math.abs((x.left - r(a).left) - (r(a).right - x.right))));
+                    return { skew, sw: over(d), head: over(q('.organ-head')), body: over(q('#organ-body')), mid: over(q('.organ-mid')), addW: r(q('#organ-grid')).width, candOut: [...d.querySelectorAll('.organ-cand')].filter(b => !inside(b)).length,
+                        outside: [...d.querySelectorAll('.organ-head button, .organ-nav button, #organ-studio')].filter(b => !inside(b)).map(b => b.id) }; })()`);
+                await tapOn('#organ-grid .organ-cand'); await ready(); const blocks = await ev(`document.querySelectorAll('.organ-block').length`);
+                // "Open in Studio", then the head is still on the screen
+                await ev(`document.getElementById('organ-studio').scrollIntoView({ block: 'nearest' })`); await sleep(120);
+                const st = await ev(`(() => { const r = s => document.querySelector(s).getBoundingClientRect(), a = document.getElementById('organ-studio'), b = r('#organ-studio'), c = r('#organ-close');
+                    const hit = (e, q) => !!e && !!e.closest(q);
+                    return { studio: hit(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2), '#organ-studio') && b.bottom <= innerHeight, close: hit(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2), '#organ-close'),
+                        top: Math.round(r('#organ').top), titleTop: Math.round(r('#organ-title').top), href: a.getAttribute('href') }; })()`);
+                let opened = null;
+                if (w === 375) {   // really tapped: a new tab with the studio and the address of the link
+                    const before = (await pages()).map(t => t.targetId);
+                    await tap(await h.center('#organ-studio')); await sleep(600);
+                    const fresh1 = (await pages()).filter(t => !before.includes(t.targetId));
+                    opened = fresh1.length === 1 && fresh1[0].url.endsWith('/' + st.href);
+                    for (const t of fresh1) await h.send('Target.closeTarget', { targetId: t.targetId });
+                    await h.send('Page.bringToFront'); await sleep(200);
+                }
+                await tapOn('#organ-close'); const closed = !(await ev(`document.getElementById('organ').open`));
+                seen.push([size, Math.round(m.addW)]);
+                if (!(swAfter <= w && bar && found)) bad.push(size + ' register ' + JSON.stringify({ coarse, pageSW, swAfter, bar, found }));
+                if (!(m.sw <= 0 && m.head <= 0 && m.body <= 0 && m.mid <= 0 && m.addW >= 64 && m.skew <= 2 && m.candOut === 0 && m.outside.length === 0)) bad.push(size + ' layout ' + JSON.stringify(m));
+                if (!(blocks === 2 && st.studio && st.close && st.top >= 0 && st.titleTop >= 0 && opened !== false && closed)) bad.push(size + ' use ' + JSON.stringify({ blocks, st, opened, closed }));
+            }
+        } finally { await h.send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+        R.p18 = bad.length === 0;
+        check('(18) phone with touch, upright (320, 360, 375, 600; low 320 x 454 and 375 x 553) and across (667 x 375, 812 x 375): neither the page nor the dialog scrolls sideways, Add is 64 px or wider, the label of "Open in Studio" is centred, a tap on a tile and the search work, a tap on a candidate adds it, "Open in Studio" and Close are reachable with the title on the screen, at 375 a tap on "Open in Studio" opens the studio in a new tab', R.p18, bad.join(' ; ') || JSON.stringify(seen));
+    }
     return R;
 }
 
@@ -473,7 +533,7 @@ async function scenario(h, parts, big) {
         const only = process.env.ORGAN_PARTS ? process.env.ORGAN_PARTS.split(',').map(Number) : null;   // ORGAN_PARTS=5,6 runs some parts
         // part 11 (the time of a cold worker) runs FIRST: after a key press through the DevTools protocol (Esc) this headless Chrome runs the worker's setTimeout(0) slices about 15 times slower (323b: 133 ms -> 2.0 s), which would measure the harness
         if (!only || only.includes(11)) await scenario(h, [11], true);
-        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17], false);
+        await scenario(h, only ? only.filter(n => n !== 11) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18], false);
         // ---- sabotage
         const sab = [
             ['Play is active in the rotation forms', 'JS', "if (form.kind === 'rotation') { play.setAttribute('aria-disabled', 'true');", "if (false) { play.setAttribute('aria-disabled', 'true');", [1]],
@@ -517,6 +577,10 @@ async function scenario(h, parts, big) {
             ['the columns overlap', 'HTML', 'column-gap: 32px; padding: 12px 16px 16px;', 'column-gap: 0; margin: 0 -200px; padding: 12px 16px 16px;', [9]],
             ['the dialog is taller than the window', 'HTML', 'height: calc(100dvh - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);', 'height: 1400px; max-height: none;', [9]],
             ['the criteria wrap onto a second row', 'HTML', '.organ-gap { flex: 1 1 auto; }', '.organ-head { flex-wrap: wrap; } .organ-crit { flex: 0 0 100%; order: 5; } .organ-gap { flex: 1 1 auto; }', [9]],
+            ['the net group of the register does not wrap on the phone', 'HTML', '.reg-ctl { flex: 0 1 auto; flex-wrap: wrap; }', '', [18]],
+            ['the criteria do not take their own rows', 'HTML', '.organ-crit { flex: 1 1 100%; }', '', [18]],
+            ['the wide columns on the phone', 'HTML', '.organ-body { --organ-tile: 64px; grid-template-columns: var(--organ-tile) minmax(0, 1fr) var(--organ-tile); column-gap: 8px; padding: 8px; }', '', [18]],
+            ['the two lines of "Open in Studio" are not centred', 'HTML', '.organ-studio { justify-content: center; text-align: center; }', '', [18]],
             ['the studio link loses an orbit', 'ORG', "tokens: st.centre.orbits })", "tokens: st.centre.orbits.slice(0, 2) })", [10]],
             ['Add starts 80 px lower than the drawing', 'HTML', '.organ-spacer { margin: 0;', '.organ-grid { margin-top: 80px; } .organ-spacer { margin: 0;', [13]],
             ['the drawing starts above the tiles of Chosen (no spacer)', 'ORG', "c2.appendChild(spacer); c2.appendChild(fig);", "c2.appendChild(fig);", [13]],
